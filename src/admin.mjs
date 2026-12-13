@@ -1,5 +1,6 @@
-// Jednostránková administrace. Žádný externí zdroj; token se drží jen
-// v sessionStorage prohlížeče administrátora a posílá se v hlavičce.
+// Jednostránková administrace (přepracovaná 1.19.1: karty, přepínače,
+// responzivní tabulka klíčů bez lámání textu). Žádný externí zdroj;
+// token se drží jen v sessionStorage prohlížeče administrátora.
 export const ADMIN_HTML = `<!doctype html>
 <html lang="cs">
 <head>
@@ -7,49 +8,117 @@ export const ADMIN_HTML = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Synthesis Control — administrace</title>
 <style>
-  :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
-  body { margin: 0 auto; max-width: 1100px; padding: 16px; line-height: 1.45; }
-  h1 { font-size: 1.4rem; } h2 { font-size: 1.1rem; margin-top: 28px; }
-  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .cards { display: flex; flex-wrap: wrap; gap: 12px; }
-  .card { border: 1px solid #8886; border-radius: 10px; padding: 12px 16px; min-width: 150px; }
-  .card b { display: block; font-size: 1.5rem; }
-  table { border-collapse: collapse; width: 100%; font-size: .9rem; }
-  th, td { border-bottom: 1px solid #8885; padding: 6px 8px; text-align: left; word-break: break-all; }
-  input, select, button { font: inherit; padding: 8px 10px; border-radius: 8px; }
-  button { cursor: pointer; }
-  .muted { opacity: .75; } .err { color: #c0392b; } .ok { color: #1e8449; }
-  .scroll { overflow-x: auto; }
+  :root{
+    color-scheme:light dark;
+    --bg:#eef4f1; --surface:#ffffff; --surface2:#f4f8f6; --text:#17352a; --muted:#5c7268;
+    --border:#d7e4dd; --accent:#1d7a55; --accent2:#145c3f; --danger:#b3261e; --warn:#8a5a00;
+    --shadow:0 2px 10px rgba(20,60,45,.08); --radius:16px;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{--bg:#0c1512;--surface:#15211c;--surface2:#1a2922;--text:#e6f2ec;--muted:#9db8ac;
+      --border:#2a3d34;--accent:#35b57f;--accent2:#2a9a6b;--shadow:0 2px 10px rgba(0,0,0,.35)}
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.45}
+  .wrap{max-width:1120px;margin:0 auto;padding:20px 16px 48px}
+  header{display:flex;align-items:center;gap:14px;margin:8px 0 4px}
+  .logo{width:48px;height:48px;border-radius:14px;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:24px;font-weight:800;flex:none}
+  h1{font-size:1.45rem;margin:0}
+  h2{font-size:1.12rem;margin:0 0 12px}
+  h3{font-size:1rem;margin:18px 0 10px}
+  .muted{color:var(--muted)} .err{color:var(--danger)} .ok{color:var(--accent)}
+  .panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px;margin-top:18px}
+  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  label{font-weight:600}
+  input,select{font:inherit;padding:11px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface2);color:var(--text);min-height:48px}
+  input[type=password]{flex:1 1 260px;min-width:0}
+  button{font:inherit;font-weight:600;padding:11px 16px;min-height:48px;border-radius:10px;border:1px solid var(--border);background:var(--surface2);color:var(--text);cursor:pointer}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.primary:hover{background:var(--accent2)}
+  button.danger{color:var(--danger)}
+  #msg{min-height:1.4em;margin:10px 2px 0;font-weight:600}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+  .card{background:var(--surface2);border:1px solid var(--border);border-radius:14px;padding:16px}
+  .card b{display:block;font-size:1.9rem;line-height:1.1;color:var(--accent)}
+  .card span{color:var(--muted);font-weight:600}
+  .feature{display:flex;align-items:center;gap:14px;background:var(--surface2);border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin-bottom:10px}
+  .feature .grow{flex:1;min-width:0}
+  .feature .name{font-weight:700}
+  .feature .desc{color:var(--muted);font-size:.92rem}
+  .badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:.78rem;font-weight:700;background:var(--border);color:var(--text);vertical-align:middle}
+  .badge.sensitive{background:#f6e3b8;color:#6b4a00}
+  @media (prefers-color-scheme:dark){.badge.sensitive{background:#4a3a14;color:#f0d48a}}
+  .switch{position:relative;width:64px;height:36px;flex:none;border-radius:999px;border:1px solid var(--border);background:#9fb3a9;padding:0;min-height:36px;transition:background .15s}
+  .switch::after{content:"";position:absolute;top:3px;left:3px;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3);transition:left .15s}
+  .switch[aria-checked="true"]{background:var(--accent)}
+  .switch[aria-checked="true"]::after{left:31px}
+  .state{font-weight:700;min-width:64px;text-align:right}
+  .state.on{color:var(--accent)} .state.off{color:var(--muted)}
+  .scroll{overflow-x:auto;border:1px solid var(--border);border-radius:14px}
+  table{border-collapse:collapse;width:100%;min-width:860px;font-size:.92rem;background:var(--surface)}
+  th,td{padding:10px 12px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--border)}
+  th{background:var(--surface2);color:var(--muted);font-size:.82rem;text-transform:uppercase;letter-spacing:.03em}
+  tbody tr:hover{background:var(--surface2)}
+  td.id{font-family:ui-monospace,monospace;font-size:.82rem}
+  .pill{display:inline-block;padding:2px 10px;border-radius:999px;font-weight:700;font-size:.82rem;background:#d9efe3;color:#145c3f}
+  .pill.revoked{background:#f6d7d4;color:#8c1d18}
+  @media (prefers-color-scheme:dark){.pill{background:#173d2c;color:#7fd6ae}.pill.revoked{background:#45201d;color:#f2a49e}}
+  @media (max-width:720px){
+    .wrap{padding:14px 12px 40px}
+    h1{font-size:1.25rem}
+    .panel{padding:14px}
+    .feature{align-items:flex-start}
+    .state{display:none}
+    .scroll{overflow:visible;border:none}
+    table{min-width:0}
+    thead{display:none}
+    table,tbody,tr,td{display:block;width:100%}
+    tr{background:var(--surface2);border:1px solid var(--border);border-radius:14px;padding:8px 14px;margin-bottom:12px}
+    td{border:none;padding:5px 0;white-space:normal;display:flex;justify-content:space-between;gap:16px}
+    td::before{content:attr(data-label);color:var(--muted);font-weight:700;flex:none}
+    td.action::before{content:""}
+    td.action button{width:100%}
+  }
 </style>
 </head>
 <body>
-<h1>Synthesis Control — administrace</h1>
+<div class="wrap">
+<header>
+  <div class="logo" aria-hidden="true">S</div>
+  <div>
+    <h1>Synthesis Control</h1>
+    <div class="muted">Administrace licencí a přepínačů funkcí</div>
+  </div>
+</header>
 <p class="muted">Aktivní licenční klíče jsou pseudonymní instalace. Neobsahují jméno, adresu, polohu ani údaje dítěte.</p>
 
-<form id="tokenForm" class="row">
-  <label for="token">Admin token</label>
-  <input id="token" type="password" autocomplete="off" size="36" required>
-  <button type="submit">Připojit</button>
-  <button type="button" id="forget">Zapomenout token</button>
-  <button type="button" id="refresh">Obnovit</button>
-</form>
-<p id="msg" role="status"></p>
+<section class="panel" aria-label="Přihlášení">
+  <form id="tokenForm" class="row">
+    <label for="token">Admin token</label>
+    <input id="token" type="password" autocomplete="off" required>
+    <button type="submit" class="primary">Připojit</button>
+    <button type="button" id="refresh">Obnovit</button>
+    <button type="button" id="forget">Zapomenout token</button>
+  </form>
+  <p id="msg" role="status"></p>
+</section>
 
-<section id="overview" hidden>
+<section class="panel" id="overview" hidden>
   <h2>Přehled</h2>
   <div class="cards" id="cards"></div>
 </section>
 
-<section id="featuresBox" hidden>
+<section class="panel" id="featuresBox" hidden>
   <h2>Funkce produktu</h2>
-  <div class="row">
+  <div class="row" style="margin-bottom:6px">
     <label for="productFilter">Produkt</label>
     <select id="productFilter"><option value="">Všechny produkty</option></select>
   </div>
+  <p class="muted" style="margin:4px 0 0">Přepnutí platí pro všechny instalace. Aplikace si přepínače obnoví při startu, návratu do popředí a každých 15 minut.</p>
   <div id="features"></div>
 </section>
 
-<section id="installationsBox" hidden>
+<section class="panel" id="installationsBox" hidden>
   <h2>Licenční klíče (instalace)</h2>
   <div class="scroll"><table>
     <thead><tr>
@@ -60,6 +129,7 @@ export const ADMIN_HTML = `<!doctype html>
   </table></div>
   <p class="muted" id="count"></p>
 </section>
+</div>
 
 <script>
 "use strict";
@@ -84,7 +154,7 @@ function api(path, options) {
       });
   });
 }
-function el(tag, text) { var n = document.createElement(tag); n.textContent = text; return n; }
+function el(tag, text, cls) { var n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; }
 function fmtDate(iso) { return iso ? new Date(iso).toLocaleString("cs-CZ") : "—"; }
 
 var products = [];
@@ -94,7 +164,7 @@ function renderOverview(o) {
   cards.textContent = "";
   [["Produktů", o.products], ["Instalací celkem", o.installationsTotal],
    ["Aktivních za 30 dní", o.installationsActive30d]].forEach(function (pair) {
-    var card = document.createElement("div"); card.className = "card";
+    var card = el("div", null, "card");
     card.appendChild(el("b", String(pair[1]))); card.appendChild(el("span", pair[0]));
     cards.appendChild(card);
   });
@@ -108,12 +178,21 @@ function renderFeatures() {
   products.filter(function (p) { return !filter || p.productId === filter; })
     .forEach(function (p) {
       box.appendChild(el("h3", p.name + " (" + p.productId + ")"));
-      if (!p.features.length) { box.appendChild(el("p", "Žádné funkce.")); return; }
+      if (!p.features.length) { box.appendChild(el("p", "Žádné funkce.", "muted")); return; }
       p.features.forEach(function (f) {
-        var row = document.createElement("div"); row.className = "row";
-        var label = el("span", f.name + " [" + f.key + "]" + (f.sensitive ? " — citlivá" : ""));
-        var btn = el("button", f.enabled ? "Zapnuto — vypnout" : "Vypnuto — zapnout");
+        var row = el("div", null, "feature");
+        var grow = el("div", null, "grow");
+        var name = el("div", null, "name");
+        name.appendChild(document.createTextNode(f.name + " "));
+        if (f.sensitive) name.appendChild(el("span", "citlivá", "badge sensitive"));
+        grow.appendChild(name);
+        if (f.description) grow.appendChild(el("div", f.description, "desc"));
+        var state = el("span", f.enabled ? "Zapnuto" : "Vypnuto", "state " + (f.enabled ? "on" : "off"));
+        var btn = el("button", null, "switch");
         btn.type = "button";
+        btn.setAttribute("role", "switch");
+        btn.setAttribute("aria-checked", f.enabled ? "true" : "false");
+        btn.setAttribute("aria-label", f.name + ": " + (f.enabled ? "zapnuto, vypnout" : "vypnuto, zapnout"));
         btn.addEventListener("click", function () {
           var next = !f.enabled;
           var confirmFlag = false;
@@ -122,14 +201,14 @@ function renderFeatures() {
                 (next ? "zapnout" : "vypnout") + "?")) return;
             confirmFlag = true;
           }
+          btn.disabled = true;
           api("v1/admin/products/" + encodeURIComponent(p.productId) +
               "/features/" + encodeURIComponent(f.key), {
             method: "POST",
             body: JSON.stringify({ enabled: next, confirm: confirmFlag })
-          }).then(load).catch(function (e) { setMsg("Chyba: " + e.message, "err"); });
+          }).then(load).catch(function (e) { btn.disabled = false; setMsg("Chyba: " + e.message, "err"); });
         });
-        row.appendChild(label); row.appendChild(btn);
-        if (f.description) row.appendChild(el("span", f.description));
+        row.appendChild(grow); row.appendChild(state); row.appendChild(btn);
         box.appendChild(row);
       });
     });
@@ -137,15 +216,21 @@ function renderFeatures() {
 }
 
 function renderInstallations(list) {
+  var labels = ["License ID", "Produkt", "Edice", "Stav", "Verze", "Platforma", "Země", "První vidění", "Naposledy"];
   var rows = document.getElementById("rows");
   rows.textContent = "";
   list.forEach(function (i) {
     var tr = document.createElement("tr");
-    [i.licenseId, i.productId, i.edition, i.status, i.appVersion || "—",
-     i.platform || "—", i.country || "—", fmtDate(i.firstSeenAt), fmtDate(i.lastSeenAt)
-    ].forEach(function (v) { tr.appendChild(el("td", String(v))); });
-    var td = document.createElement("td");
-    var btn = el("button", i.status === "revoked" ? "Obnovit" : "Zneplatnit");
+    var values = [i.licenseId, i.productId, i.edition, null, i.appVersion || "—",
+     i.platform || "—", i.country || "—", fmtDate(i.firstSeenAt), fmtDate(i.lastSeenAt)];
+    values.forEach(function (v, idx) {
+      var td = el("td", v == null ? null : String(v), idx === 0 ? "id" : null);
+      td.setAttribute("data-label", labels[idx]);
+      if (v == null) td.appendChild(el("span", i.status, "pill" + (i.status === "revoked" ? " revoked" : "")));
+      tr.appendChild(td);
+    });
+    var td = el("td", null, "action");
+    var btn = el("button", i.status === "revoked" ? "Obnovit" : "Zneplatnit", i.status === "revoked" ? null : "danger");
     btn.type = "button";
     btn.addEventListener("click", function () {
       var action = i.status === "revoked" ? "restore" : "revoke";
@@ -157,7 +242,7 @@ function renderInstallations(list) {
     td.appendChild(btn); tr.appendChild(td);
     rows.appendChild(tr);
   });
-  document.getElementById("count").textContent = "Zobrazeno: " + list.length;
+  document.getElementById("count").textContent = list.length ? "Zobrazeno: " + list.length : "Zatím žádné instalace.";
   document.getElementById("installationsBox").hidden = false;
 }
 
