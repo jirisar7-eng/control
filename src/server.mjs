@@ -1,4 +1,4 @@
-// Synthesis Control 1.19.0 — samostatná univerzální licenční a řídicí služba.
+// Synthesis Control 1.19.2 (QA-001/002: potvrzený stav, verze řádku, audit) — samostatná univerzální licenční a řídicí služba.
 //
 // Zásady:
 // - Pseudonymní ID instalace (UUID z klienta), žádná osobní data dítěte,
@@ -26,7 +26,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { ADMIN_HTML } from "./admin.mjs";
 
-export const VERSION = "1.19.1";
+export const VERSION = "1.19.2";
 export const SERVICE = "synthesis-control";
 
 const PLATFORMS = new Set(["web", "android", "ios", "desktop", "unknown"]);
@@ -131,6 +131,8 @@ function openDb(dbPath) {
       default_enabled INTEGER NOT NULL DEFAULT 1,
       enabled INTEGER NOT NULL DEFAULT 1,
       sensitive INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT,
+      version INTEGER NOT NULL DEFAULT 1,
       PRIMARY KEY (product_id, key)
     );
     CREATE TABLE IF NOT EXISTS installations (
@@ -163,6 +165,13 @@ function openDb(dbPath) {
       value TEXT NOT NULL
     );
   `);
+  // Migrace 1.19.2 (QA-002): potvrzený stav nese čas změny a
+  // verzi řádku pro detekci souběžného administrátora.
+  const cols = db.prepare("PRAGMA table_info(features)").all().map((r) => r.name);
+  if (!cols.includes("updated_at")) db.exec("ALTER TABLE features ADD COLUMN updated_at TEXT");
+  if (!cols.includes("version")) {
+    db.exec("ALTER TABLE features ADD COLUMN version INTEGER NOT NULL DEFAULT 1");
+  }
   return db;
 }
 
@@ -170,7 +179,23 @@ function seedProduct(db) {
   const existing = db
     .prepare("SELECT product_id FROM products WHERE product_id = ?")
     .get(SEED_PRODUCT.productId);
-  if (existing) return;
+  if (existing) {
+    // Doplnit chybějící seed funkce (starší DB), stav existujících
+    // řádků se nikdy nepřepisuje. Backend resolver vyžaduje úplnou
+    // odpověď; chybějící klíč by citlivé funkce zavřel.
+    const ins = db.prepare(
+      `INSERT OR IGNORE INTO features
+         (product_id, key, name, description, default_enabled, enabled, sensitive)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    );
+    for (const f of SEED_PRODUCT.features) {
+      ins.run(
+        SEED_PRODUCT.productId, f.key, f.name, f.description,
+        f.defaultEnabled ? 1 : 0, f.defaultEnabled ? 1 : 0, f.sensitive ? 1 : 0,
+      );
+    }
+    return;
+  }
   db.prepare(
     "INSERT INTO products (product_id, name, entitlements_json, created_at) VALUES (?, ?, ?, ?)",
   ).run(
@@ -340,6 +365,8 @@ export function createApp(options = {}) {
         defaultEnabled: Boolean(r.default_enabled),
         enabled: Boolean(r.enabled),
         sensitive: Boolean(r.sensitive),
+        updatedAt: r.updated_at ?? null,
+        version: Number(r.version ?? 1),
       }));
   }
 
@@ -572,10 +599,16 @@ export function createApp(options = {}) {
     if (method === "GET" && seg.length === 4 && seg[0] === "v1" && seg[1] === "products" && seg[3] === "features") {
       const product = getProduct(seg[2]);
       if (!product) return fail(res, 404, "unknown_product");
+      const feats = listFeatures(product.productId);
       return sendJson(res, 200, {
         ok: true,
         productId: product.productId,
         features: featuresMap(product.productId),
+        featuresUpdatedAt: feats.reduce(
+          (max, f) => (f.updatedAt && (!max || f.updatedAt > max) ? f.updatedAt : max),
+          null,
+        ),
+        serverTime: nowIso(),
       });
     }
 
@@ -755,7 +788,7 @@ export function createApp(options = {}) {
               revoked: Number(counts.revoked ?? 0),
             };
           });
-        return sendJson(res, 200, { ok: true, products });
+        return sendJson(res, 200, { ok: true, products, serverTime: nowIso() });
       }
 
       if (method === "POST" && path === "/v1/admin/products") {
@@ -935,24 +968,55 @@ export function createApp(options = {}) {
           .prepare("SELECT * FROM features WHERE product_id = ? AND key = ?")
           .get(seg[3], seg[5]);
         if (!feature) return fail(res, 404, "unknown_feature");
+        if (
+          body.expectedVersion !== undefined &&
+          (!Number.isInteger(body.expectedVersion) || body.expectedVersion < 1)
+        ) {
+          return fail(res, 400, "invalid_expected_version");
+        }
+        if (
+          body.expectedEnabled !== undefined &&
+          typeof body.expectedEnabled !== "boolean"
+        ) {
+          return fail(res, 400, "invalid_expected_enabled");
+        }
+        // Souběžný admin (QA-002): zastaralý očekávaný stav/verze
+        // = konflikt s potvrzeným stavem, žádný tichý přepis.
+        const currentVersion = Number(feature.version ?? 1);
+        if (
+          (body.expectedVersion !== undefined && body.expectedVersion !== currentVersion) ||
+          (body.expectedEnabled !== undefined &&
+            body.expectedEnabled !== Boolean(feature.enabled))
+        ) {
+          return fail(res, 409, "feature_conflict", {
+            productId: seg[3],
+            features: featuresMap(seg[3]),
+            feature: listFeatures(seg[3]).find((f) => f.key === seg[5]),
+            serverTime: nowIso(),
+          });
+        }
         if (feature.sensitive && body.confirm !== true) {
           return fail(res, 409, "confirmation_required", { sensitive: true });
         }
-        db.prepare("UPDATE features SET enabled = ? WHERE product_id = ? AND key = ?").run(
-          body.enabled ? 1 : 0,
-          seg[3],
-          seg[5],
-        );
+        const from = Boolean(feature.enabled);
+        const ts = nowIso();
+        db.prepare(
+          "UPDATE features SET enabled = ?, updated_at = ?, version = version + 1 WHERE product_id = ? AND key = ?",
+        ).run(body.enabled ? 1 : 0, ts, seg[3], seg[5]);
         audit("feature_toggled", {
           productId: seg[3],
           featureKey: seg[5],
-          detail: { enabled: body.enabled, sensitive: Boolean(feature.sensitive) },
+          detail: {
+            from, to: body.enabled, enabled: body.enabled,
+            sensitive: Boolean(feature.sensitive), version: currentVersion + 1,
+          },
         });
         return sendJson(res, 200, {
           ok: true,
           productId: seg[3],
           features: featuresMap(seg[3]),
           feature: listFeatures(seg[3]).find((f) => f.key === seg[5]),
+          serverTime: ts,
         });
       }
 

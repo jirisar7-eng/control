@@ -1,5 +1,7 @@
-// Jednostránková administrace (přepracovaná 1.19.1: karty, přepínače,
-// responzivní tabulka klíčů bez lámání textu). Žádný externí zdroj;
+// Jednostránková administrace (1.19.1 karty/přepínače; QA-002
+// v 1.19.2: potvrzený stav ze serveru, odlišená neuložená změna,
+// loading/success/error, rollback po chybě, čas synchronizace,
+// upozornění na rozpor a audit změn). Žádný externí zdroj;
 // token se drží jen v sessionStorage prohlížeče administrátora.
 export const ADMIN_HTML = `<!doctype html>
 <html lang="cs">
@@ -47,6 +49,13 @@ export const ADMIN_HTML = `<!doctype html>
   .feature .desc{color:var(--muted);font-size:.92rem}
   .badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:.78rem;font-weight:700;background:var(--border);color:var(--text);vertical-align:middle}
   .badge.sensitive{background:#f6e3b8;color:#6b4a00}
+  .badge.pending{background:#f6e3b8;color:#6b4a00}
+  .feature.pending{outline:2px dashed var(--warn);outline-offset:-2px}
+  .switch:disabled{opacity:.55;cursor:wait}
+  button:disabled{opacity:.55;cursor:wait}
+  .warn{color:var(--warn);font-weight:700}
+  .audit{margin:0;padding-left:18px}
+  .audit li{margin:4px 0}
   @media (prefers-color-scheme:dark){.badge.sensitive{background:#4a3a14;color:#f0d48a}}
   .switch{position:relative;width:64px;height:36px;flex:none;border-radius:999px;border:1px solid var(--border);background:#9fb3a9;padding:0;min-height:36px;transition:background .15s}
   .switch::after{content:"";position:absolute;top:3px;left:3px;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3);transition:left .15s}
@@ -114,8 +123,11 @@ export const ADMIN_HTML = `<!doctype html>
     <label for="productFilter">Produkt</label>
     <select id="productFilter"><option value="">Všechny produkty</option></select>
   </div>
-  <p class="muted" style="margin:4px 0 0">Přepnutí platí pro všechny instalace. Aplikace si přepínače obnoví při startu, návratu do popředí a každých 15 minut.</p>
+  <p class="muted" style="margin:4px 0 0">Přepnutí platí pro všechny instalace. Aplikace si přepínače obnoví při startu, návratu do popředí a každých 15 minut. Zobrazený stav je potvrzený stav ze serveru; neuložená změna je označená.</p>
+  <p id="featuresSync" role="status" style="margin:6px 0 10px;font-weight:600"></p>
   <div id="features"></div>
+  <h3>Audit změn přepínačů</h3>
+  <ul class="audit" id="featureAudit"></ul>
 </section>
 
 <section class="panel" id="installationsBox" hidden>
@@ -146,10 +158,15 @@ function api(path, options) {
     options.headers || {}
   );
   if (options.body) options.headers["content-type"] = "application/json";
+  options.cache = "no-store";
   return fetch(base + path, options).then(function (r) {
     return r.json().catch(function () { return { ok: false, error: "bad_response" }; })
       .then(function (data) {
-        if (!r.ok || !data.ok) throw new Error(data.error || ("HTTP " + r.status));
+        if (!r.ok || !data.ok) {
+          var e = new Error(data.error || ("HTTP " + r.status));
+          e.status = r.status; e.data = data;
+          throw e;
+        }
         return data;
       });
   });
@@ -157,7 +174,23 @@ function api(path, options) {
 function el(tag, text, cls) { var n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; }
 function fmtDate(iso) { return iso ? new Date(iso).toLocaleString("cs-CZ") : "—"; }
 
-var products = [];
+var products = []; // potvrzený stav ze serveru, nikdy optimistický přepis
+var pending = {}; // "productId/key" -> { next: boolean } neuložená změna
+var lastSyncAt = null;
+var syncStale = false;
+var loading = false;
+function pendingKey(productId, key) { return productId + "/" + key; }
+function renderSync() {
+  var n = document.getElementById("featuresSync");
+  if (!n) return;
+  if (loading) { n.textContent = "Načítám potvrzený stav ze serveru…"; n.className = "muted"; return; }
+  if (!lastSyncAt) { n.textContent = "Potvrzený stav zatím nenačten."; n.className = "warn"; return; }
+  n.textContent = (syncStale
+    ? "Pozor: poslední synchronizace " + lastSyncAt.toLocaleTimeString("cs-CZ") +
+      " — zobrazený stav nemusí být aktuální, obnovení se nezdařilo."
+    : "Potvrzený stav synchronizován " + lastSyncAt.toLocaleTimeString("cs-CZ") + ".");
+  n.className = syncStale ? "warn" : "ok";
+}
 
 function renderOverview(o) {
   var cards = document.getElementById("cards");
@@ -171,6 +204,74 @@ function renderOverview(o) {
   document.getElementById("overview").hidden = false;
 }
 
+function applyConfirmedFeature(productId, feature) {
+  products.forEach(function (p) {
+    if (p.productId !== productId) return;
+    p.features = p.features.map(function (f) { return f.key === feature.key ? feature : f; });
+  });
+}
+function toggleFeature(p, f) {
+  var pk = pendingKey(p.productId, f.key);
+  if (pending[pk]) return;
+  var next = !f.enabled;
+  var confirmFlag = false;
+  if (f.sensitive) {
+    if (!window.confirm("Citlivá funkce \u201e" + f.name + "\u201c: opravdu " +
+        (next ? "zapnout" : "vypnout") + "?")) return;
+    confirmFlag = true;
+  }
+  pending[pk] = { next: next };
+  setMsg("Ukládám změnu funkce " + f.name + "…", "");
+  renderFeatures();
+  api("v1/admin/products/" + encodeURIComponent(p.productId) +
+      "/features/" + encodeURIComponent(f.key), {
+    method: "POST",
+    body: JSON.stringify({
+      enabled: next, confirm: confirmFlag,
+      expectedEnabled: f.enabled, expectedVersion: f.version
+    })
+  }).then(function (data) {
+    delete pending[pk];
+    // Potvrzený stav bereme z odpovědi serveru, ne z kliknutí.
+    if (data.feature) applyConfirmedFeature(p.productId, data.feature);
+    lastSyncAt = new Date(); syncStale = false;
+    renderFeatures(); renderSync();
+    setMsg("Uloženo a potvrzeno serverem: " + f.name + " je " +
+      (data.feature && data.feature.enabled ? "zapnuto" : "vypnuto") +
+      " (" + lastSyncAt.toLocaleTimeString("cs-CZ") + ").", "ok");
+    // Ověření zpětným čtením: rozpor = varování + server vyhrává.
+    return api("v1/admin/products").then(function (fresh) {
+      var fp = fresh.products.filter(function (x) { return x.productId === p.productId; })[0];
+      var ff = fp && fp.features.filter(function (x) { return x.key === f.key; })[0];
+      products = fresh.products;
+      lastSyncAt = new Date(); syncStale = false;
+      renderFeatures(); renderSync(); loadAudit();
+      if (ff && data.feature &&
+          (ff.enabled !== data.feature.enabled || ff.version !== data.feature.version)) {
+        setMsg("Pozor, rozpor: stav funkce " + f.name +
+          " se mezitím změnil (souběžná změna). Zobrazen je potvrzený stav ze serveru: " +
+          (ff.enabled ? "zapnuto" : "vypnuto") + ".", "err");
+      }
+    }).catch(function () {
+      syncStale = true; renderSync();
+      setMsg("Změna funkce " + f.name + " byla uložena, ale ověření zpětným čtením se nezdařilo. Obnovte stránku.", "err");
+    });
+  }).catch(function (e) {
+    // Rollback: neuložená změna mizí, platí potvrzený stav.
+    delete pending[pk];
+    if (e.data && e.data.feature) applyConfirmedFeature(p.productId, e.data.feature);
+    renderFeatures();
+    if (e.data && e.data.error === "feature_conflict") {
+      lastSyncAt = new Date(); syncStale = false; renderSync();
+      setMsg("Pozor, rozpor: funkci " + f.name +
+        " mezitím změnil jiný administrátor. Vaše změna se neuložila; zobrazen je potvrzený stav ze serveru.", "err");
+      load();
+    } else {
+      setMsg("Chyba při ukládání funkce " + f.name + ": " + e.message +
+        ". Změna se neuložila, platí předchozí potvrzený stav.", "err");
+    }
+  });
+}
 function renderFeatures() {
   var filter = document.getElementById("productFilter").value;
   var box = document.getElementById("features");
@@ -180,39 +281,58 @@ function renderFeatures() {
       box.appendChild(el("h3", p.name + " (" + p.productId + ")"));
       if (!p.features.length) { box.appendChild(el("p", "Žádné funkce.", "muted")); return; }
       p.features.forEach(function (f) {
-        var row = el("div", null, "feature");
+        var pk = pendingKey(p.productId, f.key);
+        var pend = pending[pk];
+        var shown = pend ? pend.next : f.enabled;
+        var row = el("div", null, "feature" + (pend ? " pending" : ""));
         var grow = el("div", null, "grow");
         var name = el("div", null, "name");
         name.appendChild(document.createTextNode(f.name + " "));
         if (f.sensitive) name.appendChild(el("span", "citlivá", "badge sensitive"));
+        if (pend) name.appendChild(el("span", " neuložená změna", "badge pending"));
         grow.appendChild(name);
         if (f.description) grow.appendChild(el("div", f.description, "desc"));
-        var state = el("span", f.enabled ? "Zapnuto" : "Vypnuto", "state " + (f.enabled ? "on" : "off"));
+        grow.appendChild(el("div",
+          "Potvrzený stav: " + (f.enabled ? "zapnuto" : "vypnuto") +
+          " · verze " + (f.version == null ? "—" : f.version) +
+          (f.updatedAt ? " · poslední změna " + fmtDate(f.updatedAt) : ""),
+          "desc"));
+        var state = el("span",
+          pend ? "Ukládám…" : (shown ? "Zapnuto" : "Vypnuto"),
+          "state " + (shown ? "on" : "off"));
         var btn = el("button", null, "switch");
         btn.type = "button";
+        btn.disabled = Boolean(pend) || loading;
         btn.setAttribute("role", "switch");
-        btn.setAttribute("aria-checked", f.enabled ? "true" : "false");
-        btn.setAttribute("aria-label", f.name + ": " + (f.enabled ? "zapnuto, vypnout" : "vypnuto, zapnout"));
-        btn.addEventListener("click", function () {
-          var next = !f.enabled;
-          var confirmFlag = false;
-          if (f.sensitive) {
-            if (!window.confirm("Citlivá funkce „" + f.name + "“: opravdu " +
-                (next ? "zapnout" : "vypnout") + "?")) return;
-            confirmFlag = true;
-          }
-          btn.disabled = true;
-          api("v1/admin/products/" + encodeURIComponent(p.productId) +
-              "/features/" + encodeURIComponent(f.key), {
-            method: "POST",
-            body: JSON.stringify({ enabled: next, confirm: confirmFlag })
-          }).then(load).catch(function (e) { btn.disabled = false; setMsg("Chyba: " + e.message, "err"); });
-        });
+        btn.setAttribute("aria-checked", shown ? "true" : "false");
+        btn.setAttribute("aria-label", f.name + ": potvrzený stav " +
+          (f.enabled ? "zapnuto" : "vypnuto") +
+          (pend ? ", změna se ukládá" : (f.enabled ? ", vypnout" : ", zapnout")));
+        btn.addEventListener("click", function () { toggleFeature(p, f); });
         row.appendChild(grow); row.appendChild(state); row.appendChild(btn);
         box.appendChild(row);
       });
     });
   document.getElementById("featuresBox").hidden = false;
+  renderSync();
+}
+function renderAudit(entries) {
+  var list = document.getElementById("featureAudit");
+  list.textContent = "";
+  var rows = (entries || []).filter(function (a) { return a.action === "feature_toggled"; }).slice(0, 20);
+  if (!rows.length) { list.appendChild(el("li", "Zatím žádná změna přepínače.", "muted")); return; }
+  rows.forEach(function (a) {
+    var d = a.detail || {};
+    list.appendChild(el("li",
+      fmtDate(a.createdAt) + " · " + (a.productId || "") + " · " + (a.featureKey || "") +
+      ": " + (d.from ? "zapnuto" : "vypnuto") + " \u2192 " + (d.to ? "zapnuto" : "vypnuto") +
+      (d.version ? " (verze " + d.version + ")" : "")));
+  });
+}
+function loadAudit() {
+  return api("v1/admin/audit?limit=100")
+    .then(function (data) { renderAudit(data.audit); })
+    .catch(function () { /* audit je doplněk, chyba nesmí skrýt přepínače */ });
 }
 
 function renderInstallations(list) {
@@ -249,6 +369,9 @@ function renderInstallations(list) {
 function load() {
   var filter = document.getElementById("productFilter").value;
   var q = filter ? ("?productId=" + encodeURIComponent(filter)) : "";
+  loading = true; renderSync();
+  document.getElementById("refresh").disabled = true;
+  setMsg("Načítám potvrzený stav…", "");
   return Promise.all([
     api("v1/admin/overview"),
     api("v1/admin/products"),
@@ -267,9 +390,20 @@ function load() {
     select.value = current;
     renderFeatures();
     renderInstallations(res[2].installations);
-    setMsg("Načteno " + new Date().toLocaleTimeString("cs-CZ") + ".", "ok");
+    lastSyncAt = new Date(); syncStale = false;
+    setMsg("Potvrzený stav načten " + lastSyncAt.toLocaleTimeString("cs-CZ") + ".", "ok");
+    loadAudit();
   }).catch(function (e) {
-    setMsg("Chyba: " + e.message + " (zkontroluj admin token)", "err");
+    // Chyba sítě: starý potvrzený stav zůstává, ale označený
+    // jako možná neaktuální — nikdy se netváří jako čerstvý.
+    if (lastSyncAt) syncStale = true;
+    setMsg("Chyba: " + e.message + " (zkontroluj admin token)" +
+      (lastSyncAt ? " Zobrazený stav je z " + lastSyncAt.toLocaleTimeString("cs-CZ") +
+        " a nemusí být aktuální." : ""), "err");
+  }).then(function () {
+    loading = false;
+    document.getElementById("refresh").disabled = false;
+    renderFeatures(); renderSync();
   });
 }
 

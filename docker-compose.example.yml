@@ -4,7 +4,7 @@
 services:
   synthesis-control:
     build: .
-    image: synthesis-control:1.19.0
+    image: synthesis-control:1.19.2
     container_name: synthesis-control
     restart: unless-stopped
     env_file:

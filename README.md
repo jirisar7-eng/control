@@ -130,12 +130,89 @@ token jen v `sessionStorage`, žádný externí zdroj, CSP hlavičky).
 | `POST /v1/admin/products/:productId/features/:key` | `{enabled, confirm}`; citlivá funkce bez `confirm: true` → 409 |
 | `GET /v1/admin/audit` | Audit admin akcí bez osobních údajů |
 
-## Nasazení
+## Nasazení krok za krokem (VPS / Termux)
 
-Konkrétní provozní postup a údaje o serveru nejsou součástí tohoto
-veřejného repozitáře. Služba se spouští přes Docker nebo Node.js podle
-`.env.example` a `docker-compose.example.yml`; skutečné hodnoty prostředí
-se nikdy necommitují.
+> Nasazení dělá Jiří; tato verze je jen připravená v repozitáři, nic není
+> nasazené. Před zásahem do sdíleného VPS platí obvyklý read-only preflight
+> a pravidla projektu.
+
+1. **Získej kód** na server (git clone / kopie adresáře `synthesis-control`)
+   a přejdi do něj.
+2. **Vygeneruj admin token** (ulož jen do `.env`, nikdy do chatu/Gitu):
+
+   ```sh
+   openssl rand -hex 32
+   ```
+
+3. **Vygeneruj podpisový klíč Ed25519** (doporučeno; jinak se vygeneruje do
+   DB a záloha DB je pak zároveň zálohou klíče — viz varování níže):
+
+   ```sh
+   openssl genpkey -algorithm ed25519
+   ```
+
+   PEM vlož do `.env` jednořádkově s doslovnými `\n` místo řádků, např.
+   `CONTROL_LICENSE_PRIVATE_KEY=-----BEGIN PRIVATE KEY-----\n…\n-----END PRIVATE KEY-----`.
+   Privátní klíč nikdy neposílej ven, neloguj a necommituj.
+4. **Připrav `.env`** podle `.env.example` a compose soubor:
+
+   ```sh
+   cp .env.example .env        # doplň CONTROL_ADMIN_TOKEN a klíč
+   cp docker-compose.example.yml docker-compose.yml
+   chmod 600 .env
+   ```
+
+5. **Build a start:**
+
+   ```sh
+   docker compose build
+   docker compose up -d
+   curl -s http://127.0.0.1:8787/healthz
+   ```
+
+   Bez Dockeru (Node ≥ 22.5): `CONTROL_ADMIN_TOKEN=… npm start`
+   (DB se vytvoří v `./data/`).
+6. **Caddy** — doporučeno vlastní subdoména (DNS CNAME `control` → `tatovacesta.cz`, wildcard už existuje):
+
+   ```caddyfile
+   control.tatovacesta.cz {
+       encode gzip
+       reverse_proxy synthesis-control:8787
+   }
+   ```
+
+   Klientské aplikace na jiném originu potřebují CORS: nastav
+   `CONTROL_CORS_ORIGINS=https://zachranar.tatovacesta.cz` (další
+   produkty přidej čárkou, nikdy `*`). Alternativa bez subdomény:
+   přidej do site bloku domény (před ostatní handlery), služba
+   sama běží na kořeni, prefix odřezává `handle_path`:
+
+   ```caddyfile
+   handle_path /control/* {
+       reverse_proxy 127.0.0.1:8787
+   }
+   ```
+
+   Pak ověř zvenku: `curl -s https://control.tatovacesta.cz/healthz` a otevři
+   `https://control.tatovacesta.cz/admin`.
+7. **Záloha DB:** databáze je SQLite soubor na volume `/data`
+   (`synthesis-control.sqlite`). Zálohuj konzistentně, např.:
+
+   ```sh
+   docker compose exec synthesis-control node -e \
+     "const {DatabaseSync}=require('node:sqlite');" # (jen ilustrace přístupu)
+   docker run --rm -v synthesis-control-data:/data -v "$PWD":/backup alpine \
+     tar czf /backup/synthesis-control-data-$(date +%F).tar.gz -C /data .
+   ```
+
+   Jednodušší a bezpečné: krátce zastavit kontejner
+   (`docker compose stop`), zkopírovat volume, zase nastartovat. Zálohu
+   drž mimo server a ověř obnovení. **Pozor:** pokud podpisový klíč není
+   v env, je uložený v DB — ztráta DB = ztráta klíče a všechny vydané
+   licenční klíče přestanou platit (klienti si aktivací vyžádají nové, ale
+   revoke stav se ztratí). Proto klíč raději do env a DB zálohovat.
+8. **Aktualizace:** `git pull` / nová kopie kódu → `docker compose build`
+   → `docker compose up -d` → ověř `https://control.tatovacesta.cz/healthz` (verze) a admin UI.
 
 ## Přidání další aplikace
 
@@ -157,6 +234,18 @@ curl -s -X POST https://control.tatovacesta.cz/v1/admin/products \
 Klient pak aktivuje stejným API s novým `productId`. `productId` musí být
 velkými písmeny/číslicemi/`_`/`-` (2–64 znaků, začíná písmenem).
 
+## Administrace přepínačů (QA-002, 1.19.2)
+
+Admin UI ukazuje potvrzený stav ze serveru (vč. verze řádku, času
+poslední změny a času synchronizace), neuloženou změnu odlišuje a po
+chybě se vrací k potvrzenému stavu. Přepnutí posílá
+`expectedEnabled`/`expectedVersion`; souběžná změna jiného
+administrátora vrátí `409 feature_conflict` s potvrzeným stavem
+místo tichého přepsání. Každá změna je v audit logu
+(`feature_toggled`, detail `from`/`to`/`version`) a admin UI poslední
+změny zobrazuje. Veřejné `GET /v1/products/:id/features` nese
+`serverTime` a `featuresUpdatedAt`.
+
 ## Konfigurace (env)
 
 | Proměnná | Výchozí | Popis |
@@ -171,7 +260,7 @@ velkými písmeny/číslicemi/`_`/`-` (2–64 znaků, začíná písmenem).
 ## Testy
 
 ```sh
-npm test   # node --test test/control.test.mjs
+npm test   # node --test test/control.test.mjs test/admin192.test.mjs
 ```
 
 Pokryto: idempotentní aktivace, podpis a payload tokenu, země bez volby,
