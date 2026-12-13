@@ -26,7 +26,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { ADMIN_HTML } from "./admin.mjs";
 
-export const VERSION = "1.19.2";
+export const VERSION = "1.19.3";
 export const SERVICE = "synthesis-control";
 
 const PLATFORMS = new Set(["web", "android", "ios", "desktop", "unknown"]);
