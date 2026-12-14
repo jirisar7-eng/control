@@ -1,0 +1,322 @@
+// Klasické přihlášení administrátora Synthesis Control (1.20.0).
+//
+// - Heslo: scrypt z node:crypto (projekt nemá žádné závislosti,
+//   argon2/bcrypt nejsou k dispozici). Parametry: N=65536, r=8, p=1,
+//   klíč 64 B, sůl 16 B náhodná pro každé heslo. Ověření trvá řádově
+//   stovky ms a ~64 MiB paměti; OWASP pro scrypt doporučuje vyšší N,
+//   ale v malém kontejneru by souběžné pokusy mohly vyčerpat paměť —
+//   kompenzuje rate limit + zámek přihlášení v server.mjs. Parametry
+//   jsou uložené přímo v hash řetězci
+//   (scrypt$N$r$p$salt$hash, base64url), takže je lze později zvýšit
+//   bez migrace: staré hashe se dál ověří podle svých parametrů.
+// - Porovnání hashů je konstantní (timingSafeEqual). Neznámý e-mail
+//   ověřuje proti dummy hashi se stejnými parametry, aby čas odpovědi
+//   neprozradil existenci účtu; chybová hláška je generická.
+// - Session: náhodný token 32 B v cookie, v DB jen jeho SHA-256 hash.
+//   CSRF token se odvozuje HMACem ze session tokenu, v DB se neukládá.
+// - Heslo ani session token se nikdy nelogují ani nezapisují do auditu.
+
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  scrypt,
+  timingSafeEqual,
+} from "node:crypto";
+import { promisify } from "node:util";
+
+const scryptAsync = promisify(scrypt);
+
+export const SCRYPT_PARAMS = Object.freeze({
+  N: 65536,
+  r: 8,
+  p: 1,
+  keylen: 64,
+  saltBytes: 16,
+  maxmem: 128 * 1024 * 1024,
+});
+
+export const SESSION_COOKIE = "control_session";
+export const DEFAULT_SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 h absolutně
+export const MIN_PASSWORD_LENGTH = 12;
+export const MAX_PASSWORD_LENGTH = 256;
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function normalizeEmail(email) {
+  return String(email ?? "").trim().toLowerCase();
+}
+
+export function isValidEmail(email) {
+  const e = normalizeEmail(email);
+  return e.length >= 3 && e.length <= 254 && EMAIL_RE.test(e);
+}
+
+// Vrací chybový kód, nebo null když je heslo v pořádku.
+export function passwordPolicyError(password) {
+  if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
+    return "password_too_short";
+  }
+  if (password.length > MAX_PASSWORD_LENGTH) return "password_too_long";
+  return null;
+}
+
+function b64url(buf) {
+  return Buffer.from(buf).toString("base64url");
+}
+
+// params smí přepsat jen testy (rychlejší hash); CLI i server
+// používají vždy produkční SCRYPT_PARAMS.
+export async function hashPassword(password, params = SCRYPT_PARAMS) {
+  const { N, r, p, keylen, saltBytes, maxmem } = { ...SCRYPT_PARAMS, ...params };
+  const salt = randomBytes(saltBytes);
+  const hash = await scryptAsync(String(password), salt, keylen, {
+    N, r, p, maxmem,
+  });
+  return ["scrypt", N, r, p, b64url(salt), b64url(hash)].join("$");
+}
+
+// Dummy hash se stejnými parametry pro neznámé účty (časová
+// vyrovnanost). Není to ničí heslo; ověření proti němu vždy selže.
+export const DUMMY_PASSWORD_HASH = [
+  "scrypt",
+  SCRYPT_PARAMS.N,
+  SCRYPT_PARAMS.r,
+  SCRYPT_PARAMS.p,
+  b64url(Buffer.alloc(SCRYPT_PARAMS.saltBytes)),
+  b64url(Buffer.alloc(SCRYPT_PARAMS.keylen)),
+].join("$");
+
+export async function verifyPassword(password, stored) {
+  try {
+    const parts = String(stored ?? "").split("$");
+    if (parts.length !== 6 || parts[0] !== "scrypt") return false;
+    const N = Number(parts[1]);
+    const r = Number(parts[2]);
+    const p = Number(parts[3]);
+    // Strop parametrů z DB: poškozený/upravený řádek nesmí
+    // způsobit vyčerpání paměti při ověřování.
+    if (
+      !Number.isInteger(N) || N < 1024 || N > 2 ** 20 || (N & (N - 1)) !== 0 ||
+      !Number.isInteger(r) || r < 1 || r > 32 ||
+      !Number.isInteger(p) || p < 1 || p > 16
+    ) {
+      return false;
+    }
+    const salt = Buffer.from(parts[4], "base64url");
+    const expected = Buffer.from(parts[5], "base64url");
+    if (salt.length < 8 || salt.length > 64) return false;
+    if (expected.length < 16 || expected.length > 128) return false;
+    const actual = await scryptAsync(String(password), salt, expected.length, {
+      N, r, p, maxmem: 512 * 1024 * 1024,
+    });
+    return timingSafeEqual(actual, expected);
+  } catch {
+    return false;
+  }
+}
+
+// ------------------------------------------------------------ tabulky
+
+// Idempotentní migrace: bezpečné volat při každém startu i z CLI
+// pro založení účtu (i na DB, kde server ještě neběžel).
+export function ensureAdminAuthTables(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS admin_users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      last_login_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS admin_sessions (
+      token_hash TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES admin_users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      last_seen_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_admin_sessions_user
+      ON admin_sessions(user_id);
+    CREATE INDEX IF NOT EXISTS idx_admin_sessions_expires
+      ON admin_sessions(expires_at);
+    CREATE TABLE IF NOT EXISTS audit (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      action TEXT NOT NULL,
+      product_id TEXT,
+      license_id TEXT,
+      feature_key TEXT,
+      detail_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL
+    );
+  `);
+}
+
+export function countAdminUsers(db) {
+  return Number(db.prepare("SELECT COUNT(*) AS c FROM admin_users").get().c);
+}
+
+export function getAdminUserByEmail(db, email) {
+  return db
+    .prepare("SELECT * FROM admin_users WHERE email = ?")
+    .get(normalizeEmail(email));
+}
+
+// Založí účet, nebo existujícímu nastaví nové heslo a zneplatní
+// všechny jeho session. Volá jen serverové CLI (create-admin.mjs),
+// žádný HTTP endpoint účet nezakládá.
+export async function createOrResetAdminUser(db, email, password, { scryptParams } = {}) {
+  const normalized = normalizeEmail(email);
+  if (!isValidEmail(normalized)) throw new Error("invalid_email");
+  const policy = passwordPolicyError(password);
+  if (policy) throw new Error(policy);
+  ensureAdminAuthTables(db);
+  const passwordHash = await hashPassword(password, scryptParams);
+  const ts = new Date().toISOString();
+  const existing = getAdminUserByEmail(db, normalized);
+  if (existing) {
+    db.prepare(
+      "UPDATE admin_users SET password_hash = ?, updated_at = ? WHERE id = ?",
+    ).run(passwordHash, ts, existing.id);
+    db.prepare("DELETE FROM admin_sessions WHERE user_id = ?").run(existing.id);
+    return { id: existing.id, email: normalized, created: false };
+  }
+  const res = db
+    .prepare(
+      `INSERT INTO admin_users (email, password_hash, created_at, updated_at)
+       VALUES (?, ?, ?, ?)`,
+    )
+    .run(normalized, passwordHash, ts, ts);
+  return { id: Number(res.lastInsertRowid), email: normalized, created: true };
+}
+
+// ------------------------------------------------------------ session
+
+export function sessionTokenHash(token) {
+  return createHash("sha256").update(String(token)).digest("hex");
+}
+
+// CSRF token odvozený ze session tokenu: bez cookie ho nelze
+// spočítat, server ho umí kdykoli znovu odvodit a porovnat.
+export function csrfTokenForSession(sessionToken) {
+  return createHmac("sha256", String(sessionToken))
+    .update("synthesis-control-csrf-v1")
+    .digest("base64url");
+}
+
+export function csrfTokenValid(sessionToken, presented) {
+  if (typeof presented !== "string" || !presented) return false;
+  const expected = createHash("sha256")
+    .update(csrfTokenForSession(sessionToken))
+    .digest();
+  const actual = createHash("sha256").update(presented).digest();
+  return timingSafeEqual(actual, expected);
+}
+
+export function createSession(db, userId, ttlMs = DEFAULT_SESSION_TTL_MS) {
+  const token = b64url(randomBytes(32));
+  const now = Date.now();
+  const createdAt = new Date(now).toISOString();
+  const expiresAt = new Date(now + ttlMs).toISOString();
+  db.prepare(
+    `INSERT INTO admin_sessions (token_hash, user_id, created_at, expires_at, last_seen_at)
+     VALUES (?, ?, ?, ?, ?)`,
+  ).run(sessionTokenHash(token), userId, createdAt, expiresAt, createdAt);
+  return { token, csrfToken: csrfTokenForSession(token), expiresAt };
+}
+
+// Vrací { user, session } nebo null. Expirovanou session rovnou maže.
+export function getSession(db, token) {
+  if (typeof token !== "string" || token.length < 20 || token.length > 128) {
+    return null;
+  }
+  const tokenHash = sessionTokenHash(token);
+  const row = db
+    .prepare(
+      `SELECT s.token_hash, s.user_id, s.created_at, s.expires_at, s.last_seen_at,
+              u.email
+       FROM admin_sessions s JOIN admin_users u ON u.id = s.user_id
+       WHERE s.token_hash = ?`,
+    )
+    .get(tokenHash);
+  if (!row) return null;
+  if (Date.parse(row.expires_at) <= Date.now()) {
+    db.prepare("DELETE FROM admin_sessions WHERE token_hash = ?").run(tokenHash);
+    return null;
+  }
+  // last_seen jen občas, ať čtení zbytečně nezapisuje do DB.
+  if (Date.now() - Date.parse(row.last_seen_at) > 60_000) {
+    db.prepare(
+      "UPDATE admin_sessions SET last_seen_at = ? WHERE token_hash = ?",
+    ).run(new Date().toISOString(), tokenHash);
+  }
+  return {
+    user: { id: row.user_id, email: row.email },
+    session: {
+      tokenHash: row.token_hash,
+      createdAt: row.created_at,
+      expiresAt: row.expires_at,
+    },
+  };
+}
+
+export function deleteSession(db, token) {
+  if (typeof token !== "string" || !token) return false;
+  const res = db
+    .prepare("DELETE FROM admin_sessions WHERE token_hash = ?")
+    .run(sessionTokenHash(token));
+  return Number(res.changes ?? 0) > 0;
+}
+
+export function deleteExpiredSessions(db) {
+  const res = db
+    .prepare("DELETE FROM admin_sessions WHERE expires_at <= ?")
+    .run(new Date().toISOString());
+  return Number(res.changes ?? 0);
+}
+
+// ------------------------------------------------------------ cookie
+
+export function parseCookies(header) {
+  const out = {};
+  if (typeof header !== "string") return out;
+  for (const part of header.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx <= 0) continue;
+    const name = part.slice(0, idx).trim();
+    const value = part.slice(idx + 1).trim();
+    if (name && !(name in out)) {
+      try {
+        out[name] = decodeURIComponent(value);
+      } catch {
+        out[name] = value;
+      }
+    }
+  }
+  return out;
+}
+
+// SameSite=Strict: administrace nemá žádný cross-site flow (přihlášení
+// i API běží na stejném originu control.tatovacesta.cz), takže Strict
+// nic nerozbíjí. Jediný důsledek: odkaz na /admin z cizího webu/e-mailu
+// při prvním načtení cookie nepošle a ukáže se přihlašovací formulář;
+// po obnovení stránky (už same-site) se session načte. Pro admin
+// rozhraní je to přijatelná cena za nejsilnější CSRF ochranu cookie.
+export function sessionCookie(token, { secure = true, maxAgeSec } = {}) {
+  const parts = [
+    `${SESSION_COOKIE}=${encodeURIComponent(token)}`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Strict",
+  ];
+  if (secure) parts.push("Secure");
+  if (Number.isFinite(maxAgeSec)) {
+    parts.push(`Max-Age=${Math.max(0, Math.trunc(maxAgeSec))}`);
+  }
+  return parts.join("; ");
+}
+
+export function clearSessionCookie({ secure = true } = {}) {
+  return sessionCookie("", { secure, maxAgeSec: 0 });
+}

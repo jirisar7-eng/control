@@ -1,15 +1,13 @@
-// Jednostránková administrace (1.19.1 karty/přepínače; QA-002
-// v 1.19.2: potvrzený stav ze serveru, odlišená neuložená změna,
-// loading/success/error, rollback po chybě, čas synchronizace,
-// upozornění na rozpor a audit změn). Žádný externí zdroj;
-// token se drží jen v sessionStorage prohlížeče administrátora.
-export const ADMIN_HTML = `<!doctype html>
-<html lang="cs">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Synthesis Control — administrace</title>
-<style>
+// Administrace Controlu: přihlašovací stránka + jednostránkové UI
+// (1.19.1 karty/přepínače; QA-002 v 1.19.2: potvrzený stav ze
+// serveru, odlišená neuložená změna, loading/success/error,
+// rollback po chybě, čas synchronizace, upozornění na rozpor
+// a audit změn). Od 1.20.0 klasické přihlášení e-mail + heslo:
+// server na /admin vrátí LOGIN_HTML, dokud není platná session
+// cookie (HttpOnly), pak ADMIN_HTML. Žádný externí zdroj, žádný
+// admin token v UI (ten zůstává jen nouzový fallback přes hlavičku
+// pro curl ze serveru). Mutace posílají CSRF token z /v1/admin/session.
+const ADMIN_CSS = `
   :root{
     color-scheme:light dark;
     --bg:#eef4f1; --surface:#ffffff; --surface2:#f4f8f6; --text:#17352a; --muted:#5c7268;
@@ -88,7 +86,97 @@ export const ADMIN_HTML = `<!doctype html>
     td.action::before{content:""}
     td.action button{width:100%}
   }
-</style>
+  .loginWrap{max-width:440px;margin:8vh auto 0;padding:20px 16px 48px}
+  .loginWrap .panel{margin-top:22px}
+  .field{margin-bottom:14px}
+  .field label{display:block;margin-bottom:6px}
+  .field input{width:100%}
+  .loginWrap button.primary{width:100%}
+`;
+
+export const LOGIN_HTML = `<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Synthesis Control — přihlášení</title>
+<style>${ADMIN_CSS}</style>
+</head>
+<body>
+<div class="loginWrap">
+<header>
+  <div class="logo" aria-hidden="true">S</div>
+  <div>
+    <h1>Synthesis Control</h1>
+    <div class="muted">Administrace licencí a přepínačů funkcí</div>
+  </div>
+</header>
+<section class="panel" aria-label="Přihlášení">
+  <h2>Přihlášení</h2>
+  <form id="loginForm" method="post" action="v1/admin/login">
+    <div class="field">
+      <label for="email">E-mail</label>
+      <input id="email" name="email" type="email" autocomplete="username" required>
+    </div>
+    <div class="field">
+      <label for="password">Heslo</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+    </div>
+    <button type="submit" class="primary" id="loginBtn">Přihlásit se</button>
+  </form>
+  <p id="msg" role="status"></p>
+  <p class="muted" style="margin:12px 0 0">Účet zakládá správce přímo na serveru. Veřejná registrace není.</p>
+</section>
+</div>
+<script>
+"use strict";
+var base = location.pathname.replace(/\\/admin\\/?$/, "/");
+var msg = document.getElementById("msg");
+document.getElementById("loginForm").addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  var btn = document.getElementById("loginBtn");
+  btn.disabled = true;
+  msg.textContent = "Přihlašuji…"; msg.className = "";
+  fetch(base + "v1/admin/login", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "same-origin",
+    cache: "no-store",
+    body: JSON.stringify({
+      email: document.getElementById("email").value,
+      password: document.getElementById("password").value
+    })
+  }).then(function (r) {
+    return r.json().catch(function () { return { ok: false }; }).then(function (data) {
+      if (r.ok && data.ok) {
+        document.getElementById("password").value = "";
+        location.assign(base + "admin");
+        return;
+      }
+      btn.disabled = false;
+      msg.className = "err";
+      msg.textContent = r.status === 429
+        ? "Příliš mnoho pokusů o přihlášení. Zkuste to prosím později."
+        : "Přihlášení se nezdařilo. Zkontrolujte e-mail a heslo.";
+    });
+  }).catch(function () {
+    btn.disabled = false;
+    msg.className = "err";
+    msg.textContent = "Přihlášení se nezdařilo. Zkontrolujte připojení a zkuste to znovu.";
+  });
+});
+</script>
+</body>
+</html>
+`;
+
+export const ADMIN_HTML = `<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Synthesis Control — administrace</title>
+<style>${ADMIN_CSS}</style>
 </head>
 <body>
 <div class="wrap">
@@ -101,14 +189,12 @@ export const ADMIN_HTML = `<!doctype html>
 </header>
 <p class="muted">Aktivní licenční klíče jsou pseudonymní instalace. Neobsahují jméno, adresu, polohu ani údaje dítěte.</p>
 
-<section class="panel" aria-label="Přihlášení">
-  <form id="tokenForm" class="row">
-    <label for="token">Admin token</label>
-    <input id="token" type="password" autocomplete="off" required>
-    <button type="submit" class="primary">Připojit</button>
+<section class="panel" aria-label="Účet">
+  <div class="row">
+    <span>Přihlášen: <b id="accountEmail">…</b></span>
     <button type="button" id="refresh">Obnovit</button>
-    <button type="button" id="forget">Zapomenout token</button>
-  </form>
+    <button type="button" id="logout">Odhlásit se</button>
+  </div>
   <p id="msg" role="status"></p>
 </section>
 
@@ -146,18 +232,20 @@ export const ADMIN_HTML = `<!doctype html>
 <script>
 "use strict";
 var base = location.pathname.replace(/\\/admin\\/?$/, "/");
-var tokenInput = document.getElementById("token");
 var msg = document.getElementById("msg");
-tokenInput.value = sessionStorage.getItem("controlAdminToken") || "";
+var csrfToken = null; // z /v1/admin/session, jen v paměti stránky
 
 function setMsg(text, cls) { msg.textContent = text; msg.className = cls || ""; }
 function api(path, options) {
   options = options || {};
-  options.headers = Object.assign(
-    { "x-control-admin-token": sessionStorage.getItem("controlAdminToken") || "" },
-    options.headers || {}
-  );
+  options.headers = Object.assign({}, options.headers || {});
+  // Session cookie je HttpOnly (JS ji nečte); mutace navíc nesou
+  // CSRF token v hlavičce, kterou cizí web nastavit nemůže.
+  if (options.method && options.method !== "GET" && csrfToken) {
+    options.headers["x-csrf-token"] = csrfToken;
+  }
   if (options.body) options.headers["content-type"] = "application/json";
+  options.credentials = "same-origin";
   options.cache = "no-store";
   return fetch(base + path, options).then(function (r) {
     return r.json().catch(function () { return { ok: false, error: "bad_response" }; })
@@ -397,7 +485,8 @@ function load() {
     // Chyba sítě: starý potvrzený stav zůstává, ale označený
     // jako možná neaktuální — nikdy se netváří jako čerstvý.
     if (lastSyncAt) syncStale = true;
-    setMsg("Chyba: " + e.message + " (zkontroluj admin token)" +
+    if (e.status === 401) { location.assign(base + "admin"); return; }
+    setMsg("Chyba: " + e.message +
       (lastSyncAt ? " Zobrazený stav je z " + lastSyncAt.toLocaleTimeString("cs-CZ") +
         " a nemusí být aktuální." : ""), "err");
   }).then(function () {
@@ -407,19 +496,23 @@ function load() {
   });
 }
 
-document.getElementById("tokenForm").addEventListener("submit", function (ev) {
-  ev.preventDefault();
-  sessionStorage.setItem("controlAdminToken", tokenInput.value);
-  load();
-});
-document.getElementById("forget").addEventListener("click", function () {
-  sessionStorage.removeItem("controlAdminToken");
-  tokenInput.value = "";
-  setMsg("Token zapomenut.");
+document.getElementById("logout").addEventListener("click", function () {
+  api("v1/admin/logout", { method: "POST", body: "{}" })
+    .catch(function () { /* i při chybě se vrátíme na přihlášení */ })
+    .then(function () { location.assign(base + "admin"); });
 });
 document.getElementById("refresh").addEventListener("click", load);
 document.getElementById("productFilter").addEventListener("change", load);
-if (tokenInput.value) load();
+// Nejdřív ověřit session a získat CSRF token + e-mail účtu;
+// bez platné session server na /admin vrátí přihlašovací formulář.
+api("v1/admin/session").then(function (data) {
+  csrfToken = data.csrfToken || null;
+  document.getElementById("accountEmail").textContent = data.email || "";
+  load();
+}).catch(function (e) {
+  if (e.status === 401) location.assign(base + "admin");
+  else setMsg("Chyba: " + e.message, "err");
+});
 </script>
 </body>
 </html>

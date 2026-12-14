@@ -1,4 +1,6 @@
-// Synthesis Control 1.19.2 (QA-001/002: potvrzený stav, verze řádku, audit) — samostatná univerzální licenční a řídicí služba.
+// Synthesis Control 1.20.0 (QA-001/002: potvrzený stav, verze řádku,
+// audit; klasické přihlášení administrátora e-mail + heslo) —
+// samostatná univerzální licenční a řídicí služba.
 //
 // Zásady:
 // - Pseudonymní ID instalace (UUID z klienta), žádná osobní data dítěte,
@@ -24,9 +26,30 @@ import {
 } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { ADMIN_HTML } from "./admin.mjs";
+import { ADMIN_HTML, LOGIN_HTML } from "./admin.mjs";
+import {
+  DEFAULT_SESSION_TTL_MS,
+  DUMMY_PASSWORD_HASH,
+  MAX_PASSWORD_LENGTH,
+  SESSION_COOKIE,
+  clearSessionCookie,
+  countAdminUsers,
+  createSession,
+  csrfTokenForSession,
+  csrfTokenValid,
+  deleteExpiredSessions,
+  deleteSession,
+  ensureAdminAuthTables,
+  getAdminUserByEmail,
+  getSession,
+  isValidEmail,
+  normalizeEmail,
+  parseCookies,
+  sessionCookie,
+  verifyPassword,
+} from "./auth.mjs";
 
-export const VERSION = "1.19.3";
+export const VERSION = "1.20.1";
 export const SERVICE = "synthesis-control";
 
 const PLATFORMS = new Set(["web", "android", "ios", "desktop", "unknown"]);
@@ -54,9 +77,9 @@ const SEED_PRODUCT = {
     {
       key: "freeCall",
       name: "Volný hovor",
-      description: "Volný cvičný hovor s dispečerem mimo scénáře.",
-      defaultEnabled: true,
-      sensitive: false,
+      description: "Volný cvičný hovor s dispečerem mimo scénáře. Citlivé: generativní AI, výchozí vypnuto do odborné revize a retestu.",
+      defaultEnabled: false,
+      sensitive: true,
     },
     {
       key: "serverAi",
@@ -78,6 +101,20 @@ const SEED_PRODUCT = {
       description: "Odesílání podnětů a připomínek rodičů.",
       defaultEnabled: true,
       sensitive: false,
+    },
+    {
+      key: "vault",
+      name: "Šifrovaný trezor",
+      description: "E2E šifrovaný trezor API klíčů a záznamů hovorů. Citlivé: výchozí vypnuto, zapnout až po revizi.",
+      defaultEnabled: false,
+      sensitive: true,
+    },
+    {
+      key: "extendedSync",
+      name: "Rozšířená synchronizace",
+      description: "Synchronizace omalovánek a stavu průvodců. Citlivé: výchozí vypnuto.",
+      defaultEnabled: false,
+      sensitive: true,
     },
     {
       key: "registration",
@@ -172,6 +209,8 @@ function openDb(dbPath) {
   if (!cols.includes("version")) {
     db.exec("ALTER TABLE features ADD COLUMN version INTEGER NOT NULL DEFAULT 1");
   }
+  // Migrace 1.20.0: admin účty a serverové session (idempotentní).
+  ensureAdminAuthTables(db);
   return db;
 }
 
@@ -278,6 +317,32 @@ export function createApp(options = {}) {
     heartbeat: options.rateLimits?.heartbeat ?? 240,
     windowMs: options.rateLimits?.windowMs ?? 60_000,
   };
+  // Přihlášení administrátora: session cookie + CSRF. Secure cookie
+  // je výchozí; vypnout ji smí jen lokální vývoj bez HTTPS
+  // (CONTROL_COOKIE_SECURE=false), v produkci za Caddy nikdy.
+  const cookieSecure =
+    options.cookieSecure ??
+    (process.env.CONTROL_COOKIE_SECURE === undefined
+      ? true
+      : process.env.CONTROL_COOKIE_SECURE !== "false");
+  const sessionTtlHours = Number(
+    options.sessionTtlHours ?? process.env.CONTROL_SESSION_TTL_HOURS ?? 12,
+  );
+  const sessionTtlMs =
+    options.sessionTtlMs ??
+    (Number.isFinite(sessionTtlHours) && sessionTtlHours >= 1 && sessionTtlHours <= 168
+      ? sessionTtlHours * 3_600_000
+      : DEFAULT_SESSION_TTL_MS);
+  // Rate limit přihlášení: kombinace účet+IP zamyká nejdřív (útočník
+  // z jedné IP nezamkne účet majiteli z jiné IP), k tomu strop na IP
+  // a vysoký globální strop na účet proti distribuovanému hádání.
+  const loginLimits = {
+    accountIpMax: options.loginRateLimit?.accountIpMax ?? 5,
+    ipMax: options.loginRateLimit?.ipMax ?? 20,
+    accountMax: options.loginRateLimit?.accountMax ?? 50,
+    windowMs: options.loginRateLimit?.windowMs ?? 15 * 60_000,
+    lockMs: options.loginRateLimit?.lockMs ?? 15 * 60_000,
+  };
 
   const db = openDb(dbPath);
   seedProduct(db);
@@ -327,7 +392,70 @@ export function createApp(options = {}) {
     const res = db
       .prepare("DELETE FROM installations WHERE last_seen_at < ?")
       .run(cutoff);
+    deleteExpiredSessions(db);
     return Number(res.changes ?? 0);
+  }
+
+  // Neúspěšná přihlášení v paměti (klíče jsou hash IP a normalizovaný
+  // e-mail; surová IP se nedrží ani neloguje, heslo nikdy).
+  const loginFailures = new Map(); // klíč -> { times: number[], lockedUntil }
+  function ipHashOf(req) {
+    return createHash("sha256")
+      .update(String(req.socket?.remoteAddress ?? "unknown"))
+      .digest("hex");
+  }
+  function loginKeys(req, email) {
+    const ip = ipHashOf(req);
+    return [
+      { key: `pair:${email}:${ip}`, max: loginLimits.accountIpMax },
+      { key: `ip:${ip}`, max: loginLimits.ipMax },
+      { key: `account:${email}`, max: loginLimits.accountMax },
+    ];
+  }
+  // Vrací počet sekund do odemčení, nebo 0 když pokus smí proběhnout.
+  function loginLockedFor(req, email) {
+    const now = Date.now();
+    let retryAfter = 0;
+    for (const { key } of loginKeys(req, email)) {
+      const entry = loginFailures.get(key);
+      if (entry && entry.lockedUntil > now) {
+        retryAfter = Math.max(retryAfter, Math.ceil((entry.lockedUntil - now) / 1000));
+      }
+    }
+    return retryAfter;
+  }
+  // Zaznamená neúspěch; vrací true, když tím právě vznikl zámek.
+  function recordLoginFailure(req, email) {
+    const now = Date.now();
+    let lockedNow = false;
+    for (const { key, max } of loginKeys(req, email)) {
+      let entry = loginFailures.get(key);
+      if (!entry) {
+        entry = { times: [], lockedUntil: 0 };
+        loginFailures.set(key, entry);
+      }
+      entry.times = entry.times.filter((t) => now - t < loginLimits.windowMs);
+      entry.times.push(now);
+      if (entry.times.length >= max && entry.lockedUntil <= now) {
+        entry.lockedUntil = now + loginLimits.lockMs;
+        entry.times = [];
+        lockedNow = true;
+      }
+    }
+    if (loginFailures.size > 10_000) {
+      for (const [k, v] of loginFailures) {
+        if (v.lockedUntil <= now && v.times.every((t) => now - t >= loginLimits.windowMs)) {
+          loginFailures.delete(k);
+        }
+      }
+    }
+    return lockedNow;
+  }
+  function clearLoginFailures(req, email) {
+    const ip = ipHashOf(req);
+    loginFailures.delete(`pair:${email}:${ip}`);
+    loginFailures.delete(`account:${email}`);
+    // IP záznam zůstává: úspěch jednoho účtu nemaže pokusy na jiné.
   }
   cleanupRetention();
   const retentionTimer = setInterval(() => {
@@ -509,7 +637,7 @@ export function createApp(options = {}) {
     };
   }
 
-  function sendJson(res, status, obj, req = null) {
+  function sendJson(res, status, obj, req = null, extraHeaders = {}) {
     const data = JSON.stringify(obj);
     res.writeHead(status, {
       "content-type": "application/json; charset=utf-8",
@@ -519,12 +647,13 @@ export function createApp(options = {}) {
       "referrer-policy": "no-referrer",
       "x-frame-options": "DENY",
       ...corsHeaders(req ?? res._req),
+      ...extraHeaders,
     });
     res.end(data);
   }
 
-  function fail(res, status, error, extra = {}) {
-    sendJson(res, status, { ok: false, error, ...extra });
+  function fail(res, status, error, extra = {}, extraHeaders = {}) {
+    sendJson(res, status, { ok: false, error, ...extra }, null, extraHeaders);
   }
 
   async function readBody(req) {
@@ -550,17 +679,81 @@ export function createApp(options = {}) {
     }
   }
 
-  function requireAdmin(req, res) {
-    if (!adminToken) {
-      fail(res, 503, "admin_not_configured");
-      return false;
-    }
+  // Autentizace administrátora, dvě cesty:
+  // 1) session cookie po přihlášení e-mail + heslo (běžná cesta, UI),
+  // 2) hlavička x-control-admin-token (nouzový serverový fallback pro
+  //    curl ze serveru; v UI se nenabízí). Vlastní hlavička sama o sobě
+  //    chrání před CSRF, proto token cesta CSRF token nevyžaduje.
+  function authenticateAdmin(req) {
     const presented = req.headers["x-control-admin-token"];
-    if (typeof presented !== "string" || !timingSafeStringEqual(presented, adminToken)) {
-      fail(res, 401, "unauthorized");
-      return false;
+    if (
+      adminToken &&
+      typeof presented === "string" &&
+      timingSafeStringEqual(presented, adminToken)
+    ) {
+      return { kind: "token", email: null, actor: "admin-token" };
     }
-    return true;
+    const cookies = parseCookies(req.headers.cookie);
+    const sessionToken = cookies[SESSION_COOKIE];
+    if (sessionToken) {
+      const found = getSession(db, sessionToken);
+      if (found) {
+        return {
+          kind: "session",
+          email: found.user.email,
+          actor: found.user.email,
+          userId: found.user.id,
+          sessionToken,
+          expiresAt: found.session.expiresAt,
+        };
+      }
+    }
+    return null;
+  }
+
+  // Obrana do hloubky pro cookie mutace: prohlížeč posílá Origin
+  // u POST; cizí origin (nebo Sec-Fetch-Site cross-site) odmítneme
+  // ještě před CSRF kontrolou. Klienti bez Origin (curl) procházejí,
+  // ty chrání CSRF token / admin token.
+  function crossSiteRequest(req) {
+    const fetchSite = req.headers["sec-fetch-site"];
+    if (typeof fetchSite === "string" && fetchSite !== "same-origin" && fetchSite !== "none") {
+      return true;
+    }
+    const origin = req.headers.origin;
+    if (typeof origin === "string" && origin) {
+      try {
+        return new URL(origin).host !== String(req.headers.host ?? "");
+      } catch {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Vrací auth kontext, nebo null (odpověď už odeslaná).
+  function requireAdmin(req, res, { mutation = false } = {}) {
+    const auth = authenticateAdmin(req);
+    if (!auth) {
+      if (!adminToken && countAdminUsers(db) === 0) {
+        fail(res, 503, "admin_not_configured");
+      } else {
+        fail(res, 401, "unauthorized");
+      }
+      return null;
+    }
+    if (mutation && auth.kind === "session") {
+      if (crossSiteRequest(req)) {
+        fail(res, 403, "cross_site_forbidden");
+        return null;
+      }
+      if (!csrfTokenValid(auth.sessionToken, req.headers["x-csrf-token"])) {
+        fail(res, 403, "csrf_failed");
+        return null;
+      }
+    }
+    req._adminAuth = auth;
+    return auth;
   }
 
   async function handle(req, res) {
@@ -579,7 +772,7 @@ export function createApp(options = {}) {
       res.writeHead(204, {
         "access-control-allow-origin": origin,
         "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
-        "access-control-allow-headers": "content-type, authorization, x-control-admin-token",
+        "access-control-allow-headers": "content-type, authorization",
         "access-control-max-age": "86400",
         vary: "Origin",
         "cache-control": "no-store",
@@ -704,25 +897,123 @@ export function createApp(options = {}) {
       return sendJson(res, 200, { ok: true });
     }
 
-    // ---- admin UI
+    // ---- admin UI: bez platné session přihlašovací formulář,
+    // s platnou session administrace přepínačů/licencí.
     if (method === "GET" && path === "/admin") {
+      const auth = authenticateAdmin(req);
       res.writeHead(200, {
         "content-type": "text/html; charset=utf-8",
         "cache-control": "no-store",
         "content-security-policy":
           "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
-          "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+          "connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
         "x-content-type-options": "nosniff",
         "referrer-policy": "no-referrer",
         "x-frame-options": "DENY",
         "permissions-policy": "camera=(), microphone=(), geolocation=()",
       });
-      return res.end(ADMIN_HTML);
+      return res.end(auth?.kind === "session" ? ADMIN_HTML : LOGIN_HTML);
+    }
+
+    // ---- přihlášení administrátora (žádná veřejná registrace;
+    // účet zakládá jen serverové CLI src/create-admin.mjs)
+    if (method === "POST" && path === "/v1/admin/login") {
+      if (crossSiteRequest(req)) return fail(res, 403, "cross_site_forbidden");
+      const body = await readBody(req).catch(() => null);
+      const email = normalizeEmail(isPlainObject(body) ? body.email : "");
+      const password =
+        isPlainObject(body) && typeof body.password === "string" ? body.password : "";
+      const retryAfter = loginLockedFor(req, email);
+      if (retryAfter > 0) {
+        return fail(res, 429, "too_many_attempts", { retryAfter }, {
+          "retry-after": String(retryAfter),
+        });
+      }
+      // Generická chyba pro neznámý e-mail i špatné heslo; neznámý
+      // účet ověřuje proti dummy hashi (stejný čas, žádný oracle).
+      const user =
+        isValidEmail(email) && password.length <= MAX_PASSWORD_LENGTH
+          ? getAdminUserByEmail(db, email)
+          : null;
+      const passwordOk =
+        password.length > 0 &&
+        password.length <= MAX_PASSWORD_LENGTH &&
+        (await verifyPassword(password, user?.password_hash ?? DUMMY_PASSWORD_HASH));
+      if (!user || !passwordOk) {
+        const lockedNow = recordLoginFailure(req, email);
+        audit("admin_login_failed", {
+          detail: { email: isValidEmail(email) ? email : null },
+        });
+        if (lockedNow) {
+          audit("admin_login_locked", {
+            detail: { email: isValidEmail(email) ? email : null },
+          });
+        }
+        return fail(res, 401, "invalid_credentials");
+      }
+      clearLoginFailures(req, email);
+      deleteExpiredSessions(db);
+      const session = createSession(db, user.id, sessionTtlMs);
+      db.prepare("UPDATE admin_users SET last_login_at = ? WHERE id = ?").run(
+        nowIso(),
+        user.id,
+      );
+      audit("admin_login_success", { detail: { email: user.email } });
+      return sendJson(
+        res,
+        200,
+        {
+          ok: true,
+          email: user.email,
+          csrfToken: session.csrfToken,
+          expiresAt: session.expiresAt,
+        },
+        null,
+        {
+          "set-cookie": sessionCookie(session.token, {
+            secure: cookieSecure,
+            maxAgeSec: sessionTtlMs / 1000,
+          }),
+        },
+      );
+    }
+
+    if (method === "POST" && path === "/v1/admin/logout") {
+      await readBody(req).catch(() => ({}));
+      const auth = authenticateAdmin(req);
+      if (auth?.kind === "session") {
+        // Odhlášení je mutace: CSRF + same-site jako ostatní.
+        if (crossSiteRequest(req)) return fail(res, 403, "cross_site_forbidden");
+        if (!csrfTokenValid(auth.sessionToken, req.headers["x-csrf-token"])) {
+          return fail(res, 403, "csrf_failed");
+        }
+        deleteSession(db, auth.sessionToken);
+        audit("admin_logout", { detail: { email: auth.email } });
+      }
+      // Idempotentní: i bez session cookie smažeme.
+      return sendJson(res, 200, { ok: true }, null, {
+        "set-cookie": clearSessionCookie({ secure: cookieSecure }),
+      });
+    }
+
+    if (method === "GET" && path === "/v1/admin/session") {
+      const auth = authenticateAdmin(req);
+      if (!auth) return fail(res, 401, "unauthorized", { authenticated: false });
+      return sendJson(res, 200, {
+        ok: true,
+        authenticated: true,
+        via: auth.kind,
+        email: auth.email,
+        csrfToken:
+          auth.kind === "session" ? csrfTokenForSession(auth.sessionToken) : null,
+        expiresAt: auth.expiresAt ?? null,
+      });
     }
 
     // ---- admin API
     if (seg[0] === "v1" && seg[1] === "admin") {
-      if (!requireAdmin(req, res)) return;
+      const auth = requireAdmin(req, res, { mutation: method !== "GET" });
+      if (!auth) return;
 
       if (method === "GET" && path === "/v1/admin/overview") {
         const cutoff30 = new Date(Date.now() - 30 * 86_400_000).toISOString();
@@ -861,7 +1152,7 @@ export function createApp(options = {}) {
         }
         audit("product_created", {
           productId: body.productId,
-          detail: { features: features.map((f) => f.key) },
+          detail: { features: features.map((f) => f.key), actor: auth.actor },
         });
         const product = getProduct(body.productId);
         return sendJson(res, 201, {
@@ -942,6 +1233,7 @@ export function createApp(options = {}) {
         audit(seg[4] === "revoke" ? "installation_revoked" : "installation_restored", {
           productId: row.product_id,
           licenseId: row.license_id,
+          detail: { actor: auth.actor },
         });
         const updated = db
           .prepare("SELECT * FROM installations WHERE license_id = ?")
@@ -1009,6 +1301,7 @@ export function createApp(options = {}) {
           detail: {
             from, to: body.enabled, enabled: body.enabled,
             sensitive: Boolean(feature.sensitive), version: currentVersion + 1,
+            actor: auth.actor,
           },
         });
         return sendJson(res, 200, {

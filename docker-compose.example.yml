@@ -1,10 +1,10 @@
 # Příklad — zkopíruj jako docker-compose.yml a doplň vlastní hodnoty do .env
 # (nikdy necommituj skutečný .env). Služba se váže jen na localhost,
-# ven ji pouští reverzní proxy (Caddy) pod /control/.
+# ven ji pouští reverzní proxy (Caddy) na control.tatovacesta.cz.
 services:
   synthesis-control:
     build: .
-    image: synthesis-control:1.19.2
+    image: synthesis-control:1.20.0
     container_name: synthesis-control
     restart: unless-stopped
     env_file:

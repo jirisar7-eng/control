@@ -56,7 +56,7 @@ test("healthz, public-key a seed funkce", async () => {
   assert.deepEqual(health.json, {
     ok: true,
     service: "synthesis-control",
-    version: "1.19.3",
+    version: "1.20.0",
   });
 
   const pk = await req("/v1/public-key");
@@ -68,12 +68,20 @@ test("healthz, public-key a seed funkce", async () => {
   assert.equal(features.status, 200);
   assert.deepEqual(features.json.features, {
     safetyExit: false,
-    freeCall: true,
+    freeCall: false,
     serverAi: true,
     sync: true,
     feedback: true,
+    vault: false,
+    extendedSync: false,
     registration: true,
   });
+
+  const products = await req("/v1/admin/products", { admin: ADMIN });
+  const freeCall = products.json.products[0].features.find((f) => f.key === "freeCall");
+  assert.equal(freeCall.enabled, false);
+  assert.equal(freeCall.defaultEnabled, false);
+  assert.equal(freeCall.sensitive, true);
 });
 
 test("neznámý produkt: features i aktivace 404", async () => {
@@ -402,12 +410,15 @@ test("retence maže instalace neaktivní déle než 180 dní", async () => {
   assert.equal(row, undefined);
 });
 
-test("admin UI: HTML, CSP, token jen v sessionStorage, žádný externí zdroj", async () => {
+test("admin UI bez session: přihlašovací formulář, CSP, žádný token ani externí zdroj", async () => {
   const res = await req("/admin");
   assert.equal(res.status, 200);
   assert.match(res.headers.get("content-type"), /text\/html/);
   assert.match(res.headers.get("content-security-policy"), /default-src 'none'/);
-  assert.ok(res.text.includes("sessionStorage"));
+  assert.ok(res.text.includes('type="email"'));
+  assert.ok(res.text.includes('autocomplete="current-password"'));
+  assert.equal(res.text.includes("sessionStorage"), false);
+  assert.equal(res.text.includes("Admin token"), false);
   assert.equal(/src\s*=\s*"https?:/i.test(res.text), false);
   assert.equal(/href\s*=\s*"https?:/i.test(res.text), false);
 });

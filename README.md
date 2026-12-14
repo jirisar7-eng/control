@@ -1,4 +1,4 @@
-# Synthesis Control 1.19.0
+# Synthesis Control 1.20.0
 
 Samostatná univerzální služba pro ovládání aplikací Synthesis (Bezpečně se
 Samem i další): každá instalace aplikace automaticky dostane bezplatnou
@@ -62,9 +62,13 @@ Caddy (control.tatovacesta.cz) ──► Synthesis Control (Node, 127.0.0.1:8787
 - **Funkce (feature flags)** jsou per produkt; citlivé funkce lze přepnout
   jen s výslovným potvrzením (`confirm: true`, jinak 409).
 - Seed produktu `BEZPECNE_SE_SAMEM`: entitlement `sam.training.core`,
-  funkce `safetyExit` (výchozí vypnuto, citlivá), `freeCall`, `serverAi`
-  (citlivá), `sync`, `feedback`, `registration` (citlivá) — ostatní výchozí
-  zapnuto.
+  funkce `safetyExit` (výchozí vypnuto, citlivá), `freeCall`
+  (výchozí vypnuto, citlivá), `serverAi` (citlivá), `sync`,
+  `feedback`, `vault` (výchozí vypnuto, citlivá), `extendedSync`
+  (výchozí vypnuto, citlivá), `registration` (citlivá) — ostatní
+  výchozí zapnuto. Seed doplní chybějící funkce i do existující DB
+  (`INSERT OR IGNORE`); existující řádky se nikdy nepřepisují,
+  takže např. `freeCall:false` zůstane vypnuté.
 
 ## API
 
@@ -114,13 +118,19 @@ překročení vrací 429.
 
 ### Admin
 
-Hlavička `x-control-admin-token` (porovnání timing-safe vůči env
-`CONTROL_ADMIN_TOKEN`). Bez nastaveného env admin endpointy vrací **503**,
-se špatným tokenem **401**. UI je na `GET /admin` (jedna HTML stránka,
-token jen v `sessionStorage`, žádný externí zdroj, CSP hlavičky).
+Klasické přihlášení přímo na subdoméně: `GET /admin` bez platné
+session vrátí přihlašovací formulář (e-mail + heslo), po přihlášení
+administraci přepínačů a licencí. Podrobnosti v sekci
+*Přihlášení administrátora* níže. Hlavička `x-control-admin-token`
+zůstává jen jako nouzový serverový fallback (curl ze serveru),
+v UI se nenabízí. Bez účtu i bez env tokenu admin endpointy vrací
+**503**, bez platné session/tokenu **401**.
 
 | Metoda a cesta | Popis |
 |---|---|
+| `POST /v1/admin/login` | `{email, password}` → session cookie + CSRF token; chyba genericky 401, zámek 429 |
+| `POST /v1/admin/logout` | Zneplatní session (vyžaduje CSRF token), smaže cookie |
+| `GET /v1/admin/session` | Stav přihlášení: e-mail účtu, CSRF token, expirace |
 | `GET /v1/admin/overview` | Počty produktů, instalací celkem / aktivních 30 dní, rozpad podle produktu |
 | `GET /v1/admin/products` | Produkty vč. funkcí a počtů instalací |
 | `POST /v1/admin/products` | Registrace další aplikace (viz níže); existující 409 |
@@ -130,15 +140,67 @@ token jen v `sessionStorage`, žádný externí zdroj, CSP hlavičky).
 | `POST /v1/admin/products/:productId/features/:key` | `{enabled, confirm}`; citlivá funkce bez `confirm: true` → 409 |
 | `GET /v1/admin/audit` | Audit admin akcí bez osobních údajů |
 
-## Nasazení krok za krokem (VPS / Termux)
+## Přihlášení administrátora (1.20.0)
+
+- **Účty** zakládá jen serverové CLI, žádná veřejná registrace:
+  `docker exec -it synthesis-control node src/create-admin.mjs [e-mail]`.
+  Heslo se zadává interaktivně na terminálu bez echa (dvakrát,
+  min. 12 znaků) — nikdy jako argument, přes env, chat ani Notion.
+  Stejný příkaz pro existující účet heslo resetuje a odhlásí
+  všechny jeho session. Účtů může být víc (např. Jiří + testovací
+  účet Sofie `sofie-test@tatovacesta.cz`); všechny mají roli admin
+  a audit u každé akce nese e-mail účtu (`detail.actor`), takže je
+  vidět, kdo přepínač/licenci změnil.
+- **Heslo:** scrypt z `node:crypto` (projekt nemá závislosti,
+  argon2/bcrypt nejsou k dispozici), parametry **N=65536, r=8, p=1**,
+  klíč 64 B, náhodná sůl 16 B; uloženo jako
+  `scrypt$N$r$p$salt$hash`. Ověření ~stovky ms a ~64 MiB — OWASP
+  pro scrypt doporučuje vyšší N, v malém kontejneru by ale souběžné
+  pokusy mohly vyčerpat paměť; kompenzuje rate limit a zámek níže.
+  Parametry jsou v hash řetězci, takže je lze později zvýšit bez
+  migrace. Porovnání je konstantní (`timingSafeEqual`), neznámý
+  e-mail ověřuje proti dummy hashi a chybová hláška je generická
+  (`invalid_credentials`), aby nešlo zjišťovat existenci účtu.
+- **Session:** náhodný token 32 B v cookie `control_session`
+  (`HttpOnly; Secure; SameSite=Strict; Path=/`), v DB
+  (`admin_sessions`) jen jeho SHA-256 hash, absolutní expirace
+  12 h (`CONTROL_SESSION_TTL_HOURS`, 1–168). Odhlášení session
+  v DB smaže. `SameSite=Strict` nic nerozbíjí — přihlášení i API
+  běží na stejném originu; jen odkaz na `/admin` z cizího webu
+  při prvním načtení cookie nepošle a ukáže formulář (po obnovení
+  stránky se session načte).
+- **CSRF:** mutující admin akce při cookie auth vyžadují hlavičku
+  `x-csrf-token` (token odvozený HMACem ze session tokenu, UI ho
+  získá z `GET /v1/admin/session`); navíc se odmítá cross-site
+  `Origin`/`Sec-Fetch-Site`. Token fallback přes hlavičku CSRF
+  token nepotřebuje — vlastní hlavičku cizí web nastavit nemůže.
+- **Rate limit přihlášení** (v paměti, IP jen hashovaná): 5 neúspěchů
+  za 15 min na kombinaci účet+IP, 20 na IP, 50 na účet globálně →
+  zámek 15 min (`429 too_many_attempts` + `Retry-After`). Kombinace
+  účet+IP zamyká nejdřív, takže útočník z jedné IP nezamkne účet
+  majiteli přihlašujícímu se odjinud.
+- **Audit:** `admin_login_success` / `admin_login_failed` /
+  `admin_login_locked` / `admin_logout` / `admin_user_created` /
+  `admin_password_reset` s e-mailem účtu, nikdy s heslem.
+  Změny přepínačů, revoke/restore a vytvoření produktu nesou
+  `detail.actor` (e-mail, nebo `admin-token` u nouzového fallbacku).
+- **Migrace** je idempotentní (`CREATE TABLE IF NOT EXISTS
+  admin_users/admin_sessions` při startu i v CLI) a seed funkcí
+  existující řádky nepřepisuje.
+- `CONTROL_COOKIE_SECURE=false` vypne `Secure` jen pro lokální
+  vývoj bez HTTPS; v produkci za Caddy nikdy.
+
+## Nasazení krok za krokem (server / Termux)
 
 > Nasazení dělá Jiří; tato verze je jen připravená v repozitáři, nic není
-> nasazené. Před zásahem do sdíleného VPS platí obvyklý read-only preflight
+> nasazené. Před zásahem do sdíleného serveru platí obvyklý read-only preflight
 > a pravidla projektu.
 
 1. **Získej kód** na server (git clone / kopie adresáře `synthesis-control`)
    a přejdi do něj.
-2. **Vygeneruj admin token** (ulož jen do `.env`, nikdy do chatu/Gitu):
+2. **Vygeneruj admin token** pro nouzový fallback (ulož jen do `.env`,
+   nikdy do chatu/Gitu; běžné přihlášení je e-mail + heslo, účet
+   založíš po startu CLI `create-admin` — viz výše):
 
    ```sh
    openssl rand -hex 32
@@ -250,7 +312,9 @@ změny zobrazuje. Veřejné `GET /v1/products/:id/features` nese
 
 | Proměnná | Výchozí | Popis |
 |---|---|---|
-| `CONTROL_ADMIN_TOKEN` | — | Bez něj admin vrací 503 |
+| `CONTROL_ADMIN_TOKEN` | — | Nouzový fallback přes hlavičku; bez něj a bez admin účtu admin vrací 503 |
+| `CONTROL_SESSION_TTL_HOURS` | `12` | Absolutní expirace session (1–168 h) |
+| `CONTROL_COOKIE_SECURE` | `true` | `false` jen pro lokální vývoj bez HTTPS |
 | `CONTROL_LICENSE_PRIVATE_KEY` | generováno do DB | Ed25519 PEM, smí mít doslovné `\n` |
 | `PORT` | `8787` | Port služby |
 | `HOST` | `0.0.0.0` | Bind adresa (v compose jen localhost ven) |
@@ -260,21 +324,29 @@ změny zobrazuje. Veřejné `GET /v1/products/:id/features` nese
 ## Testy
 
 ```sh
-npm test   # node --test test/control.test.mjs test/admin192.test.mjs
+npm test   # node --test test/control.test.mjs test/admin192.test.mjs test/admin-login.test.mjs
 ```
 
 Pokryto: idempotentní aktivace, podpis a payload tokenu, země bez volby,
 heartbeat, revoke/restore, výmaz, admin auth 401/503, citlivé funkce 409,
-registrace produktu, neznámý produkt, retence, rate limit, admin UI/CSP.
+registrace produktu, neznámý produkt, retence, rate limit, admin UI/CSP,
+přihlášení/odhlášení, cookie a session expirace, CSRF, rate limit
+a zámek přihlášení, dva admin účty a audit aktéra, migrace/seed
+(`vault`/`extendedSync` false, `freeCall:false` zachováno), CLI
+založení účtu vč. odmítnutí bez terminálu.
 
 ## Struktura
 
 ```
-package.json                  verze 1.19.0, scripts start/test
+package.json                  verze 1.20.0, scripts start/test/create-admin
 src/index.mjs                 vstupní bod (start z env)
 src/server.mjs                API, DB, licence, rate limit, retence
-src/admin.mjs                 admin UI (jedna HTML stránka)
+src/auth.mjs                  hesla (scrypt), session, CSRF, cookie
+src/create-admin.mjs          CLI založení/resetu admin účtu (interaktivně)
+src/admin.mjs                 přihlašovací stránka + admin UI
 test/control.test.mjs         testy (node --test)
+test/admin192.test.mjs        potvrzený stav přepínačů (QA-002)
+test/admin-login.test.mjs     přihlášení, CSRF, zámek, dva účty, migrace
 Dockerfile                    node:22-alpine, non-root, volume /data
 docker-compose.example.yml    příklad (bind jen 127.0.0.1)
 .env.example                  šablona bez skutečných hodnot
