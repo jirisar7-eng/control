@@ -11,5 +11,5 @@
     "create-admin": "node src/create-admin.mjs"
   },
   "type": "module",
-  "version": "1.20.1"
+  "version": "1.20.2"
 }

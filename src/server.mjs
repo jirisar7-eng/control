@@ -49,7 +49,7 @@ import {
   verifyPassword,
 } from "./auth.mjs";
 
-export const VERSION = "1.20.1";
+export const VERSION = "1.20.2";
 export const SERVICE = "synthesis-control";
 
 const PLATFORMS = new Set(["web", "android", "ios", "desktop", "unknown"]);
