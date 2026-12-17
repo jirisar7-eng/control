@@ -12,6 +12,10 @@ export const AGENT_SCOPES = [
   "control:read", "licences:read", "support:read",
   "content:read", "audit:read", "help:read",
   "messages:read", "messages:write",
+  // Plná administrativní práva (Jiří 17. 12. 2026 08:06):
+  // jen agentní subjekt Sofie, vydává jen neomezený admin;
+  // dobrovolník tento scope nikdy nedostane.
+  "admin:write",
 ];
 export const AGENT_SUBJECT_TYPES = ["agent", "volunteer"];
 export const AGENT_TOKEN_DEFAULT_EXPIRY_DAYS = 90;
@@ -29,6 +33,7 @@ export const VOLUNTEER_SCOPE_PERMISSIONS = {
   "help:read": "profile.read",
   "messages:read": "profile.read",
   "messages:write": "profile.read",
+  "admin:write": null,
 };
 
 export function ensureAgentTokenTables(db) {
@@ -101,6 +106,9 @@ export function validateAgentTokenInput(body, { samProductId } = {}) {
   if (!Array.isArray(scopes) || !scopes.length ||
       scopes.some((s) => !AGENT_SCOPES.includes(s))) {
     return { error: "invalid_scopes" };
+  }
+  if (subjectType === "volunteer" && scopes.includes("admin:write")) {
+    return { error: "volunteer_admin_write_forbidden" };
   }
   const allProjects = body.allProjects === true;
   if (allProjects && subjectType === "volunteer") {

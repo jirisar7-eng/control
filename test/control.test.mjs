@@ -56,7 +56,7 @@ test("healthz, public-key a seed funkce", async () => {
   assert.deepEqual(health.json, {
     ok: true,
     service: "synthesis-control",
-    version: "1.20.13",
+    version: "1.20.14",
   });
 
   const pk = await req("/v1/public-key");

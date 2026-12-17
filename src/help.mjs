@@ -319,6 +319,11 @@ export const HELP_TOPICS = [
 ];
 
 export const CHANGELOG = [
+  { version: "1.20.14", date: "17. 12. 2026", items: [
+    "Plná administrativní práva Sofie přes konektor: scope admin:write jen pro agentní token, zrcadlo admin API na /v1/agent/admin/*.",
+    "Citlivé přepínače přes konektor jen se schvalovacím záznamem Jiřího v Controlu; hodnoty klíčů a tokenů se přes API nikdy nevracejí.",
+    "Idempotence zápisů konektoru, audit každého admin zápisu s aktérem agent:sofie; dobrovolníci dál jen průnik scopes a RBAC.",
+  ]},
   { version: "1.20.13", date: "17. 12. 2026", items: [
     "Agentní tokeny konektoru pro Sofii a dobrovolníky: scopes jen pro čtení, projekty, expirace, rotace, zneplatnění, audit.",
     "Čtecí endpointy /v1/agent/* s requestId, jednotným chybovým kontraktem a rate limitem na token.",

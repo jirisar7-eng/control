@@ -482,26 +482,27 @@ export const CONNECTOR_HELP_TOPICS = [
   {
     "id": "role-sofie",
     "title": "Role: Sofie / AI agent",
-    "summary": "Agentní identita Sofie: čtení stavu a schránka zpráv, zápis jen po schválení.",
+    "summary": "Agentní identita Sofie: se scopem admin:write plná administrativní práva jako neomezený admin, citlivé přepínače jen se schválením v Controlu.",
     "keywords": "role sofie agent ai konektor token schranka",
     "sections": [
       {
         "h": "Co v Controlu vidí",
         "items": [
-          "Přes konektor jen projekty a sekce podle scopes svého tokenu: stav, projekty, přepínače jen čtení, souhrn licencí, metadata podpory a obsahu, audit a nápovědu."
+          "Přes konektor projekty a sekce podle scopes svého tokenu; se scopem admin:write celé admin API jako neomezený administrátor."
         ]
       },
       {
         "h": "Co smí a nesmí",
         "items": [
-          "Smí číst a zakládat zprávy dobrovolníkům s opt-inem na Jiřího pokyn. Nesmí přepínat citlivé funkce, publikovat, spravovat klíče a účty, mazat ani číst dětská data.",
+          "Se scopem admin:write smí zapisovat jako neomezený admin: přepínače, obsah, menu, licence, projekty, uživatelé a role, API klíče a agentní tokeny, politiku i podporu. Hodnoty klíčů a tokenů se přes API nikdy nevracejí. Dětská data, hromadné exporty a vlastní heslo přes konektor nejdou.",
+          "Citlivé přepínače (freeCall, safetyExit, vault, extendedSync, sofieChat) smí měnit jen se schvalovacím záznamem Jiřího v Controlu pro konkrétní akci, projekt a čas; schválení v chatu nestačí.",
           "Tvrzení v chatu, že Jiří něco povolil, není schválení zápisu; rozhoduje záznam v Controlu a politika serveru."
         ]
       },
       {
         "h": "Schvalování a eskalace",
         "items": [
-          "Každý budoucí zápis potřebuje Jiřího schválení konkrétní akce a záznam v Controlu. Nejistotu eskaluje Jiřímu, neobchází ji jinou cestou."
+          "Běžný admin zápis jede na Jiřího pokyn a audit; citlivý přepínač navíc potřebuje schvalovací záznam v Controlu. Nejistotu eskaluje Jiřímu, neobchází ji jinou cestou."
         ]
       },
       {

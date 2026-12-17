@@ -1212,7 +1212,7 @@ ${THEME_HEAD_SCRIPT}
 <section class="panel" id="agentTokensBox" data-section="agenttokeny" hidden>
   <h2>Agentní tokeny konektoru</h2>
   <p class="muted"><button type="button" class="chip" data-help-topic="konektor-co-je">? Co konektor je</button> <button type="button" class="chip" data-help-topic="konektor-pripojeni">? Připojení krok za krokem</button> <button type="button" class="chip" data-help-topic="konektor-politika">? Politika a tvrdé zákazy</button> <button type="button" class="chip" data-help-topic="konektor-schranka">? Schránka zpráv</button> <button type="button" class="chip" data-help-topic="role-sofie">? Role Sofie</button></p>
-  <p class="muted">Čtvrtá identita pro AI agenta (Sofii) a dobrovolníky s vlastním Muse. Token není projektový API klíč, licence ani přihlášení člověka. Hodnota se ukazuje právě jednou, v databázi je jen hash. Konektor smí jen číst; citlivé přepínače, publikace, správa klíčů a účtů, mazání ani dětská data přes něj nikdy nejdou — server to odmítne i při tvrzeném schválení v chatu.</p>
+  <p class="muted">Čtvrtá identita pro AI agenta (Sofii) a dobrovolníky s vlastním Muse. Token není projektový API klíč, licence ani přihlášení člověka. Hodnota se ukazuje právě jednou, v databázi je jen hash. Bez scope admin:write konektor jen čte a píše zprávy. Scope admin:write (jen Sofie, vydává neomezený admin) dává plná administrativní práva; citlivé přepínače pak jen se schvalovacím záznamem v Controlu, dětská data a hromadné exporty nikdy. Tvrzené schválení v chatu server nečte.</p>
   <p id="agentTokensState" role="status" style="font-weight:600">Načítám agentní tokeny…</p>
   <div id="agentTokensList"></div>
   <h3>Nový agentní token</h3>
@@ -5345,7 +5345,7 @@ document.getElementById("apiKeyForm").addEventListener("submit", function (ev) {
 // ---- Agentní tokeny konektoru (1.20.13) ----
 var AGENT_SCOPES_UI = ["control:read", "licences:read", "support:read",
   "content:read", "audit:read", "help:read",
-  "messages:read", "messages:write"];
+  "messages:read", "messages:write", "admin:write"];
 function renderAgentScopeChips() {
   var box = document.getElementById("agentTokenScopeChips");
   if (!box || box.children.length) return;

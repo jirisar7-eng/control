@@ -7,7 +7,9 @@
 // Schválení zápisu musí existovat jako záznam v Controlu
 // vydaný neomezeným adminem pro konkrétní akci, projekt,
 // rozsah a čas; falešné schválení v těle požadavku neplatí.
-import { AGENT_SCOPES, agentScopeAllowed } from "./agent-tokens.mjs";
+import {
+  AGENT_SCOPES, agentScopeAllowed, agentTokenScopes as agentTokenScopesSafe,
+} from "./agent-tokens.mjs";
 
 // Klasifikace akcí konektoru.
 export const AGENT_ACTION_CLASSES = {
@@ -37,6 +39,11 @@ export const DEFAULT_AGENT_POLICY = {
   // Zápisové operace nejsou v 1.20.13 implementované; politika
   // je drží vypnuté, dokud Jiří samostatně neschválí rozsah.
   writeEnabled: false,
+  // Plná admin práva tokenu Sofie (scope admin:write, Jiří
+  // 17. 12. 2026): zápisy přes /v1/agent/admin/* jako
+  // neomezený admin. Dobrovolníků se netýká; citlivé
+  // přepínače dál vyžadují schvalovací záznam v Controlu.
+  adminWriteEnabled: true,
   draftEnabled: false,
   // Těla support ticketů konektor nečte, jen metadata.
   supportBodies: false,
@@ -86,8 +93,8 @@ export function sanitizeAgentPolicyRules(rules) {
   if (!rules || typeof rules !== "object" || Array.isArray(rules)) {
     return out;
   }
-  for (const key of ["writeEnabled", "draftEnabled",
-    "supportBodies", "messagesEnabled"]) {
+  for (const key of ["writeEnabled", "adminWriteEnabled",
+    "draftEnabled", "supportBodies", "messagesEnabled"]) {
     if (typeof rules[key] === "boolean") out[key] = rules[key];
   }
   for (const key of ["maxListLimit", "maxAuditLimit"]) {
@@ -131,7 +138,7 @@ export function validateAgentPolicyInput(body) {
     return { error: "invalid_body" };
   }
   const rules = {};
-  for (const key of ["writeEnabled", "draftEnabled", "supportBodies", "messagesEnabled"]) {
+  for (const key of ["writeEnabled", "adminWriteEnabled", "draftEnabled", "supportBodies", "messagesEnabled"]) {
     if (body[key] !== undefined) {
       if (typeof body[key] !== "boolean") return { error: `invalid_${key}` };
       rules[key] = body[key];
@@ -181,7 +188,12 @@ export function evaluateAgentRequest({
   volunteerPermissions = null, approval = null, now = Date.now(),
 }) {
   const cls = classifyAgentAction(action);
-  if (cls === AGENT_ACTION_CLASSES.forbidden) {
+  const isAdminAgent = tokenRow?.subject_type === "agent" &&
+    agentTokenScopesSafe(tokenRow).includes("admin:write");
+  const neverActions = new Set(["children.data", "secrets.read",
+    "export.bulk"]);
+  if (cls === AGENT_ACTION_CLASSES.forbidden &&
+      !(isAdminAgent && !neverActions.has(action))) {
     return { allow: false, rule: "hard_deny", class: cls,
       reason: "Akce je přes konektor tvrdě zakázaná." };
   }
@@ -210,8 +222,19 @@ export function evaluateAgentRequest({
     return { allow: false, rule: "draft_disabled", class: cls,
       reason: "Koncepty přes konektor nejsou povolené politikou." };
   }
-  if (cls === AGENT_ACTION_CLASSES.write) {
-    if (!policy.rules.writeEnabled) {
+  if (cls === AGENT_ACTION_CLASSES.write ||
+      action === "features.sensitive_toggle") {
+    if (isAdminAgent && action !== "features.sensitive_toggle") {
+      if (!policy.rules.adminWriteEnabled) {
+        return { allow: false, rule: "admin_write_disabled",
+          class: cls,
+          reason: "Admin zápis konektoru je politikou vypnutý." };
+      }
+      return { allow: true, rule: "admin_write", class: cls,
+        reason: "Plná administrativní práva tokenu Sofie." };
+    }
+    if (!policy.rules.writeEnabled &&
+        !(isAdminAgent && policy.rules.adminWriteEnabled)) {
       return { allow: false, rule: "write_disabled", class: cls,
         reason: "Zápis přes konektor není povolený politikou." };
     }

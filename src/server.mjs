@@ -109,7 +109,7 @@ import {
   verifyPassword,
 } from "./auth.mjs";
 
-export const VERSION = "1.20.13";
+export const VERSION = "1.20.14";
 export const SERVICE = "synthesis-control";
 
 // Statické HTML administrace (admin ~362 kB) se posílá gzipované,
@@ -473,7 +473,7 @@ export function createApp(options = {}) {
     }
   } catch { statusBaseUrl = null; }
   const statusTimeoutMs = Math.min(Math.max(
-    Number(options.statusTimeoutMs ?? 5000) || 5000, 250), 15000);
+    Number(options.statusTimeoutMs ?? 10000) || 10000, 250), 30000);
   // CORS jen pro povolené originy produktů (Sam běží na jiném originu
   // než control.tatovacesta.cz), nikdy *. Bez credentials/cookies.
   const corsOrigins = new Set(
@@ -991,9 +991,58 @@ export function createApp(options = {}) {
     return typeof v === "string" && /^[0-9A-Za-z][0-9A-Za-z.+\-_]{0,31}$/.test(v)
       ? v : null;
   }
+  // Interní kontroly (17. 12. 2026): z kontejneru Controlu
+  // veřejné status.tatovacesta.cz přes hairpin timeoutovalo
+  // u všech služeb, ačkoli zvenku běžely. Control zná sám
+  // sebe a backend Sama přes docker síť (SAM_BACKEND_URL);
+  // veřejná kontrola je až záloha. Výsledek se cachuje.
+  let statusCache = { at: 0, services: null };
+  const statusCacheMs = Math.min(Math.max(
+    Number(options.statusCacheMs ?? 60000) || 60000, 0), 600000);
+  async function internalStatusData(svc) {
+    if (svc.id === "control") {
+      return { ok: true, service: SERVICE, version: VERSION };
+    }
+    if (["web", "app", "api", "apk"].includes(svc.id) && samBackendUrl) {
+      const res = await fetch(`${samBackendUrl}/api/version`, {
+        headers: { accept: "application/json" },
+        signal: AbortSignal.timeout(3000),
+      });
+      if (!res.ok) throw new Error(`http_${res.status}`);
+      const data = await res.json();
+      if (!data || typeof data !== "object") throw new Error("bad_json");
+      if (svc.id === "web") {
+        return { status: "ok",
+          release: { version: data.release?.version ?? data.version } };
+      }
+      return data;
+    }
+    const mailUrl = process.env.CONTROL_MAIL_INTERNAL_URL;
+    if (svc.id === "mail" && mailUrl) {
+      const res = await fetch(mailUrl, {
+        signal: AbortSignal.timeout(3000),
+      });
+      if (!res.ok) throw new Error(`http_${res.status}`);
+      await res.text().catch(() => "");
+      return {};
+    }
+    return null;
+  }
   async function checkStatusService(svc, checkedAt) {
     const base = { id: svc.id, name: svc.name, link: svc.link,
       linkLabel: svc.linkLabel, checkedAt };
+    try {
+      const internal = await internalStatusData(svc);
+      // Neočekávaný tvar interní odpovědi není důkaz výpadku:
+      // spadnout na veřejnou kontrolu níže.
+      if (internal && svc.ok(internal) &&
+          (svc.id === "mail" || svc.version(internal))) {
+        const good = svc.ok(internal);
+        return { ...base, state: good ? "ok" : "down",
+          version: good ? safeVersionText(svc.version(internal)) : null,
+          detail: good ? "Běží (interní kontrola)." : "Kontrola hlásí potíže." };
+      }
+    } catch { /* záloha níže přes veřejný status */ }
     if (!statusBaseUrl) {
       return { ...base, state: "unknown", version: null,
         detail: "Zdroj stavu služeb není nastavený." };
@@ -1033,9 +1082,16 @@ export function createApp(options = {}) {
   }
   async function operationsView(auth) {
     const checkedAt = nowIso();
-    const services = await Promise.all(
-      STATUS_SERVICES.map((svc) => checkStatusService(svc, checkedAt)),
-    );
+    let services;
+    if (statusCache.services &&
+        Date.now() - statusCache.at < statusCacheMs) {
+      services = statusCache.services;
+    } else {
+      services = await Promise.all(
+        STATUS_SERVICES.map((svc) => checkStatusService(svc, checkedAt)),
+      );
+      statusCache = { at: Date.now(), services };
+    }
     const allowedIds = auth.projectScope === "restricted"
       ? (auth.projectIds ?? []) : null;
     const productRows = db.prepare(
@@ -1314,6 +1370,7 @@ export function createApp(options = {}) {
   }
 
   async function readBody(req, maxBytes = MAX_BODY_BYTES) {
+    if (req._bodyOverride !== undefined) return req._bodyOverride;
     const chunks = [];
     let size = 0;
     for await (const chunk of req) {
@@ -1342,6 +1399,9 @@ export function createApp(options = {}) {
   //    curl ze serveru; v UI se nenabízí). Vlastní hlavička sama o sobě
   //    chrání před CSRF, proto token cesta CSRF token nevyžaduje.
   function authenticateAdmin(req) {
+    // Agentní admin dispatch (1.20.14): identita už ověřená
+    // agentním tokenem se scopem admin:write v /v1/agent/admin/*.
+    if (req._agentAdminAuth) return req._agentAdminAuth;
     const presented = req.headers["x-control-admin-token"];
     if (
       adminToken &&
@@ -2738,6 +2798,177 @@ export function createApp(options = {}) {
         return agentFail(status, error, { message: verdict.reason,
           rule: verdict.rule });
       };
+
+      // ---- Plná administrativní práva Sofie (1.20.14, Jiří
+      // 17. 12. 2026 08:06): /v1/agent/admin/* zrcadlí admin
+      // API neomezeného admina. Jen agentní subjekt se scopem
+      // admin:write (vydává jen neomezený admin); dobrovolník
+      // sem nikdy. Citlivý přepínač jen se schvalovacím
+      // záznamem v Controlu. Hodnoty klíčů/tokenů se přes API
+      // nikdy nevracejí (redakce), dětská data a hromadné
+      // exporty zůstávají zakázané, vlastní účet/heslo agent
+      // nemění. Mutace vyžadují Idempotency-Key.
+      if (seg[2] === "admin") {
+        const restSeg = seg.slice(3);
+        const restPath = restSeg.join("/");
+        const isAdminAgent = row.subject_type === "agent" &&
+          agentTokenScopes(row).includes("admin:write");
+        if (!isAdminAgent) {
+          return deny(403, "agent_policy_denied", {
+            rule: "admin_write_scope_missing", class: "write_approval",
+            reason: "Plná administrativní práva má jen agentní token se scopem admin:write; dobrovolník nikdy.",
+          });
+        }
+        if (restSeg[0] === "account" || restPath.endsWith(".csv")) {
+          return deny(403, "agent_policy_denied", {
+            rule: "hard_deny", class: "forbidden",
+            reason: "Vlastní účet, heslo a hromadné exporty přes konektor nejdou.",
+          });
+        }
+        const mutation = method !== "GET";
+        if (mutation && !policy.rules.adminWriteEnabled) {
+          return deny(403, "agent_policy_denied", {
+            rule: "admin_write_disabled", class: "write_approval",
+            reason: "Admin zápis konektoru je politikou vypnutý.",
+          });
+        }
+        let bodyObj = {};
+        if (mutation) {
+          try { bodyObj = await readBody(req); }
+          catch { return agentFail(400, "invalid_json"); }
+          if (!isPlainObject(bodyObj)) bodyObj = {};
+        }
+        // Citlivý přepínač: schválení musí být záznam v
+        // Controlu pro tento token, akci a projekt.
+        let approvalRow = null;
+        const sensitiveMatch = method === "POST" &&
+          restSeg[0] === "products" && restSeg[2] === "features" &&
+          restSeg.length === 4;
+        if (sensitiveMatch) {
+          const feat = db.prepare(
+            "SELECT sensitive FROM features WHERE product_id = ? AND key = ?",
+          ).get(restSeg[1], restSeg[3]);
+          if (feat?.sensitive) {
+            const approvalId = Number(req.headers["x-agent-approval-id"]);
+            approvalRow = Number.isInteger(approvalId) && approvalId > 0
+              ? db.prepare("SELECT * FROM agent_approvals WHERE id = ?")
+                .get(approvalId) ?? null : null;
+            const verdict = evaluateAgentRequest({
+              policy, tokenRow: row,
+              action: "features.sensitive_toggle",
+              scope: "admin:write", productId: restSeg[1],
+              approval: approvalRow,
+            });
+            if (!verdict.allow) {
+              return deny(403, "agent_policy_denied", verdict, restSeg[1]);
+            }
+            bodyObj = { ...bodyObj, confirm: true };
+          }
+        }
+        // Idempotence mutací.
+        let idemKey = null;
+        let bodyHash = null;
+        if (mutation) {
+          idemKey = String(req.headers["idempotency-key"] ?? "");
+          if (!/^[A-Za-z0-9._-]{8,128}$/.test(idemKey)) {
+            return agentFail(400, "idempotency_key_required", {
+              message: "Zápis přes konektor vyžaduje hlavičku Idempotency-Key (8–128 znaků).",
+            });
+          }
+          db.exec(`CREATE TABLE IF NOT EXISTS agent_idempotency (
+            token_id INTEGER NOT NULL, idem_key TEXT NOT NULL,
+            method TEXT NOT NULL, path TEXT NOT NULL,
+            body_hash TEXT NOT NULL, status INTEGER NOT NULL,
+            response_json TEXT NOT NULL, created_at TEXT NOT NULL,
+            PRIMARY KEY (token_id, idem_key))`);
+          bodyHash = createHash("sha256")
+            .update(JSON.stringify(bodyObj)).digest("hex");
+          const prior = db.prepare(
+            "SELECT * FROM agent_idempotency WHERE token_id = ? AND idem_key = ?",
+          ).get(row.id, idemKey);
+          if (prior) {
+            if (prior.method !== method || prior.path !== restPath ||
+                prior.body_hash !== bodyHash) {
+              return agentFail(409, "idempotency_conflict", {
+                message: "Idempotency-Key už byl použitý pro jiný požadavek.",
+              });
+            }
+            return sendJson(res, prior.status,
+              JSON.parse(prior.response_json));
+          }
+        }
+        // Vnitřní dispatch na admin handlery s agentní identitou.
+        const captured = { status: 500, headers: {}, body: "" };
+        const fakeRes = {
+          _req: req,
+          writeHead(status, headers = {}) {
+            captured.status = status; captured.headers = headers;
+            return this;
+          },
+          end(chunk) { if (chunk) captured.body += String(chunk); },
+        };
+        const origUrl = req.url;
+        req.url = `/v1/admin/${restPath}${url.search}`;
+        req._bodyOverride = bodyObj;
+        req._agentAdminAuth = {
+          kind: "agent", email: null, actor,
+          projectScope: row.project_scope === "all" ? "all" : "restricted",
+          projectIds: agentTokenProjects(row),
+        };
+        try { await handle(req, fakeRes); }
+        finally {
+          req.url = origUrl;
+          delete req._bodyOverride;
+          delete req._agentAdminAuth;
+        }
+        let payload = null;
+        try { payload = JSON.parse(captured.body || "{}"); }
+        catch { payload = { ok: false, error: "invalid_upstream_response" }; }
+        // Redakce hodnot tajemství: klíče/tokeny se přes API
+        // nikdy nevracejí, ani při vytvoření/rotaci.
+        const redact = (v) => {
+          if (Array.isArray(v)) return v.map(redact);
+          if (v && typeof v === "object") {
+            const out = {};
+            for (const [k, val] of Object.entries(v)) {
+              out[k] = /^(value|token|apiKey|secret|password|csrfToken)$/i.test(k)
+                ? "[redacted]" : redact(val);
+            }
+            return out;
+          }
+          if (typeof v === "string" &&
+              /syn_(agent|prod|test)_[A-Za-z0-9_-]{8,}/.test(v)) {
+            return "[redacted]";
+          }
+          return v;
+        };
+        payload = redact(payload);
+        if (approvalRow && captured.status >= 200 && captured.status < 300) {
+          db.prepare(
+            "UPDATE agent_approvals SET used_at = ?, status = 'used' WHERE id = ?",
+          ).run(nowIso(), approvalRow.id);
+        }
+        if (mutation) {
+          db.prepare(
+            `INSERT OR IGNORE INTO agent_idempotency
+               (token_id, idem_key, method, path, body_hash, status,
+                response_json, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          ).run(row.id, idemKey, method, restPath, bodyHash,
+            captured.status, JSON.stringify(payload), nowIso());
+          audit("agent_admin_write", {
+            detail: { actor, via: "connector", prefix: row.token_prefix,
+              method, path: restPath, status: captured.status,
+              policyVersion: policy.version },
+          });
+        }
+        db.prepare(
+          "UPDATE agent_tokens SET last_used_at = ? WHERE id = ?",
+        ).run(nowIso(), row.id);
+        return sendJson(res, captured.status,
+          { ...payload, requestId });
+      }
+
       // Zápisové pokusy: klasifikace + politika. Tělo požadavku
       // se vůbec nečte jako důkaz schválení; schválení musí
       // existovat jako záznam v Controlu a zápis musí být
@@ -3071,7 +3302,13 @@ export function createApp(options = {}) {
           projectIds: allowedProjectIds(),
           expiresAt: row.expires_at,
           policyVersion: policy.version,
-          writeEnabled: policy.rules.writeEnabled,
+          writeEnabled: policy.rules.writeEnabled ||
+            (row.subject_type === "agent" &&
+             agentTokenScopes(row).includes("admin:write") &&
+             policy.rules.adminWriteEnabled),
+          adminWrite: row.subject_type === "agent" &&
+            agentTokenScopes(row).includes("admin:write") &&
+            policy.rules.adminWriteEnabled,
         });
       }
       if (path === "/v1/agent/operations") {
@@ -3384,7 +3621,7 @@ export function createApp(options = {}) {
       if (seg[2] === "agent-tokens" || seg[2] === "agent-policy" ||
           seg[2] === "agent-approvals" || seg[2] === "agent-messages" ||
           seg[2] === "agent-message-optins") {
-        if (auth.kind !== "session" || auth.projectScope !== "all") {
+        if ((auth.kind !== "session" && auth.kind !== "agent") || auth.projectScope !== "all") {
           return fail(res, 403, "agent_tokens_unlimited_only", {
             message: "Agentní tokeny, politiku a schválení spravuje jen neomezený administrátor přihlášený e-mailem a heslem.",
           });
@@ -3452,14 +3689,24 @@ export function createApp(options = {}) {
             if (!/^[a-z][a-z0-9_.-]{2,80}$/.test(action)) {
               return fail(res, 400, "invalid_action");
             }
+            const tokenId0 = Number(body.tokenId);
+            const token0 = Number.isInteger(tokenId0)
+              ? db.prepare("SELECT * FROM agent_tokens WHERE id = ?")
+                .get(tokenId0) : null;
             const verdict = evaluateAgentRequest({
               policy: currentAgentPolicy(db),
-              tokenRow: { id: body.tokenId, subject_type: "agent",
-                project_scope: "all", project_ids_json: "[]",
-                scopes_json: "[]" },
+              tokenRow: token0 ?? { id: body.tokenId,
+                subject_type: "agent", project_scope: "all",
+                project_ids_json: "[]", scopes_json: "[]" },
               action,
             });
-            if (verdict.class === "forbidden") {
+            // Citlivý přepínač smí schválit jen záznam pro
+            // admin token Sofie (1.20.14); ostatní tvrdé
+            // zákazy schválit nejdou.
+            if (verdict.class === "forbidden" &&
+                !(action === "features.sensitive_toggle" &&
+                  token0?.subject_type === "agent" &&
+                  agentTokenScopes(token0).includes("admin:write"))) {
               return fail(res, 403, "hard_deny", {
                 message: "Tvrdě zakázanou akci nejde schválit ani záznamem v Controlu.",
               });
@@ -3991,7 +4238,7 @@ export function createApp(options = {}) {
       // auditu se token ani hash nezapisuje. Výchozí oprávnění
       // pozvaného je omezené bez projektu (nejmenší přístup).
       if (seg[2] === "invites") {
-        if (auth.projectScope !== "all" || auth.kind !== "session") {
+        if (auth.projectScope !== "all" || (auth.kind !== "session" && auth.kind !== "agent")) {
           return fail(res, 403, "project_access_denied", {
             message: "Pozvánky spravuje jen neomezený administrátor přihlášený e-mailem a heslem.",
           });
@@ -4122,7 +4369,7 @@ export function createApp(options = {}) {
         }
         if (!requireProjectAccess(res, auth, productId)) return;
         if (!product) return fail(res, 404, "unknown_product");
-        if (auth.kind !== "session" || auth.projectScope !== "all") {
+        if ((auth.kind !== "session" && auth.kind !== "agent") || auth.projectScope !== "all") {
           return fail(res, 403, "api_keys_unlimited_only", {
             message: "Synthesis API klíče projektu spravuje jen neomezený administrátor přihlášený e-mailem a heslem.",
           });
