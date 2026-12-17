@@ -37,6 +37,7 @@ export const SCRYPT_PARAMS = Object.freeze({
 });
 
 export const SESSION_COOKIE = "control_session";
+export const VOLUNTEER_SESSION_COOKIE = "control_volunteer_session";
 export const DEFAULT_SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 h absolutně
 export const MIN_PASSWORD_LENGTH = 12;
 export const MAX_PASSWORD_LENGTH = 256;
@@ -153,6 +154,45 @@ export function ensureAdminAuthTables(db) {
   `);
 }
 
+// ------------------------------------------------------------ pozvánky
+// Pozvání admin účtu z Controlu místo CLI (etapa 2, 15. 12. 2026):
+// jednorázový náhodný token (32 B), v DB jen jeho SHA-256 hash,
+// expirace nastavená při vytvoření (výchozí 72 h, max 168 h).
+// Token se ukazuje právě jednou při vytvoření pozvánky a do
+// auditu ani logu se nikdy nezapisuje; odkaz ho nese ve fragmentu
+// URL (#pozvanka=…), takže se neposílá serveru ani do logů proxy.
+// Heslo si pozvaný nastavuje sám; nikdo jiný ho nezná.
+
+export function ensureAdminInviteTables(db) {
+  ensureAdminAuthTables(db);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS admin_invites (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email TEXT NOT NULL UNIQUE,
+      token_hash TEXT NOT NULL UNIQUE,
+      project_scope TEXT NOT NULL DEFAULT 'restricted'
+        CHECK (project_scope IN ('all','restricted')),
+      project_ids_json TEXT NOT NULL DEFAULT '[]',
+      invited_by TEXT,
+      created_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      accepted_at TEXT,
+      revoked_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_admin_invites_expires
+      ON admin_invites(expires_at);
+  `);
+}
+
+export function inviteTokenHash(token) {
+  return createHash("sha256").update(String(token)).digest("hex");
+}
+
+export function createAdminInviteToken() {
+  const token = b64url(randomBytes(32));
+  return { token, tokenHash: inviteTokenHash(token) };
+}
+
 export function countAdminUsers(db) {
   return Number(db.prepare("SELECT COUNT(*) AS c FROM admin_users").get().c);
 }
@@ -199,16 +239,16 @@ export function sessionTokenHash(token) {
 
 // CSRF token odvozený ze session tokenu: bez cookie ho nelze
 // spočítat, server ho umí kdykoli znovu odvodit a porovnat.
-export function csrfTokenForSession(sessionToken) {
+export function csrfTokenForSession(sessionToken, context = "admin") {
   return createHmac("sha256", String(sessionToken))
-    .update("synthesis-control-csrf-v1")
+    .update(`synthesis-control-csrf-v1:${context}`)
     .digest("base64url");
 }
 
-export function csrfTokenValid(sessionToken, presented) {
+export function csrfTokenValid(sessionToken, presented, context = "admin") {
   if (typeof presented !== "string" || !presented) return false;
   const expected = createHash("sha256")
-    .update(csrfTokenForSession(sessionToken))
+    .update(csrfTokenForSession(sessionToken, context))
     .digest();
   const actual = createHash("sha256").update(presented).digest();
   return timingSafeEqual(actual, expected);
@@ -274,6 +314,100 @@ export function deleteExpiredSessions(db) {
     .prepare("DELETE FROM admin_sessions WHERE expires_at <= ?")
     .run(new Date().toISOString());
   return Number(res.changes ?? 0);
+}
+
+// ------------------------------------------- session dobrovolníka
+// Dobrovolník se do Controlu přihlašuje účtem Bezpečně se Samem;
+// heslo ověřuje backend Sama (Control ho neukládá ani neloguje),
+// Control drží jen vlastní session: hash tokenu v DB, id účtu
+// Sama a e-mail pro zobrazení. Oprávnění se při každé akci
+// znovu ověřují na backendu, session sama žádná práva nedává.
+
+export function ensureVolunteerSessionTables(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS volunteer_sessions (
+      token_hash TEXT PRIMARY KEY,
+      sam_user_id INTEGER NOT NULL,
+      email TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      last_seen_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_volunteer_sessions_expires
+      ON volunteer_sessions(expires_at);
+  `);
+}
+
+export function createVolunteerSession(db, samUserId, email, ttlMs = DEFAULT_SESSION_TTL_MS) {
+  ensureVolunteerSessionTables(db);
+  const token = b64url(randomBytes(32));
+  const now = Date.now();
+  const createdAt = new Date(now).toISOString();
+  const expiresAt = new Date(now + ttlMs).toISOString();
+  db.prepare(
+    `INSERT INTO volunteer_sessions (token_hash, sam_user_id, email, created_at, expires_at, last_seen_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(sessionTokenHash(token), samUserId, email, createdAt, expiresAt, createdAt);
+  return { token, csrfToken: csrfTokenForSession(token, "volunteer"), expiresAt };
+}
+
+export function getVolunteerSession(db, token) {
+  if (typeof token !== "string" || token.length < 20 || token.length > 128) return null;
+  ensureVolunteerSessionTables(db);
+  const tokenHash = sessionTokenHash(token);
+  const row = db
+    .prepare("SELECT * FROM volunteer_sessions WHERE token_hash = ?")
+    .get(tokenHash);
+  if (!row) return null;
+  if (Date.parse(row.expires_at) <= Date.now()) {
+    db.prepare("DELETE FROM volunteer_sessions WHERE token_hash = ?").run(tokenHash);
+    return null;
+  }
+  if (Date.now() - Date.parse(row.last_seen_at) > 60_000) {
+    db.prepare("UPDATE volunteer_sessions SET last_seen_at = ? WHERE token_hash = ?")
+      .run(new Date().toISOString(), tokenHash);
+  }
+  return {
+    samUserId: row.sam_user_id,
+    email: row.email,
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
+  };
+}
+
+export function deleteVolunteerSession(db, token) {
+  if (typeof token !== "string" || !token) return false;
+  ensureVolunteerSessionTables(db);
+  const res = db
+    .prepare("DELETE FROM volunteer_sessions WHERE token_hash = ?")
+    .run(sessionTokenHash(token));
+  return Number(res.changes ?? 0) > 0;
+}
+
+export function deleteExpiredVolunteerSessions(db) {
+  ensureVolunteerSessionTables(db);
+  const res = db
+    .prepare("DELETE FROM volunteer_sessions WHERE expires_at <= ?")
+    .run(new Date().toISOString());
+  return Number(res.changes ?? 0);
+}
+
+export function volunteerSessionCookie(token, { secure = true, maxAgeSec } = {}) {
+  const parts = [
+    `${VOLUNTEER_SESSION_COOKIE}=${encodeURIComponent(token)}`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Strict",
+  ];
+  if (secure) parts.push("Secure");
+  if (Number.isFinite(maxAgeSec)) {
+    parts.push(`Max-Age=${Math.max(0, Math.trunc(maxAgeSec))}`);
+  }
+  return parts.join("; ");
+}
+
+export function clearVolunteerSessionCookie({ secure = true } = {}) {
+  return volunteerSessionCookie("", { secure, maxAgeSec: 0 });
 }
 
 // ------------------------------------------------------------ cookie

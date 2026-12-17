@@ -1,4 +1,6 @@
-# Synthesis Control 1.20.0
+# Synthesis Control 1.20.12
+
+Vlastní verze služby Control (samostatné verze služeb od 15. 12. 2026). Stav k 16. 12. 2026 večer: **produkce** backend/web 1.20.9, Synthesis Control 1.20.10, aplikace/APK 1.20.5/12009 (nasazeno ~22:28). **Lokálně připravené a nenasazené, ke schválení:** Control 1.20.12 — připravené projekty Matematika se Samem a Samovy minihry (1.20.11) + CMS shell jako WordPress/Joomla a registr Synthesis API klíčů projektů (viz níže); manifest `verze-sluzeb.json` dál popisuje nasazenou kombinaci a aktualizuje se až při schváleném nasazení. Verdikt pro veřejnou betu **BLOCKED**; `freeCall` a `safetyExit` zůstávají vypnuté. Kombinaci a kompatibilitu říká manifest `verze-sluzeb.json` v kořeni služby (lokální strom nese připravené verze).
 
 Samostatná univerzální služba pro ovládání aplikací Synthesis (Bezpečně se
 Samem i další): každá instalace aplikace automaticky dostane bezplatnou
@@ -59,8 +61,12 @@ Caddy (control.tatovacesta.cz) ──► Synthesis Control (Node, 127.0.0.1:8787
   expirace). Klient si může podpis ověřit offline veřejným klíčem
   (`publicKeyJwk`); server navíc při heartbeatu ověřuje vazbu v DB, takže
   revoke funguje okamžitě.
-- **Funkce (feature flags)** jsou per produkt; citlivé funkce lze přepnout
-  jen s výslovným potvrzením (`confirm: true`, jinak 409).
+- **Funkce (feature flags)** jsou per produkt (rozsah jen tento projekt
+  a všechny jeho instalace, ne globálně/licence/instalace); citlivé
+  funkce lze v UI přepnout jen po potvrzení v dialogu s dopady
+  a server dál vyžaduje `confirm: true` (jinak 409). Změna je
+  v auditu, historie funkce je v jejím detailu a UI ji ověřuje
+  zpětným čtením.
 - Seed produktu `BEZPECNE_SE_SAMEM`: entitlement `sam.training.core`,
   funkce `safetyExit` (výchozí vypnuto, citlivá), `freeCall`
   (výchozí vypnuto, citlivá), `serverAi` (citlivá), `sync`,
@@ -82,6 +88,8 @@ Níže jsou cesty na kořeni služby; zvenku mají prefix `/control`.
 | `GET /healthz` | `{ok, service: "synthesis-control", version}` |
 | `GET /v1/public-key` | `{ok, publicKeyJwk}` |
 | `GET /v1/products/:productId/features` | `{ok, productId, features: {klíč: boolean}}`; neznámý produkt 404 |
+| `GET /v1/products/:productId/menus?lang=cs` | Veřejný strom menu projektu (jen zapnuté položky) |
+| `GET /v1/products/:productId/redirect?path=/stara` | Rozlišení přesměrování `{targetUrl, statusCode}`; bez pravidla 404 |
 | `POST /v1/installations/activate` | Viz níže; idempotentní |
 | `POST /v1/installations/heartbeat` | `Authorization: Bearer <licenseKey>` |
 | `DELETE /v1/installations/me` | `Bearer <licenseKey>` → smaže instalaci i licenci, `{ok: true}` |
@@ -132,17 +140,39 @@ v UI se nenabízí. Bez účtu i bez env tokenu admin endpointy vrací
 | `POST /v1/admin/logout` | Zneplatní session (vyžaduje CSRF token), smaže cookie |
 | `GET /v1/admin/session` | Stav přihlášení: e-mail účtu, CSRF token, expirace |
 | `GET /v1/admin/overview` | Počty produktů, instalací celkem / aktivních 30 dní, rozpad podle produktu |
+| `GET /v1/admin/operations` | Etapa 6: stav/verze služeb z kontrol jako status.tatovacesta.cz (`/check/*`, základ `CONTROL_STATUS_BASE_URL`) s časem kontroly, lehká diagnostika a citlivé přepínače projektů účtu; bez tajemství, osobních údajů a údajů o serveru |
 | `GET /v1/admin/products` | Produkty vč. funkcí a počtů instalací |
 | `POST /v1/admin/products` | Registrace další aplikace (viz níže); existující 409 |
 | `GET /v1/admin/installations?productId=&activeDays=&q=` | Seznam klíčů: `licenseId, productId, edition, status, appVersion, platform, country, firstSeenAt, lastSeenAt` (nikdy token ani IP) |
 | `POST /v1/admin/installations/:licenseId/revoke` | Zneplatnění klíče |
 | `POST /v1/admin/installations/:licenseId/restore` | Obnovení klíče |
 | `POST /v1/admin/products/:productId/features/:key` | `{enabled, confirm}`; citlivá funkce bez `confirm: true` → 409 |
-| `GET /v1/admin/audit` | Audit admin akcí bez osobních údajů |
+| `GET /v1/admin/audit` | Audit admin akcí bez osobních údajů (filtr `action`, `q`, `limit`, `productId`, `licenseId`, `featureKey`, `target` pro historii entity) |
+| `GET /v1/admin/projects/:productId` | Detail projektu (název, popis, stav aktivní/archivovaný, funkce); archivovaný čitelný |
+| `PATCH /v1/admin/projects/:productId` | Úprava názvu/popisu projektu; jen neomezený administrátor, audit |
+| `POST /v1/admin/projects/:productId/archive` / `restore` | Archivace (s `confirm: true`) / obnovení; archivovaný nejde otevřít ani měnit přes projektové admin API (409), data i klientské API zůstávají |
+| `GET /v1/admin/projects/:productId/members` | Členství projektu: neomezený vidí členy a čekající pozvánky, omezený jen počty a vlastní účet |
+| `GET/POST /v1/admin/invites` | Pozvánky admin účtů; vytváří jen neomezený administrátor se session, token se vrací právě jednou |
+| `POST /v1/admin/invites/:id/revoke` | Zrušení čekající pozvánky, odkaz přestane platit hned |
+| `POST /v1/admin/invites/validate` / `accept` | Veřejné ověření/přijetí pozvánky jednorázovým tokenem; heslo si nastavuje pozvaný |
+| `GET /v1/admin/audit.csv` | Export auditu do CSV podle aktivního filtru; bez tajemství, chráněný proti CSV formula injection, export se audituje |
+| `GET /v1/admin/account/sessions` | Vlastní session administrátora (vytvořeno/naposledy/expirace, aktuální označená, bez tokenů); jen session, admin token nestačí |
+| `POST /v1/admin/account/sessions/revoke-others` | Odhlášení ostatních session vlastního účtu (CSRF, audit) |
+| `POST /v1/admin/account/password` | Změna hesla: ověření současného, min. 12 znaků, potvrzení, CSRF, audit bez hesla, ostatní session končí |
+| `GET /v1/admin/admin-accounts` | Admin účty a jejich per-projekt oprávnění; jen neomezený administrátor |
+| `PUT /v1/admin/admin-accounts/:id/project-access` | `{scope: "all"\|"restricted", productIds}`; ne vlastní, ne poslední neomezený, audit, platí hned |
+| `GET/POST /v1/admin/projects/:productId/menus` | Menu projektu (klíč + jazyk); POST zakládá, duplicita 409 |
+| `GET/PATCH/DELETE /v1/admin/projects/:productId/menus/:menuId` | Detail/úprava (klíč neměnný)/smazání menu vč. položek |
+| `POST /v1/admin/projects/:productId/menus/:menuId/items` | Položka menu (label, bezpečná URL, rodič, pořadí, target, enabled) |
+| `PUT /v1/admin/projects/:productId/menus/:menuId/items/order` | `{itemIds}` přesně všechny položky v novém pořadí |
+| `PATCH/DELETE …/menus/:menuId/items/:itemId` | Úprava (cyklus/hloubka max 4 se odmítne) / smazání (s dětmi 409) |
+| `GET/POST /v1/admin/projects/:productId/redirects` | Přesměrování projektu; zdroj unikátní, smyčky se odmítnou |
+| `PATCH/DELETE /v1/admin/projects/:productId/redirects/:id` | Úprava (vč. vypnutí) / smazání přesměrování |
 
 ## Přihlášení administrátora (1.20.0)
 
-- **Účty** zakládá jen serverové CLI, žádná veřejná registrace:
+- **Účty** vznikají pozvánkou z Controlu (etapa 2, lokálně;
+  viz níže) nebo nouzově serverovým CLI, žádná veřejná registrace:
   `docker exec -it synthesis-control node src/create-admin.mjs [e-mail]`.
   Heslo se zadává interaktivně na terminálu bez echa (dvakrát,
   min. 12 znaků) — nikdy jako argument, přes env, chat ani Notion.
@@ -296,6 +326,42 @@ curl -s -X POST https://control.tatovacesta.cz/v1/admin/products \
 Klient pak aktivuje stejným API s novým `productId`. `productId` musí být
 velkými písmeny/číslicemi/`_`/`-` (2–64 znaků, začíná písmenem).
 
+## Připravené projekty (1.20.11, 16. 12. 2026)
+
+Matematika se Samem (`MATEMATIKA_SE_SAMEM`) a Samovy minihry
+(`SAMOVY_MINIHY`) jsou v registru `src/projects-registry.mjs`
+(CZ+SK texty přepínačů; DB zatím seeduje českou variantu) a při
+startu se idempotentně seedují ve stavu **`prepared`**
+(připravený — veřejně neaktivní):
+
+- V administraci jdou otevřít jako ostatní projekty: samostatné
+  ovládání, přepínače, licence (prázdné), menu, přesměrování,
+  členství a RBAC oprávnění zvlášť pro každý projekt (společné
+  účty/role, omezený účet vidí jen své projekty).
+- Veřejné klientské API připravený projekt odmítá jako
+  neexistující (`404 unknown_product`): přepínače, limity
+  profilů, menu, přesměrování i aktivace instalace. Příprava
+  tedy nic veřejně neaktivuje a nespouští žádný server projektu.
+- Citlivé/vývojové přepínače jsou výchozí vypnuté a citlivé jdou
+  změnit jen s potvrzením: Matematika světy 3.–5. třídy,
+  synchronizace, statistiky, zpětná vazba, registrace (světy
+  1.–2. třídy zapnuté); Minihry párování, synchronizace,
+  statistiky, zpětná vazba, registrace (36 přepínačů her a 3
+  věkové kategorie zapnuté). Entitlements jsou prázdné — typy
+  licencí ani ceny se přípravou nerozhodují.
+- Aktivace je výslovná akce neomezeného administrátora
+  (`POST /v1/admin/projects/:id/activate` s `confirm:true`, audit
+  `product_activated`; v UI tlačítko v detailu projektu) a patří
+  až ke schválené verzi projektu — u Miniher etapa 0.18 / alfa
+  0.1.0, u Matematiky po rozhodnutí o licencích. Archivace
+  nikdy neaktivovaného projektu se obnoví zpět do `prepared`,
+  ne do aktivního stavu (`activated_at`).
+- Resolver pro klienty/backend projektu
+  (`resolveFeatures` v registru): uložená hodnota z Controlu má
+  přednost; při selhání Controlu nebo chybějícím klíči jsou
+  citlivé přepínače vypnuté (fail-closed), necitlivé obsahové
+  drží výchozí hodnotu pro offline hraní/učení.
+
 ## Administrace přepínačů (QA-002, 1.19.2)
 
 Admin UI ukazuje potvrzený stav ze serveru (vč. verze řádku, času
@@ -307,6 +373,294 @@ místo tichého přepsání. Každá změna je v audit logu
 (`feature_toggled`, detail `from`/`to`/`version`) a admin UI poslední
 změny zobrazuje. Veřejné `GET /v1/products/:id/features` nese
 `serverTime` a `featuresUpdatedAt`.
+
+## Plnohodnotná administrace (15. 12. 2026)
+
+Administrace má levou responzivní navigaci sekcí Přehled (zdraví
+služeb, verze, počty, čekající úkoly) / Přepínače (historie a audit)
+/ Licence (žádosti, schvalování, limity, organizace a učitelé,
+instalace) / Dobrovolníci / Uživatelé (účty v mezích RBAC) /
+Tickety a podněty (přehled podpory jen z počtů, administrátorské
+přiřazení ticketu jen ověřenému dospělému účtu s účinným
+`tickets.read`, detail podnětu; odpověď jen dospělému odesílateli
+přes systém, nikdy dítěti) / Statistiky (jen anonymní souhrny k=5) /
+Bezpečnost a audit / Nastavení systému (jen bool konfigurace,
+retence, purge s potvrzením). Sekce Sama jdou přes whitelist proxy
+`v1/admin/sam/*` na úzký backend `/api/control-admin/*` a veřejné
+statistiky/zdraví; dětské profily, hovory, sync ani trezor v Controlu
+nejsou. Bez propojení (`SAM_BACKEND_URL` + servisní token) sekce
+poctivě ukážou nedostupnost. Každá mutace je auditovaná v Controlu
+i na backendu bez obsahu zpráv a tajemství.
+
+## Jednotná administrace všech projektů Synthesis (15. 12. 2026)
+
+**Všechny administrátorské funkce patří do Controlu, pro všechny
+projekty i do budoucna** (rozhodnutí Jiřího 15. 12. 2026 19:45).
+Control není administrace jen Bezpečně se Samem: je to jednotná
+administrace všech projektů Synthesis. Projekt = produkt Controlu
+(`product_id`); nový projekt se zakládá přes `POST /v1/admin/products`
+a hned má licence instalací, přepínače funkcí, audit a místo ve
+výběru projektu na hlavní stránce administrace, bez nové
+administrace jinde. Funkce se řídí podle vybraného projektu: přepínače a licence
+instalací jsou per projekt, sekce navázané na backend konkrétního
+projektu (u Sama dobrovolníci, uživatelé, tickety, statistiky,
+licence Sama) se ukazují jen pro ten projekt. Obsah, média a editor
+webu (vč. Puck editoru) běží na plochách aplikace/web téhož
+systému se společnými účty, rolemi a auditem.
+
+**RBAC je výchozí model pro všechny projekty:** administrátor
+Controlu (účet e-mail + heslo, session, CSRF), dobrovolník jen podle
+role a individuálních oprávnění svého projektu/kanálu, nejmenší
+přístup (sekce, data i akce jen podle oprávnění, server odmítá
+i přímé API), žádný soukromý kontakt s dítětem, žádné dětské
+profily/hovory/trezor a audit každé mutace bez tajemství a obsahu
+zpráv. Per-projekt oprávnění dobrovolníků dál vynucuje backend
+příslušného projektu; nový projekt proto musí před zprovozněním
+dobrovolníků přinést vlastní backendové RBAC podle stejného vzoru,
+jinak v Controlu běží jen licence/přepínače/audit/menu/přesměrování.
+
+**Dvoustupňové ovládání (Jiří 15. 12. 2026 20:50, lokálně):**
+hlavní stránka Controlu je výběr projektu (karty projektů
+s počty instalací a funkcí) + tlačítka na globální nastavení
+pro všechny projekty (Provoz a stav služeb, Bezpečnost a audit,
+Nastavení systému). Po výběru projektu se ukazuje samostatné
+ovládání jen toho projektu (Přehled projektu, Přepínače,
+Licence, u Sama navíc Dobrovolníci/Uživatelé/Tickety/
+Statistiky/Obsah a aplikace/Přehled webu, Menu webu, Přesměrování;
+globálně Provoz a stav služeb, Bezpečnost a audit, Nastavení systému)
+s návratem „← Všechny projekty“ a drobečkovou navigací.
+Žádný select „Všechny projekty“ ani výchozí projekt: bez
+výběru projektové sekce neexistují, přepínače/licence/audit
+přepínačů se filtrují vybraným projektem a sekce backendu
+Sama (vč. jeho nastavení, retence a auditu backendu) se mimo
+projekt Sama nenačítají ani neukazují. Globální sekce jdou
+otevřít z hlavní stránky i z projektu. Bez hashe v URL se
+vždy začíná na výběru projektu; hluboký odkaz na sekci
+projektu obnoví naposledy vybraný projekt.
+
+**Oddělení projektů admin účtů (15. 12. 2026, lokálně):** účet má
+scope `all` (neomezený; dosavadní účty i nouzový admin token) nebo
+`restricted` a pak serverově vidí a mění jen přidělené projekty —
+přehled, produkty a přepínače, licence instalací (cizí licence
+vypadá jako neexistující) i audit vč. CSV exportu (filtr
+`?productId=`; bez něj jen vlastní projekty a vlastní akce bez
+projektu). Oprávnění spravuje jen neomezený administrátor
+(`GET/PUT /v1/admin/admin-accounts…`, ne vlastní, posledního
+neomezeného nejde omezit) nebo CLI
+(`create-admin --projects=ID1,ID2` / `--all-projects`); změna platí
+okamžitě i pro běžící session a audituje se. Nový projekt zakládá
+jen neomezený administrátor. Sekce navázané na backend Sama
+(obsah, dobrovolníci, uživatelé, tickety, licence Sama, limity
+profilů) patří jen projektu `BEZPECNE_SE_SAMEM`: účet bez něj
+dostane 403 a přímé API s cizím `productId` poctivé
+`403 project_not_supported` místo podstrčení dat Sama.
+
+**Správa projektů, pozvánky a detaily (etapy 2–3, 15. 12. 2026,
+lokálně, nenasazeno):** projekt má popis a stav aktivní/
+archivovaný. Název a popis upravuje, archivuje a obnovuje jen
+neomezený administrátor v detailu projektu; formulář založení
+projektu je na hlavní stránce u výběru projektu. Archivovaný
+projekt nejde v Controlu otevřít ani měnit — server odmítá
+projektové admin API (`409 project_archived`: instalace,
+přepínače, menu, přesměrování i sekce backendu Sama) a smíšený
+seznam instalací ho neukazuje. Data (licence, funkce, menu,
+audit) zůstávají, detail/členství/historie jsou čitelné a
+klientské API aplikace (aktivace, heartbeat, funkce, menu,
+přesměrování) se archivací nemění; obnovení je výslovná akce
+v detailu. Členství u detailu projektu ukazuje účty s přístupem
+a čekající pozvánky; omezený člen vidí jen počty a vlastní účet.
+Přehled rolí a oprávnění je v Nastavení systému.
+
+Pozvání administrátora z Controlu místo CLI: neomezený
+administrátor přihlášený session vytvoří pozvánku (e-mail,
+oprávnění, projekty, platnost 1–168 h, výchozí 72 h). Jednorázový
+náhodný token (32 B) se ukazuje právě jednou jako odkaz
+s fragmentem `admin#pozvanka=…` (fragment se neposílá serveru
+ani do logů proxy), v DB je jen jeho SHA-256 hash a do auditu
+se token ani hash nezapisuje. Nová pozvánka na stejný e-mail
+starý odkaz zneplatní, zrušení platí okamžitě a pokusy o přijetí
+zamyká stejný rate limit jako přihlášení. Heslo si pozvaný
+nastavuje sám (min. 12 znaků, scrypt jako ostatní účty), žádné
+heslo se neposílá ani nezobrazuje a automatické přihlášení není.
+Výchozí oprávnění pozvaného je omezené bez projektu: po přijetí
+žádný projekt nevidí ani přes API, dokud mu ho správce nepřidá;
+neomezený účet jde pozvat jen s výslovným potvrzením. CLI
+`create-admin` zůstává nouzová cesta a reset hesla.
+
+Detailní obrazovky mají jeden vzor (drobečky Projekty › projekt
+› sekce › detail, akce, pole, historie z auditu) pro licenci
+(žádost/organizace), instalaci, uživatele, tiket s vláknem
+(původní zpráva + interní poznámky a odeslané odpovědi
+z backendu Sama) a funkci; inline akce v seznamech zůstávají.
+Historie entity se čte z auditu Controlu přesnými filtry
+(`licenseId`, `featureKey`, `target`) a u entit Sama i z auditu
+backendu, vždy v mezích oprávnění účtu a bez obsahu zpráv.
+
+**Menu editor a přesměrování (15. 12. 2026, lokálně):** per projekt
+data v Controlu — menu (klíč + jazyk cs/sk/…, název) s položkami
+(label, jen interní cesta / https / mailto / tel, rodič, pořadí,
+target `_self`/`_blank`, enabled; strom max. hloubky 4, cykly a
+mazání rodiče s dětmi se odmítnou, pořadí se ukládá jako přesný
+seznam všech položek) a přesměrování (zdrojová cesta bez query
+unikátní v projektu, cíl interní/https, status 301/302/307/308,
+enabled, jazyk `all`/cs/sk/…, poznámka; přímé i řetězové smyčky se odmítnou). Admin CRUD
+je pod `/v1/admin/projects/:productId/menus|redirects`, jen pro
+projekt účtu, mutace se session + CSRF (nebo nouzovým tokenem) a
+každá se audituje s `productId`. Web čte veřejně
+`GET /v1/products/:productId/menus?lang=` (jen zapnuté položky jako
+strom) a rozlišuje přesměrování přes
+`GET /v1/products/:productId/redirect?path=` (celý seznam pravidel
+se ven nedává).
+
+Doplněné funkce (15. 12. 2026, lokálně, bez nasazení): účet
+administrátora v Nastavení (změna hesla s ověřením současného,
+politikou min. 12 znaků, CSRF, auditem bez hesla a odhlášením
+ostatních session; seznam vlastních session bez tokenů; odhlášení
+ostatních session — endpointy jen pro session admina, nouzový
+`x-control-admin-token` nestačí), export auditu Controlu do CSV
+podle aktivního filtru (redakce tajemství, ochrana proti CSV
+formula injection), globální hledání sekcí a akcí v hlavičce
+(klávesa `/`, Enter otevře první výsledek, mobilní použitelnost),
+Přehled s rychlými odkazy (web, aplikace, novinky a obsah, Control,
+stav služeb) a stavem/verzemi služeb bez osobních údajů a náhledy
+médií v knihovně médií (miniatura s alt textem, jen bezpečná
+adresa obrázku, CSP `img-src 'self' data: https:` na plochách
+Control/aplikace/web).
+
+**Menu webu a Přesměrování (15. 12. 2026, lokálně):** administrace
+má sekce Menu webu a Přesměrování napojené na backend API
+`/v1/admin/projects/:productId/menus|redirects` podle projektu
+vybraného na hlavní stránce (menu i přesměrování patří vždy jen
+jemu a sekce navázané na backend Sama se mimo projekt Sama
+skrývají).
+Menu: založení/úprava/smazání menu (klíč + jazyk cs/sk),
+položky jako strom do hloubky 4 (text, bezpečná adresa,
+nadřazená položka, stejné/nové okno, zapnuto/vypnuto),
+pořadí šipkami nahoru/dolů přes `items/order`; server odmítá
+cykly, příliš hluboké vnoření i mazání položky s podpoložkami.
+Přesměrování: seznam, založení/úprava/vypnutí/smazání
+(původní cesta, nová adresa, 301/302/307/308, jazyk
+oba/cs/sk, poznámka, zapnuto); server odmítá duplicity
+a smyčky. Každá mutace jde přes session + CSRF a audituje se.
+Uložená data čte web přes veřejné API projektu
+(`GET /v1/products/:productId/menus|redirect`); samotné
+vykreslení menu a vynucení přesměrování na adrese zajišťuje
+web/server projektu. Prvky navigace a patičky jednotlivých
+stránek Sama jsou dál prvky webu (`kind=nav/footer`) v editoru
+webu (hluboký odkaz `web-admin#menu-cs|sk`, oprávnění
+`web.content.*`, koncept → náhled → publikace; přidat/odebrat
+prvek stránky editor bloků zatím neumí).
+
+**Obsah a aplikace — obsluha Sama z Controlu (15. 12. 2026,
+lokálně):** sekce Obsah a aplikace je rozcestník všech oblastí
+Sama s poctivým stavem. Přímo v Controlu: přepínače, licence,
+dobrovolníci, tickety/podněty (stav, mazání, schvalování),
+statistiky, menu a přesměrování. Na plochách téhož systému
+(společné účty, role, audit; vyžadují účet Sama s oprávněním):
+obsah aplikace a knihovna médií na ploše Aplikace
+(`app.content.*`), web a média na ploše Web (`web.content.*`),
+odpovědi na tickety na ploše Aplikace. Zatím z Controlu nejde:
+scénáře tísňových hovorů, výukové moduly/světy/aktivity
+a obrázky aktivit — jsou součástí balíčku aplikace (scénáře
+navíc podléhají odborné revizi) a editační API pro ně
+neexistuje; UI to říká poctivě a žádné falešné ukládání
+nenabízí. V Nastavení systému je navíc obsluha admin účtů
+a jejich oprávnění k projektům (`GET/PUT
+/v1/admin/admin-accounts…`, jen neomezený administrátor,
+ne vlastní účet, posledního neomezeného nejde omezit)
+a založení nového projektu (`POST /v1/admin/products` vč.
+přepínačů zadaných při založení).
+
+**Provoz a bezpečnost + web a obsah (etapy 6–7, 15. 12. 2026,
+lokálně, nenasazeno):** globální sekce Provoz a stav služeb
+ukazuje stav a verze všech služeb z týchž kontrol jako
+status.tatovacesta.cz (`/check/web|app|api|control|mail`,
+APK sdílí kontrolu backendu) s časem kontroly, jednotný
+provozní přehled, lehkou diagnostiku (verze, zdraví DB,
+poslední chyby jen jako druh události a čas, jen neomezenému
+administrátorovi) a bezpečnostní souhrn; plný bezpečnostní
+přehled citlivých přepínačů (stav vs. výchozí, upozornění nad
+výchozím nastavením, detail a cesta do Přepínačů) je v sekci
+Bezpečnost a audit. Holý odkaz na healthz z hlavní stránky
+i rychlých odkazů zmizel. Sekce Přehled webu (jen projekt
+Sama) je přehled místo rozcestníku: počty stránek/prvků/
+konceptů/právních stránek/SEO, samostatný seznam stránek
+CZ/SK s hledáním a filtry, nastavení webu (menu, přesměrování,
+editor) a SEO vybrané stránky (title, description, canonical,
+OG… z read-only backend `GET /api/control-admin/web-overview`
+přes whitelist proxy). Každá stránka/prvek/SEO se upravuje
+hlubokým odkazem `web-admin#stranka?lang=&page=&mode=&key=`
+v editoru webu přes koncept → schválení jiným → publikace;
+právní texty jen administrátor s potvrzením a verzí podmínek.
+Plocha Web má nad editorem seznam stránek a tlačítko SEO
+prvky stránky. freeCall/safetyExit/převod profilů se
+nezapínají, žádná dětská data.
+
+## Dobrovolníci Bezpečně se Samem
+
+Administrace má kategorii Dobrovolníci (schvalování e-smluv, role,
+štítek role, individuální oprávnění nad rámec role, školení, ověření
+totožnosti, oznámení a moderace interní komunikace, audit).
+Dobrovolníci sami pracují na `/volunteer`: přihlášení účtem Bezpečně
+se Samem (heslo ověřuje backend Sama přes servisní token, Control ho
+neukládá), vlastní session cookie + CSRF, záložky jen podle
+oprávnění (přehled, podněty, tickety uživatelů, interní komunikace).
+Striktní nejmenší přístup (Jiří 15. 12. 2026): dobrovolník vidí jen
+sekce, data a akce své práce podle role a individuálních oprávnění;
+přepínače, licence, účty, statistiky, audit ani nastavení
+dobrovolnická session neotevře a server je odmítne i přímým API
+(matice rolí v backend `test-least-access.mjs`). Oznámení, vlákna
+a chat jsou jen interní komunikace dobrovolníků; komunikace
+s uživateli běží výhradně přes ticket systém. Bez soukromých zpráv
+a bez příloh; zprávy se mažou po 12 měsících (backend).
+
+## Sjednocená administrace web / aplikace / Control (15. 12. 2026 17:45)
+
+Všechny tři administrace jsou jeden systém propracovaný jako
+WordPress, bez pluginů: společné účty, role, oprávnění a audit,
+navigace ploch Control (`/admin`) / Aplikace (`/volunteer`) / Web
+(`/web-admin`) viditelná jen s oprávněním pro danou plochu.
+Sdílený editor obsahu (`src/cms.mjs`) na ploše dobrovolníka
+(kanály web+aplikace podle `web.content.*` / `app.content.*`) i
+v administraci webu (výhradně kanál web): kategorie, štítky,
+perex, plánování publikace, úprava konceptu (`PATCH content/:id`),
+náhled, historie revizí, filtr podle stavu/kategorie a knihovna
+médií (nahrání obrázku PNG/JPEG/WebP/GIF max 2 MB s povinným
+alt textem, seznam, vložení do obsahu vč. náhledového obrázku).
+Dashboard ukazuje počty obsahu (koncepty / čeká na schválení /
+publikováno / naplánováno). Whitelist proxy je rozšířený přesně
+o `PATCH content/:id`, `GET content/:id/revisions|preview` a
+`GET/POST media` (web-admin proxy vynucuje kanál web i u médií,
+revizí, náhledu a úpravy); větší limit těla (obsah 128 kB, média
+3 MB) platí jen pro tyhle cesty. Autor si vlastní obsah dál
+neschválí; oprávnění ověřuje backend při každé akci.
+
+Administrace webu má navíc vizuální editor prvků statických
+stránek („Stránky a prvky webu", `webBlocksScript` v
+`src/cms.mjs`): výběr jazyka (cs/sk) a stránky z faset
+`GET web-blocks?limit=1`, klikací náhled celé stránky složený
+z bloků (`GET web-blocks/preview?lang&page`, účinné hodnoty
+v pořadí stránky), klik na prvek otevře editor (koncept →
+náhled → publikace, revize a návrat na revizi), seznam prvků
+a hledání ve všech stránkách se stránkováním po 1000.
+Editor se řídí tvarem hodnoty (`shape` text/link/image/attr,
+hodnoty `{text, href}`, `{src, alt}`, případně `{…, attr}`),
+ne druhem bloku (`kind` text/link/image/nav/footer/legal);
+právní bloky jen administrátor s aktuální `termsVersion` a
+potvrzením. Živá stránka z pevného originu
+`https://zachranar.tatovacesta.cz` je jen sandboxovaný
+iframe/odkaz pro vizuální kontrolu (CSP `frame-src` jen pro
+tento origin; klikání v cross-origin iframe se nečte, HTML
+se přes proxy netahá). Proxy `v1/web-admin/workspace/*`
+pouští bloky přesně jako `GET web-blocks` (sanitizované
+filtry `lang/page/section/kind/status/q/limit/offset/legal`),
+`GET web-blocks/preview?lang&page`, `PATCH web-blocks/:key`,
+`POST web-blocks/:key/publish|revert` a
+`GET web-blocks/:key/revisions|preview`, kde `key` je řetězec
+`page:lang:selector:occurrence` poslaný jako jeden
+URL-encoded segment (proxy ho ověří a backendu pošle znovu
+zakódovaný; žádné další cesty ani traversal, v ploše
+aplikace bloky nejsou).
 
 ## Konfigurace (env)
 
@@ -320,11 +674,13 @@ změny zobrazuje. Veřejné `GET /v1/products/:id/features` nese
 | `HOST` | `0.0.0.0` | Bind adresa (v compose jen localhost ven) |
 | `CONTROL_DB_PATH` | `./data/synthesis-control.sqlite` | Cesta k SQLite DB |
 | `CONTROL_RETENTION_DAYS` | `180` | Retence neaktivních instalací |
+| `SAM_BACKEND_URL` | — | Interní adresa backendu Bezpečně se Samem pro sekce Sama a Dobrovolníci (např. `http://zachranar-api:3001`) |
+| `SAM_VOLUNTEER_SERVICE_TOKEN` | — | Servisní token pro `/api/volunteer-admin/*`, licence/limity a úzký `/api/control-admin/*` backendu (min. 32 znaků); stejná hodnota v backend `.env` jako `VOLUNTEER_SERVICE_TOKEN`. Bez obojího jsou sekce Sama a Dobrovolníci vypnuté |
 
 ## Testy
 
 ```sh
-npm test   # node --test test/control.test.mjs test/admin192.test.mjs test/admin-login.test.mjs
+npm test   # vč. test/volunteers.test.mjs, test/volunteer-workspace.test.mjs a test/full-system.test.mjs
 ```
 
 Pokryto: idempotentní aktivace, podpis a payload tokenu, země bez volby,
@@ -338,12 +694,20 @@ založení účtu vč. odmítnutí bez terminálu.
 ## Struktura
 
 ```
-package.json                  verze 1.20.0, scripts start/test/create-admin
+package.json                  verze 1.20.12, scripts start/test/create-admin
 src/index.mjs                 vstupní bod (start z env)
 src/server.mjs                API, DB, licence, rate limit, retence
 src/auth.mjs                  hesla (scrypt), session, CSRF, cookie
 src/create-admin.mjs          CLI založení/resetu admin účtu (interaktivně)
 src/admin.mjs                 přihlašovací stránka + admin UI
+src/volunteer.mjs             pracovní plocha dobrovolníka (aplikace)
+src/web-admin.mjs             administrace webu (jen kanál web)
+src/cms.mjs                   sdílený editor obsahu + knihovna médií
+src/project-admin.mjs         per-projekt oprávnění, menu, přesměrování
+src/projects-registry.mjs     registr připravených projektů + resolver
+test/nove-projekty.test.mjs   připravené projekty, RBAC, aktivace, migrace
+test/project-separation.test.mjs  oddělení projektů, menu, přesměrování
+test/project-home.test.mjs        dvoustupňové ovládání, výběr projektu
 test/control.test.mjs         testy (node --test)
 test/admin192.test.mjs        potvrzený stav přepínačů (QA-002)
 test/admin-login.test.mjs     přihlášení, CSRF, zámek, dva účty, migrace
@@ -351,3 +715,18 @@ Dockerfile                    node:22-alpine, non-root, volume /data
 docker-compose.example.yml    příklad (bind jen 127.0.0.1)
 .env.example                  šablona bez skutečných hodnot
 ```
+
+
+## CMS hub a Synthesis API klíče (1.20.12, 16. 12. 2026)
+
+Lokálně, nenasazeno. Control jako centrální CMS pro desítky vlastních
+projektů: horní admin lišta, levé menu (síťová administrace →
+administrace projektu: Nástěnka, Obsah, Správa), mobil hamburger +
+spodní navigace. Každý projekt se připojí vlastním Synthesis API
+klíčem (server-to-server identita projektu/prostředí, scopes,
+hash v DB, hodnota jen jednou při vytvoření, rotace/zneplatnění,
+audit) — odděleně od licenčních klíčů instalací i admin účtů lidí.
+Heartbeat hlásí manifest schopností projektu; prepared projekt ani
+s klíčem není veřejně aktivní. Návrh a přepracování předchozího
+Synthesis CMS/API pokusu pro naše účely:
+`workspace/vibecoding/control-audit-struktury-2026-12-16/`.

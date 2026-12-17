@@ -7,9 +7,9 @@
   "private": true,
   "scripts": {
     "start": "node src/index.mjs",
-    "test": "node --test test/control.test.mjs test/admin192.test.mjs test/admin-login.test.mjs",
+    "test": "node --test test/control.test.mjs test/admin192.test.mjs test/admin-login.test.mjs test/volunteers.test.mjs test/volunteer-workspace.test.mjs test/sam-licenses.test.mjs test/full-system.test.mjs test/mobile-theme.test.mjs test/control-funkce.test.mjs test/menu-presmerovani.test.mjs test/project-separation.test.mjs test/project-home.test.mjs test/etapa1-pozornost.test.mjs test/etapa2-projekty-pozvanky.test.mjs test/etapa3-detaily.test.mjs test/etapa4-5-podpora-funkce.test.mjs test/etapa6-7-provoz-web.test.mjs test/sablony-podpory.test.mjs test/hromadne-operace.test.mjs test/export-statistik.test.mjs test/nove-projekty.test.mjs test/audit-struktury.test.mjs test/api-klice.test.mjs test/ui-napoveda-funkce.test.mjs test/qa-mobil-0030.test.mjs test/bezpecnost-0200.test.mjs test/napoveda-0330.test.mjs test/agent-konektor.test.mjs test/agent-audit-0430.test.mjs",
     "create-admin": "node src/create-admin.mjs"
   },
   "type": "module",
-  "version": "1.20.3"
+  "version": "1.20.13"
 }

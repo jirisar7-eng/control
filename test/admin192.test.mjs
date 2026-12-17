@@ -31,7 +31,7 @@ const toggle = (base, key, body) =>
   req(base, `/v1/admin/products/BEZPECNE_SE_SAMEM/features/${key}`, { method: "POST", body });
 
 test("verze 1.19.2 a potvrzený stav nese verzi řádku i čas změny", async () => {
-  assert.equal(VERSION, "1.20.3");
+  assert.equal(VERSION, "1.20.13");
   const { app, base } = await start();
   try {
     const products = await req(base, "/v1/admin/products");
@@ -135,7 +135,7 @@ test("migrace staré DB: sloupce verze/času a doplnění seed funkcí", async (
   try {
     const products = await req(base, "/v1/admin/products");
     const features = products.json.products[0].features;
-    assert.equal(features.length, 8, "chybějící seed funkce doplněné");
+    assert.equal(features.length, 9, "chybějící seed funkce doplněné vč. sofieChat");
     const feedback = features.find((f) => f.key === "feedback");
     assert.equal(feedback.enabled, false, "existující stav se nepřepsal");
     assert.equal(feedback.version, 1);

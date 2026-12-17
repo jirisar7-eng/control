@@ -3,6 +3,9 @@
 //
 // Použití (na serveru, v kontejneru):
 //   docker exec -it synthesis-control node src/create-admin.mjs [e-mail]
+// Per-projekt omezení účtu: --projects=ID1,ID2 (účet smí jen tyhle
+// projekty), --all-projects vrátí neomezený přístup. Bez přepínače
+// se oprávnění existujícího účtu nemění, nový účet je neomezený.
 //
 // Heslo se zadává interaktivně na terminálu (bez echa, dvakrát),
 // nikdy jako argument (bylo by v historii shellu a v `ps`), nikdy
@@ -27,22 +30,41 @@ import {
   normalizeEmail,
   passwordPolicyError,
 } from "./auth.mjs";
+import {
+  ensureAdminProjectAccessTables,
+  isValidProductId,
+  setAdminProjectAccess,
+} from "./project-admin.mjs";
 
-export async function createAdmin({ dbPath, email, password }) {
+export async function createAdmin({ dbPath, email, password, projects = null }) {
+  // projects: null = oprávnění neměnit (nový účet neomezený),
+  // "all" = neomezený, pole product_id = omezený jen na ně.
   if (dbPath !== ":memory:") mkdirSync(dirname(resolve(dbPath)), { recursive: true });
   const db = new DatabaseSync(dbPath);
   try {
     db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
     ensureAdminAuthTables(db);
+    ensureAdminProjectAccessTables(db);
     const result = await createOrResetAdminUser(db, email, password);
+    let access = null;
+    if (projects === "all") {
+      access = setAdminProjectAccess(db, result.id, "all", [], "cli");
+    } else if (Array.isArray(projects)) {
+      access = setAdminProjectAccess(db, result.id, "restricted", projects, "cli");
+    }
     db.prepare(
       `INSERT INTO audit (action, detail_json, created_at) VALUES (?, ?, ?)`,
     ).run(
       result.created ? "admin_user_created" : "admin_password_reset",
-      JSON.stringify({ email: result.email, via: "cli" }),
+      JSON.stringify({
+        email: result.email, via: "cli",
+        ...(access
+          ? { projectScope: access.scope, projectIds: access.projectIds }
+          : {}),
+      }),
       new Date().toISOString(),
     );
-    return result;
+    return { ...result, access };
   } finally {
     db.close();
   }
@@ -108,15 +130,29 @@ function readLineVisible(prompt) {
 async function main(argv) {
   let dbPath = process.env.CONTROL_DB_PATH ?? "./data/synthesis-control.sqlite";
   let email = null;
+  let projects = null;
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === "--db" && argv[i + 1]) {
       dbPath = argv[i + 1];
       i += 1;
+    } else if (argv[i] === "--all-projects") {
+      projects = "all";
+    } else if (argv[i].startsWith("--projects=")) {
+      projects = argv[i].slice("--projects=".length).split(",")
+        .map((id) => id.trim()).filter(Boolean);
+      if (!projects.length || projects.some((id) => !isValidProductId(id))) {
+        console.error("Chyba: --projects=ID1,ID2 musí obsahovat platná product_id.");
+        process.exitCode = 2;
+        return;
+      }
     } else if (!argv[i].startsWith("--") && email === null) {
       email = argv[i];
     } else {
       console.error(`Neznámý argument: ${argv[i]}`);
-      console.error("Použití: node src/create-admin.mjs [e-mail] [--db <cesta>]");
+      console.error(
+        "Použití: node src/create-admin.mjs [e-mail] [--db <cesta>] " +
+        "[--projects=ID1,ID2 | --all-projects]",
+      );
       process.exitCode = 2;
       return;
     }
@@ -181,12 +217,17 @@ async function main(argv) {
     return;
   }
 
-  const result = await createAdmin({ dbPath, email, password });
+  const result = await createAdmin({ dbPath, email, password, projects });
   console.log(
     result.created
       ? `Admin účet ${result.email} založen. Přihlášení: /admin na subdoméně Controlu.`
       : `Heslo účtu ${result.email} změněno, všechny session odhlášeny.`,
   );
+  if (result.access) {
+    console.log(result.access.scope === "all"
+      ? "Oprávnění: všechny projekty (neomezený administrátor)."
+      : `Oprávnění: jen projekty ${result.access.projectIds.join(", ") || "(žádný)"}.`);
+  }
 }
 
 const isMain =
