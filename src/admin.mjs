@@ -1562,6 +1562,25 @@ ${MENU_HTML}
   <div id="organizationsBox"></div>
 </section>
 
+<section class="panel" id="synthesisLicencesBox" data-section="licence" hidden>
+  <h2>Licence napříč Synthesis</h2>
+  <p class="muted">Jeden Synthesis ID účet, licence pro všechny projekty napříč Synthesis. Control je centrální autorita licencí celého ekosystému; rozsah ALL = všechny projekty, nebo seznam projektů.</p>
+  <p id="synthesisLicencesState" role="status" style="font-weight:600">Načítám licence…</p>
+  <div id="synthesisLicencesList"></div>
+  <h3>Nová licence napříč Synthesis</h3>
+  <form id="synthesisLicenceForm" class="subform"><div class="formgrid">
+    <div class="field"><label for="licAccountRef">Synthesis ID účet (reference)</label>
+    <input id="licAccountRef" type="text" autocomplete="off" maxlength="200"></div>
+    <div class="field"><label for="licEdition">Edice</label>
+    <select id="licEdition"><option>COMMUNITY</option><option>FAMILY</option><option>SCHOOL</option><option>ORGANIZATION</option></select></div>
+    <div class="field"><label for="licProjects">Rozsah projektů</label>
+    <select id="licProjects"><option value="ALL">Všechny projekty (ALL)</option><option value="current">Jen aktuální projekt</option></select></div>
+    <div class="field"><label for="licExpiry">Platnost</label>
+    <select id="licExpiry"><option value="">Bez expirace</option><option value="365">365 dní</option><option value="730">730 dní</option></select></div>
+  </div>
+  <div class="row formactions"><button type="submit" class="primary">Vydat licenci</button></div></form>
+</section>
+
 <section class="panel" id="installationsBox" data-section="licence" hidden>
   <h2>Licenční klíče (instalace) <button type="button" class="chip" data-help-topic="licence">? Licence</button></h2>
   <p class="muted">Aktivní licenční klíče jsou pseudonymní instalace. Neobsahují jméno, adresu, polohu ani údaje dítěte.</p>
@@ -3852,7 +3871,7 @@ function panelsFor(sectionId, tabId) {
     "podpora/tickety": ["ticketsBox"],
     "podpora/podnety": ["ticketsBox"],
     "podpora/sablony": ["ticketsBox"],
-    "moduly/licence": ["samLicensesBox"],
+    "moduly/licence": ["synthesisLicencesBox", "samLicensesBox"],
     "moduly/instalace": ["installationsBox"],
     "moduly/prepinace": ["featuresBox"],
     "integrace/api-klice": ["apiKeysBox"],
@@ -6233,6 +6252,55 @@ function showApiKeyOnce(value, warning) {
   box.appendChild(input);
   input.focus(); input.select();
 }
+function loadSynthesisLicences() {
+  var state = document.getElementById("synthesisLicencesState");
+  var list = document.getElementById("synthesisLicencesList");
+  if (!state || !list) return;
+  api("v1/admin/licences").then(function (data) {
+    document.getElementById("synthesisLicencesBox").dataset.ready = "1";
+    showCategory(currentCategory, true);
+    list.textContent = "";
+    state.textContent = "Licencí napříč Synthesis: " + data.licences.length;
+    data.licences.forEach(function (l) {
+      var card = el("div", null, "item-card");
+      card.appendChild(el("b", l.edition + " · " + l.status + " · " +
+        (l.projects.indexOf("ALL") >= 0 ? "všechny projekty" : l.projects.join(", "))));
+      card.appendChild(el("div", "Účet: " + (l.accountRef || "—") +
+        " · vydána " + fmtDate(l.issuedAt) +
+        (l.expiresAt ? " · platí do " + fmtDate(l.expiresAt) : " · bez expirace"), "muted"));
+      if (l.status === "active" && data.canManage) {
+        var row = el("div", null, "row");
+        var btn = el("button", "Zneplatnit licenci", "danger"); btn.type = "button";
+        btn.addEventListener("click", function () {
+          if (!window.confirm("Zneplatnit licenci " + l.id + " napříč projekty?")) return;
+          api("v1/admin/licences/" + encodeURIComponent(l.id) + "/revoke",
+            { method: "POST", body: JSON.stringify({ confirm: true }) })
+            .then(loadSynthesisLicences)
+            .catch(function (e) { state.textContent = "Chyba: " + ((e.data && e.data.message) || e.message); });
+        });
+        row.appendChild(btn); card.appendChild(row);
+      }
+      list.appendChild(card);
+    });
+  }).catch(function (e) {
+    state.textContent = "Licence se nepodařilo načíst: " + ((e.data && e.data.message) || e.message);
+    state.className = "err";
+  });
+}
+document.getElementById("synthesisLicenceForm").addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  var state = document.getElementById("synthesisLicencesState");
+  var projects = document.getElementById("licProjects").value === "ALL"
+    ? ["ALL"] : [currentProject];
+  api("v1/admin/licences", { method: "POST", body: JSON.stringify({
+    accountRef: document.getElementById("licAccountRef").value.trim(),
+    edition: document.getElementById("licEdition").value,
+    projects: projects,
+    expiresDays: document.getElementById("licExpiry").value
+      ? Number(document.getElementById("licExpiry").value) : null
+  })}).then(loadSynthesisLicences)
+    .catch(function (e) { state.textContent = "Licenci se nepodařilo vydat: " + ((e.data && e.data.message) || e.message); state.className = "err"; });
+});
 function loadApiKeys() {
   var box = document.getElementById("apiKeysBox");
   var state = document.getElementById("apiKeysState");
@@ -8063,6 +8131,7 @@ function load() {
     loadHomeAttention();
     renderOverview(res[0].overview);
     renderNav();
+    loadSynthesisLicences();
     if (currentProject) { loadMenuRedirects(); loadApiKeys(); }
     loadAdminAccounts();
     renderFeatures();

@@ -344,7 +344,7 @@ test("ruční záznam CRUD, validace a audit", async () => {
   } finally { await close(f.app); }
 });
 
-test("omezený admin jen čte své + veřejné ruční; agent token nemění", async () => {
+test("omezený admin jen čte své; Sofie plný přístup i k rozcestníku", async () => {
   const f = await fixture();
   try {
     await req(f.base, "/v1/admin/project-directory", {
@@ -387,11 +387,11 @@ test("omezený admin jen čte své + veřejné ruční; agent token nemění", a
         headers: { "idempotency-key": "rozcestnik-test-1217" },
         body: { visibility: "public", url: "https://x.example.cz/" },
       });
-    assert.equal(agentPatch.status, 403, JSON.stringify(agentPatch.json));
+    assert.equal(agentPatch.status, 200, JSON.stringify(agentPatch.json));
     const entry = f.app.db.prepare(
       `SELECT visibility FROM project_directory_entries
         WHERE slug = 'matematika-se-samem'`).get();
-    assert.equal(entry.visibility, "hidden");
+    assert.equal(entry.visibility, "public");
 
     const verdict = evaluateAgentRequest({
       policy: { rules: { adminWriteEnabled: true, writeEnabled: true } },

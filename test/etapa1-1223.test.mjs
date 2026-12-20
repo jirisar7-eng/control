@@ -172,3 +172,50 @@ test("expirace API klíče a nouzová revokace", async () => {
     assert.ok(auditRow.correlation_id);
   } finally { await close(app); }
 });
+
+test("licence napříč Synthesis: ALL, ověření per projekt, Sofie přes API", async () => {
+  const { app, base } = await start();
+  try {
+    const s = await login(base);
+    const lic = await req(base, "/v1/admin/licences", {
+      method: "POST", ...s,
+      body: { accountRef: "synthesis-id-ucet-1", edition: "FAMILY",
+        projects: ["ALL"], entitlements: ["sync"], expiresDays: 365 },
+    });
+    assert.equal(lic.status, 201, JSON.stringify(lic.json));
+    assert.deepEqual(lic.json.licence.projects, ["ALL"]);
+    for (const pid of [SAM, "MATEMATIKA_SE_SAMEM", "SAMOVY_MINIHY"]) {
+      const v = await req(base,
+        `/v1/admin/licences/verify?productId=${pid}&accountRef=synthesis-id-ucet-1`, s);
+      assert.equal(v.json.valid, true, pid);
+    }
+    // Projekt si licenci ověří vlastním API klíčem (licences:read).
+    const key = await req(base, `/v1/admin/projects/${SAM}/api-keys`, {
+      method: "POST", ...s,
+      body: { name: "lic", environment: "test", scopes: ["licences:read"] },
+    });
+    const viaKey = await req(base,
+      "/v1/project/licence?accountRef=synthesis-id-ucet-1",
+      { bearer: key.json.apiKeyValue });
+    assert.equal(viaKey.json.valid, true, JSON.stringify(viaKey.json));
+    // Sofie plný přístup i k licencím přes API.
+    const tok = await makeToken(base, s, ["control:read", "licences:read", "admin:write"]);
+    const created = await req(base, "/v1/agent/admin/licences", {
+      method: "POST", bearer: tok.agentTokenValue, headers: idem(),
+      body: { accountRef: "synthesis-id-ucet-2", projects: [SAM] },
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.json));
+    const notCovered = await req(base,
+      "/v1/admin/licences/verify?productId=MATEMATIKA_SE_SAMEM&accountRef=synthesis-id-ucet-2", s);
+    assert.equal(notCovered.json.valid, false);
+    assert.equal(notCovered.json.reason, "project_not_covered");
+    const revoked = await req(base,
+      `/v1/agent/admin/licences/${lic.json.licence.id}/revoke`,
+      { method: "POST", bearer: tok.agentTokenValue, headers: idem(),
+        body: { confirm: true } });
+    assert.equal(revoked.status, 200, JSON.stringify(revoked.json));
+    const after = await req(base,
+      `/v1/admin/licences/verify?productId=${SAM}&accountRef=synthesis-id-ucet-1`, s);
+    assert.equal(after.json.valid, false);
+  } finally { await close(app); }
+});

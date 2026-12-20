@@ -357,6 +357,7 @@ export const CHANGELOG = [
     "Bezpečnostní základy: admin:write rozčleněné na užší scopes (projects/features/content/licences/support/operations:write); starý token Sofie s admin:write dál funguje jako všechny oblasti a Sofie má přes API plný přístup ke všemu v Controlu včetně správy tokenů a nouzové revokace. Citlivé přepínače dál jen se schvalovacím záznamem a hodnoty tajemství se přes API nikdy nevracejí.",
     "API klíče projektů jdou vydat s expirací (90–730 dní), seznam varuje 30 dní předem a expirovaný klíč server odmítne. Staré klíče bez expirace dál platí.",
     "Nouzová revokace všech agentních tokenů jedním tlačítkem v sekci Agenti a konektory. Audit nese aktéra a korelační ID jako vlastní sloupce.",
+    "Licence napříč Synthesis: jeden Synthesis ID účet, licence s rozsahem ALL nebo seznam projektů, Control centrální autorita; ověření pro každý projekt přes admin API i projektový klíč (scope licences:read), správa v Moduly › Licence a Sofie přes API. Napojení jednotlivých aplikací na ověření a registr modulů je další etapa.",
     "Passkey/2FA majitele je v této etapě jen návrh (riziko uzamčení bez záložní cesty), nepřidává se bez samostatného schválení.",
   ]},
   { version: "1.20.22", date: "18. 12. 2026", items: [

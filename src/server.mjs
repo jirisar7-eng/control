@@ -60,6 +60,10 @@ import {
   resolveApiKey, validateApiKeyInput, validateCapabilities,
 } from "./api-keys.mjs";
 import { WEB_ADMIN_HTML } from "./web-admin.mjs";
+import {
+  createLicence, ensureLicenceTables, licenceView,
+  validateLicenceInput, verifyLicence,
+} from "./licences.mjs";
 import { HELP_TOPICS } from "./help.mjs";
 import {
   AGENT_SCOPES, agentActor, agentAdminAllowed, agentCanAccessProject,
@@ -368,6 +372,7 @@ function openDb(dbPath) {
   // per projekt (15. 12. 2026); idempotentní migrace.
   ensureMenuRedirectTables(db);
   ensureApiKeyTables(db);
+  ensureLicenceTables(db);
   ensureAgentTokenTables(db);
   ensureAgentPolicyTables(db);
   ensureAgentMessageTables(db);
@@ -3248,7 +3253,8 @@ export function createApp(options = {}) {
     // i archivovaný projekt = odmítnout. Prepared projekt ani
     // s klíčem není veřejně aktivní (features vrací 404).
     if (seg[0] === "v1" && seg[1] === "project" &&
-        (path === "/v1/project/heartbeat" || path === "/v1/project/features")) {
+        (path === "/v1/project/heartbeat" || path === "/v1/project/features" ||
+         path === "/v1/project/licence")) {
       // Přepracovaný API standard: každá odpověď nese requestId,
       // chyba stabilní machine-readable kód (viz ARCHITEKTURA).
       const requestId = randomUUID();
@@ -3289,7 +3295,8 @@ export function createApp(options = {}) {
           message: "Projekt je archivovaný; API klíč se nepoužívá, dokud ho správce neobnoví.",
         });
       }
-      const scope = path.endsWith("/heartbeat") ? "heartbeat" : "features:read";
+      const scope = path.endsWith("/heartbeat") ? "heartbeat"
+        : path.endsWith("/licence") ? "licences:read" : "features:read";
       if (!hasScope(keyRow, scope)) {
         audit("api_key_scope_denied", {
           productId: product.productId,
@@ -3299,6 +3306,26 @@ export function createApp(options = {}) {
           requestId,
           message: "API klíč projektu nemá potřebné oprávnění (scope).",
         });
+      }
+      if (path === "/v1/project/licence") {
+        // Licence napříč Synthesis: projekt si přes svůj klíč
+        // ověří nárok účtu/instalace pro sebe (scope
+        // licences:read). Prepared projekt veřejně neaktivní.
+        if (product.status === "prepared") {
+          return fail(res, 404, "unknown_product", { requestId });
+        }
+        const result = verifyLicence(db, {
+          licenceId: url.searchParams.get("licenceId") || null,
+          accountRef: url.searchParams.get("accountRef") || null,
+          installationRef: url.searchParams.get("installationRef") || null,
+          productId: product.productId,
+        });
+        db.prepare("UPDATE project_api_keys SET last_used_at = ? WHERE id = ?")
+          .run(nowIso(), keyRow.id);
+        return sendJson(res, 200, { ok: true, requestId,
+          productId: product.productId, valid: result.valid,
+          reason: result.reason ?? null,
+          licence: result.licence ?? null });
       }
       if (path === "/v1/project/features") {
         if (product.status === "prepared") {
@@ -4441,8 +4468,86 @@ export function createApp(options = {}) {
       // svých projektů a veřejné ruční záznamy a nic nemění.
       // Agentní token mutaci nedostane ani přes zrcadlo výše,
       // tady je druhá pojistka pro přímou cestu.
+      // ---- Licence napříč Synthesis (Jiří 20. 12. 2026 20:13):
+      // centrální autorita licencí celého ekosystému. Správa jen
+      // neomezený admin session nebo plný token Sofie; omezený
+      // účet vidí licence svých projektů a nic nemění.
+      if (seg[2] === "licences") {
+        const canManage = auth.projectScope === "all" &&
+          (auth.kind === "session" || auth.fullAdmin ||
+           auth.kind === "token");
+        if (method === "GET" && seg.length === 3) {
+          const rows = db.prepare(
+            "SELECT * FROM synthesis_licences ORDER BY created_at DESC LIMIT 500",
+          ).all().map((r) => licenceView(r));
+          const visible = auth.projectScope === "all" ? rows
+            : rows.filter((v) => v.projects.includes("ALL") ||
+                v.projects.some((id) =>
+                  (auth.projectIds ?? []).includes(id)));
+          return sendJson(res, 200, { ok: true, licences: visible,
+            canManage });
+        }
+        if (method === "GET" && seg[3] === "verify") {
+          const productId = url.searchParams.get("productId") || "";
+          if (!productId) return fail(res, 400, "product_required");
+          if (!requireProjectAccess(res, auth, productId,
+              { allowArchived: true })) return;
+          const result = verifyLicence(db, {
+            licenceId: url.searchParams.get("licenceId") || null,
+            accountRef: url.searchParams.get("accountRef") || null,
+            installationRef: url.searchParams.get("installationRef") || null,
+            productId,
+          });
+          return sendJson(res, 200, { ok: true, productId,
+            valid: result.valid, reason: result.reason ?? null,
+            licence: result.licence ?? null });
+        }
+        if (!canManage) {
+          return fail(res, 403, "licences_unlimited_only", {
+            message: "Licence napříč Synthesis spravuje jen neomezený administrátor nebo Sofie přes API.",
+          });
+        }
+        const body = await readBody(req).catch(() => null);
+        if (!isPlainObject(body)) return fail(res, 400, "invalid_body");
+        if (method === "POST" && seg.length === 3) {
+          const input = validateLicenceInput(body);
+          if (input.error) return fail(res, 400, input.error);
+          const row = createLicence(db, input,
+            auth.email ?? auth.actor ?? auth.kind, nowIso);
+          audit("synthesis_licence_created", {
+            detail: { actor: auth.email ?? auth.actor ?? auth.kind,
+              licenceId: row.id, edition: input.edition,
+              projects: input.projects },
+          });
+          return sendJson(res, 201, { ok: true,
+            licence: licenceView(row) });
+        }
+        if (method === "POST" && seg.length === 5 &&
+            seg[4] === "revoke") {
+          if (body.confirm !== true) {
+            return fail(res, 409, "confirm_required");
+          }
+          const row = db.prepare(
+            "SELECT * FROM synthesis_licences WHERE id = ?").get(seg[3]);
+          if (!row) return fail(res, 404, "unknown_licence");
+          if (row.revoked_at) return fail(res, 409, "licence_already_revoked");
+          db.prepare(
+            "UPDATE synthesis_licences SET status = 'revoked', revoked_at = ? WHERE id = ?",
+          ).run(nowIso(), row.id);
+          audit("synthesis_licence_revoked", {
+            detail: { actor: auth.email ?? auth.actor ?? auth.kind,
+              licenceId: row.id },
+          });
+          const updated = db.prepare(
+            "SELECT * FROM synthesis_licences WHERE id = ?").get(row.id);
+          return sendJson(res, 200, { ok: true,
+            licence: licenceView(updated) });
+        }
+        return fail(res, 404, "not_found");
+      }
+
       if (seg[2] === "project-directory") {
-        const canEdit = auth.kind !== "agent" &&
+        const canEdit = (auth.kind !== "agent" || auth.fullAdmin) &&
           auth.projectScope === "all";
         if (method === "GET" && seg.length === 3) {
           // Automatika i tady: produkt založený jinou cestou
