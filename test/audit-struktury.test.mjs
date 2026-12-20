@@ -22,16 +22,16 @@ test("výběr projektu: hledání, filtr stavu, prázdný výsledek", () => {
 test("CMS shell: admin lišta, multisite menu, nástěnka a obsah", () => {
   // Jiří 16. 12. 2026 22:46: jako WordPress/Joomla administrace.
   for (const label of [
-    'class="panel adminbar"', 'id="adminContext">Síťová administrace<',
-    "Síťová administrace", "Projekty (weby)", "Administrace projektu",
-    ">Nástěnka</button>", ">Obsah</div>", "Stránky a média webu",
-    ">Správa</div>", "Funkce a přepínače", "Licence a instalace",
-    "Uživatelé a role", "Podpora: tickety a podněty",
-    "CMS administrace projektů", "Nástěnka projektu",
+    'class="panel adminbar"', 'id="adminContext">Globální<',
+    "Globální", "Projekty", "Projekt: <span",
+    "Nástěnka projektu", "Obsah", "Stránky webu",
+    "Licence a klíče", "Přepínače funkcí", "Licence",
+    "Uživatelé a účty", "Podpora",
+    "Administrace · 1.20.23",
   ]) assert.ok(ADMIN_HTML.includes(label), label);
-  // Položky, které projekt nemá, se nezobrazují: Sam sekce jen pro Sama.
+  // Pevné menu: sekce, kterou projekt nemá, je šedě s vysvětlením.
   assert.ok(ADMIN_HTML.includes(
-    'data-category="obsah" data-nav="sam" hidden>Obsah a aplikace</button>'));
+    'data-tab-link="aplikace" data-section-link="obsah" data-sam-only="1">Obsah aplikace</button>'));
   assert.ok(ADMIN_HTML.includes(
-    'data-category="menu" data-nav="project" hidden>Menu webu</button>'));
+    'data-tab-link="menu" data-section-link="obsah">Menu webu</button>'));
 });

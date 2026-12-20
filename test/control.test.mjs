@@ -56,7 +56,7 @@ test("healthz, public-key a seed funkce", async () => {
   assert.deepEqual(health.json, {
     ok: true,
     service: "synthesis-control",
-    version: "1.20.13",
+    version: "1.20.23",
   });
 
   const pk = await req("/v1/public-key");
@@ -76,6 +76,9 @@ test("healthz, public-key a seed funkce", async () => {
     extendedSync: false,
     registration: true,
     sofieChat: false,
+    synthesisId: false,
+    synthesisIdProfiles: false,
+    crossAppUnlock: false,
   });
 
   const products = await req("/v1/admin/products", { admin: ADMIN });

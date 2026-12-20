@@ -12,7 +12,46 @@ export const AGENT_SCOPES = [
   "control:read", "licences:read", "support:read",
   "content:read", "audit:read", "help:read",
   "messages:read", "messages:write",
+  // Plná administrativní práva (Jiří 17. 12. 2026 08:06):
+  // jen agentní subjekt Sofie, vydává jen neomezený admin;
+  // dobrovolník tento scope nikdy nedostane.
+  "admin:write",
+  // Etapa 1 (20. 12. 2026): členění admin:write na užší
+  // scopes. Starý token s admin:write dál funguje jako
+  // souhrn všech užších (zpětná kompatibilita); nový token
+  // má dostat jen potřebné užší scopes. Jen agent Sofie.
+  "projects:write", "features:write", "content:write",
+  "licences:write", "support:write", "operations:write",
 ];
+export const ADMIN_WRITE_SCOPES = [
+  "projects:write", "features:write", "content:write",
+  "licences:write", "support:write", "operations:write",
+];
+// Efektivní admin scopes: admin:write = všechny užší.
+export function effectiveAdminScopes(row) {
+  const scopes = agentTokenScopes(row);
+  if (scopes.includes("admin:write")) return [...ADMIN_WRITE_SCOPES];
+  return ADMIN_WRITE_SCOPES.filter((s) => scopes.includes(s));
+}
+// Který užší scope potřebuje cesta zrcadla /v1/agent/admin/*.
+// Čtení (GET) stačí kterýkoli admin scope; mutace podle oblasti.
+export function adminScopeForPath(method, restSeg) {
+  if (method === "GET") return null;
+  const head = restSeg[0] || "";
+  if (head === "products" && restSeg[2] === "features") return "features:write";
+  if (["products", "project-directory"].includes(head)) return "projects:write";
+  if (["web", "cms", "menu", "redirects", "media", "content"].includes(head)) return "content:write";
+  if (["licences", "licenses", "installations", "api-keys", "project-api-keys"].includes(head)) return "licences:write";
+  if (["tickets", "support", "feedback"].includes(head)) return "support:write";
+  return "operations:write";
+}
+export function agentAdminAllowed(row, method, restSeg) {
+  if (!row || row.subject_type !== "agent") return false;
+  const effective = effectiveAdminScopes(row);
+  if (!effective.length) return false;
+  const needed = adminScopeForPath(method, restSeg);
+  return needed === null || effective.includes(needed);
+}
 export const AGENT_SUBJECT_TYPES = ["agent", "volunteer"];
 export const AGENT_TOKEN_DEFAULT_EXPIRY_DAYS = 90;
 export const AGENT_TOKEN_MAX_EXPIRY_DAYS = 365;
@@ -29,7 +68,119 @@ export const VOLUNTEER_SCOPE_PERMISSIONS = {
   "help:read": "profile.read",
   "messages:read": "profile.read",
   "messages:write": "profile.read",
+  "admin:write": null,
+  "projects:write": null, "features:write": null,
+  "content:write": null, "licences:write": null,
+  "support:write": null, "operations:write": null,
 };
+
+export const DEFAULT_CLIENT_LABEL = "Muse";
+
+// Štítek klienta (1.20.20): lidský popis aplikace, přes
+// kterou token používá (Muse, ChatGPT, …). Není to
+// oprávnění ani identita; jen popis pro přehled a seskupení.
+// Prázdné = výchozí Muse, řídicí znaky a HTML metaznaky ne.
+export function validateClientLabel(value) {
+  if (value === undefined || value === null ||
+      (typeof value === "string" && !value.trim())) {
+    return { clientLabel: DEFAULT_CLIENT_LABEL };
+  }
+  if (typeof value !== "string") return { error: "invalid_client_label" };
+  const clientLabel = value.trim().replace(/\s+/g, " ");
+  if (clientLabel.length > 40 ||
+      !/^[\p{L}\p{N}][\p{L}\p{N} ._-]*$/u.test(clientLabel)) {
+    return { error: "invalid_client_label" };
+  }
+  return { clientLabel };
+}
+
+// Automatický název agenta (1.20.20, Jiří 17. 12. 2026
+// 22:37): slug z jména dobrovolníka (jinak části e-mailu
+// před @) a klienta, bez diakritiky, unikátní mezi
+// aktivními tokeny. Název jde do auditu jako actor, proto
+// jen malá písmena, čísla a pomlčky. Rezervovaná jména
+// smí mít jen agentní subjekt Sofie; dobrovolník je
+// nedostane ani ruční úpravou, aby audit nezaměnil
+// identity (tři aktivní tokeny „sofie“ v produkci
+// 17. 12. 2026 audit nerozlišil).
+export const RESERVED_AGENT_NAMES = [
+  "sofie", "admin", "administrator", "system", "synthesis",
+  "control", "root", "support",
+];
+export const AGENT_NAME_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+export function slugifyAgentNamePart(value) {
+  return String(value ?? "")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "").replace(/-{2,}/g, "-");
+}
+
+// Generování: osoba + klient; kolize s taken (aktivní
+// názvy) řeší přípona -2, -3… Vrací vždy platný slug.
+export function generateAgentName({ displayName, email,
+  clientLabel, taken } = {}) {
+  const emailLocal = typeof email === "string"
+    ? email.split("@")[0] : "";
+  let person = slugifyAgentNamePart(displayName) ||
+    slugifyAgentNamePart(emailLocal) || "dobrovolnik";
+  const client = slugifyAgentNamePart(clientLabel) || "muse";
+  if (person === client || person.endsWith(`-${client}`)) {
+    // klient už v názvu je, nepřidávat podruhé
+  } else {
+    person = `${person}-${client}`;
+  }
+  // Generovaný název nikdy nezačíná rezervovaným segmentem
+  // (sofie-*, admin-*, system-*… patří jen Sofii/systému);
+  // dobrovolník se jménem Sofie/Admin dostane prefix.
+  if (RESERVED_AGENT_NAMES.includes(person.split("-")[0])) {
+    person = `dobrovolnik-${person}`;
+  }
+  let base = person.slice(0, 56).replace(/-+$/, "");
+  if (base.length < 2) base = `${base}-agent`.slice(0, 56);
+  const used = taken instanceof Set ? taken : new Set(taken ?? []);
+  if (!used.has(base)) return base;
+  for (let n = 2; n < 1000; n++) {
+    const candidate = `${base.slice(0, 52)}-${n}`;
+    if (!used.has(candidate)) return candidate;
+  }
+  return `${base.slice(0, 48)}-${Date.now() % 100000}`;
+}
+
+export function uniqueAgentName(base, taken) {
+  const used = taken instanceof Set ? taken : new Set(taken ?? []);
+  if (!used.has(base)) return base;
+  for (let n = 2; n < 1000; n++) {
+    const candidate = `${base.slice(0, 52)}-${n}`;
+    if (!used.has(candidate)) return candidate;
+  }
+  return `${base.slice(0, 48)}-${Date.now() % 100000}`;
+}
+
+// Ruční úprava názvu: tvar slug, rezervovaná jména jen
+// pro agentní subjekt. Prázdné = generovat automaticky.
+export function validateAgentName(value, subjectType) {
+  if (value === undefined || value === null ||
+      (typeof value === "string" && !value.trim())) {
+    return { agentName: null };
+  }
+  if (typeof value !== "string") return { error: "invalid_agent_name" };
+  const agentName = value.trim().toLowerCase();
+  if (agentName.length < 2 || agentName.length > 60 ||
+      !AGENT_NAME_RE.test(agentName)) {
+    return { error: "invalid_agent_name" };
+  }
+  // Rezervované jméno i jeho varianty (sofie-2, admin-*,
+  // system-*…) smí jen agentní subjekt Sofie, a to přesně
+  // jako „sofie“; dobrovolník ani jiný agent je nedostane.
+  const reservedClaim = RESERVED_AGENT_NAMES.includes(agentName) ||
+    RESERVED_AGENT_NAMES.includes(agentName.split("-")[0]);
+  if (reservedClaim &&
+      !(subjectType === "agent" && agentName === "sofie")) {
+    return { error: "reserved_agent_name" };
+  }
+  return { agentName };
+}
 
 export function ensureAgentTokenTables(db) {
   db.exec(`
@@ -48,11 +199,17 @@ export function ensureAgentTokenTables(db) {
       created_by TEXT,
       created_at TEXT NOT NULL,
       last_used_at TEXT,
-      revoked_at TEXT
+      revoked_at TEXT,
+      client_label TEXT NOT NULL DEFAULT 'Muse'
     );
     CREATE INDEX IF NOT EXISTS idx_agent_tokens_subject
       ON agent_tokens(subject_type, subject_id, revoked_at);
   `);
+  const cols = db.prepare("PRAGMA table_info(agent_tokens)")
+    .all().map((r) => r.name);
+  if (!cols.includes("client_label")) {
+    db.exec("ALTER TABLE agent_tokens ADD COLUMN client_label TEXT NOT NULL DEFAULT 'Muse'");
+  }
 }
 
 export function agentTokenHash(value) {
@@ -75,17 +232,17 @@ export function validateAgentTokenInput(body, { samProductId } = {}) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return { error: "invalid_body" };
   }
-  const name = typeof body.name === "string" ? body.name.trim() : "";
-  // Název jde do auditu jako actor; řídicí znaky (vč. zalomení
-  // řádku) by umožnily falšovat auditní záznamy.
-  if (!name || name.length > 120 ||
-      /[\u0000-\u001f\u007f]/.test(name)) {
-    return { error: "invalid_name" };
-  }
   const subjectType = body.subjectType ?? "agent";
   if (!AGENT_SUBJECT_TYPES.includes(subjectType)) {
     return { error: "invalid_subject_type" };
   }
+  // Název agenta: ruční úprava musí být slug a rezervované
+  // jméno smí jen agentní subjekt; prázdné generuje server
+  // z osoby a klienta. Název jde do auditu jako actor.
+  const nameCheck = validateAgentName(
+    body.agentName ?? body.name, subjectType);
+  if (nameCheck.error) return { error: nameCheck.error };
+  const name = nameCheck.agentName;
   let subjectId = null;
   let subjectEmail = null;
   if (subjectType === "volunteer") {
@@ -101,6 +258,14 @@ export function validateAgentTokenInput(body, { samProductId } = {}) {
   if (!Array.isArray(scopes) || !scopes.length ||
       scopes.some((s) => !AGENT_SCOPES.includes(s))) {
     return { error: "invalid_scopes" };
+  }
+  if (subjectType === "volunteer" &&
+      scopes.some((s) => s === "admin:write" ||
+        ADMIN_WRITE_SCOPES.includes(s))) {
+    return { error: "volunteer_admin_write_forbidden" };
+  }
+  if (subjectType === "volunteer" && scopes.includes("licences:read")) {
+    return { error: "volunteer_licences_read_forbidden" };
   }
   const allProjects = body.allProjects === true;
   if (allProjects && subjectType === "volunteer") {
@@ -120,6 +285,8 @@ export function validateAgentTokenInput(body, { samProductId } = {}) {
       projectIds.some((p) => p !== samProductId)) {
     return { error: "volunteer_project_not_supported" };
   }
+  const label = validateClientLabel(body.clientLabel);
+  if (label.error) return { error: label.error };
   const expiresDays = body.expiresDays ??
     AGENT_TOKEN_DEFAULT_EXPIRY_DAYS;
   if (!Number.isInteger(expiresDays) || expiresDays < 1 ||
@@ -130,7 +297,7 @@ export function validateAgentTokenInput(body, { samProductId } = {}) {
     name, subjectType, subjectId, subjectEmail,
     scopes: [...new Set(scopes)],
     projectScope: allProjects ? "all" : "restricted",
-    projectIds, expiresDays,
+    projectIds, expiresDays, clientLabel: label.clientLabel,
   };
 }
 
@@ -154,6 +321,10 @@ export function agentTokenView(row, now = Date.now()) {
     createdAt: row.created_at,
     lastUsedAt: row.last_used_at,
     revokedAt: row.revoked_at,
+    selfService: Boolean(row.self_service),
+    clientLabel: row.client_label || DEFAULT_CLIENT_LABEL,
+    onboardingApprovalId: row.onboarding_approval_id == null
+      ? null : Number(row.onboarding_approval_id),
     status: row.revoked_at ? "revoked" : expired ? "expired" : "active",
   };
 }

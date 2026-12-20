@@ -151,6 +151,7 @@ test("audit: dobrovolník nevidí citlivé přepínače ani metadata klíčů", 
     const vol = await makeToken(f, {
       name: "dobrovolnik-42", subjectType: "volunteer",
       subjectId: "42", subjectEmail: "dobro@example.cz",
+      scopes: ALL_SCOPES.filter((x) => x !== "licences:read"),
     });
     const ops = await req(f.base, "/v1/agent/operations",
       { bearer: vol.agentTokenValue });
@@ -192,10 +193,12 @@ test("audit: schránka — role jen s opt-inem, příjemce jednoznačný", async
     const vol42 = await makeToken(f, {
       name: "dobrovolnik-42", subjectType: "volunteer",
       subjectId: "42", subjectEmail: "dobro@example.cz",
+      scopes: ALL_SCOPES.filter((x) => x !== "licences:read"),
     });
     const vol43 = await makeToken(f, {
       name: "dobrovolnik-43", subjectType: "volunteer",
       subjectId: "43", subjectEmail: "jiny@example.cz",
+      scopes: ALL_SCOPES.filter((x) => x !== "licences:read"),
     });
     // Obojí příjemce najednou se odmítne.
     assert.equal((await req(f.base, "/v1/agent/messages", {
