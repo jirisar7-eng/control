@@ -17,7 +17,10 @@ test("mobil: štíhlá lišta, obsah nahoře, spodní navigace max 5", () => {
   // U Sama už není Web ve spodní navigaci (bylo 6 položek).
   const bottom = ADMIN_HTML.split('class="bottomnav"')[1].split("</nav>")[0];
   assert.ok(!bottom.includes('data-category="web"'), "Web patří do Menu");
-  assert.ok(bottom.includes('aria-label="Dobrovolníci"'));
+  for (const id of ["prehled", "projekty", "hledat", "projekt", "menu"]) {
+    assert.ok(bottom.includes(`data-bottom="${id}"`), id);
+  }
+  assert.ok(bottom.includes('id="bottomProjectLabel"'));
   assert.ok(ADMIN_HTML.includes('id="searchToggle"'));
   assert.ok(ADMIN_HTML.includes('id="helpBtn"'));
 });
@@ -60,7 +63,7 @@ test("nápověda: sekce, hledání, témata, changelog, předvolby", () => {
   const all = JSON.stringify(HELP_TOPICS);
   assert.ok(all.includes("připravované"), "backlog označený");
   assert.ok(!/syn_(prod|test)_/.test(all), "žádné hodnoty klíčů v nápovědě");
-  assert.equal(CHANGELOG[0].version, "1.20.13");
+  assert.equal(CHANGELOG[0].version, "1.20.24");
 });
 
 test("příkazová paleta: projekty, sekce, akce, nápověda, zkratky", () => {
