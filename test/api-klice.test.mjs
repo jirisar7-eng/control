@@ -200,7 +200,7 @@ test("rotace bez výpadku a zneplatnění okamžitě, admin zobrazení", async (
       "Synthesis API klíče projektu",
       "Není to licenční klíč instalace ani přihlášení člověka",
       "ukazuje právě jednou", "Rotovat klíč", "Zneplatnit klíč",
-      'data-category="apiklice"',
+      'data-section-link="integrace"', 'data-tab-link="api-klice"',
     ]) assert.ok(ADMIN_HTML.includes(label), label);
   } finally { await close(app); }
 });
