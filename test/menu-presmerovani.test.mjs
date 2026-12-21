@@ -18,9 +18,9 @@ const FAST = { N: 4096 };
 const SAM = "BEZPECNE_SE_SAMEM";
 
 test("sekce Menu, Přesměrování a Obsah a aplikace jsou v navigaci, kategoriích i hledání", () => {
-  assert.ok(ADMIN_HTML.includes('data-category="obsah" data-nav="sam" hidden>Obsah a aplikace</button>'));
-  assert.ok(ADMIN_HTML.includes('data-category="menu" data-nav="project" hidden>Menu webu</button>'));
-  assert.ok(ADMIN_HTML.includes('data-category="presmerovani" data-nav="project" hidden>Přesměrování</button>'));
+  assert.ok(ADMIN_HTML.includes('data-tab-link="aplikace" data-section-link="obsah" data-sam-only="1">Obsah aplikace</button>'));
+  assert.ok(ADMIN_HTML.includes('data-tab-link="menu" data-section-link="obsah">Menu webu</button>'));
+  assert.ok(ADMIN_HTML.includes('data-tab-link="presmerovani" data-section-link="obsah">Přesměrování</button>'));
   assert.ok(ADMIN_HTML.includes('"statistiky", "obsah", "web", "menu", "presmerovani"'));
   // Menu a přesměrování jsou per projekt data Controlu — nejsou
   // omezené jen na Sama; rozcestník obsahu Sama ano.
@@ -198,9 +198,9 @@ test("server: UI cesty menu/přesměrování fungují se session a CSRF, audit",
     const admin = await fetch(`${base}/admin`, { headers: { cookie } });
     assert.equal(admin.status, 200);
     const html = await admin.text();
-    assert.ok(html.includes('data-category="obsah"'));
-    assert.ok(html.includes('data-category="menu"'));
-    assert.ok(html.includes('data-category="presmerovani"'));
+    assert.ok(html.includes('data-section-link="obsah"'));
+    assert.ok(html.includes('data-tab-link="menu"'));
+    assert.ok(html.includes('data-tab-link="presmerovani"'));
     assert.ok(!html.includes("API přesměrování zatím neexistuje"));
 
     // Stejné cesty, jaké volá UI (projectApiPath).
