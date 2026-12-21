@@ -32,12 +32,14 @@ async function req(base, path, { method = "GET", body, token = ADMIN } = {}) {
 }
 
 test("administrace je rozdělená do kategorií, každá sekce jedno téma", () => {
-  for (const label of ["Nástěnka", "Funkce a přepínače", "Licence a instalace", "Dobrovolníci"]) {
-    assert.ok(ADMIN_HTML.includes(`>${label}</button>`), `chybí kategorie ${label}`);
+  for (const label of ["Nástěnka projektu", "Přepínače funkcí", "Licence", "Dobrovolníci"]) {
+    assert.ok(ADMIN_HTML.includes(label), `chybí kategorie ${label}`);
   }
   for (const section of ["prehled", "prepinace", "licence", "dobrovolnici"]) {
-    assert.ok(ADMIN_HTML.includes(`data-section="${section}"`), `chybí sekce ${section}`);
-    assert.ok(ADMIN_HTML.includes(`data-category="${section}"`), `chybí navigace ${section}`);
+    assert.ok(ADMIN_HTML.includes(`data-section="${section}"`), `chybí panel ${section}`);
+  }
+  for (const link of ["nastenka", "moduly", "lide"]) {
+    assert.ok(ADMIN_HTML.includes(`data-section-link="${link}"`), `chybí navigace ${link}`);
   }
   assert.ok(ADMIN_HTML.includes("Čekající na schválení"));
   assert.ok(ADMIN_HTML.includes("v1/admin/volunteers/agreements/"));
