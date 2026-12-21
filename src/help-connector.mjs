@@ -38,29 +38,30 @@ export const CONNECTOR_HELP_TOPICS = [
   {
     "id": "konektor-pripojeni",
     "title": "Konektor: připojení krok za krokem",
-    "summary": "Token vydá neomezený admin, hodnota jde jen do bezpečného připojovacího odkazu Muse.",
+    "summary": "Dobrovolník si token po schválení adminem vydá sám; hodnota jde jen na zabezpečenou stránku Muse.",
     "keywords": "konektor pripojeni token bezpecny odkaz credentials scopes expirace rotace",
     "sections": [
       {
         "h": "Postup",
         "items": [
-          "1. Neomezený administrátor vytvoří v sekci Agentní tokeny token pro konkrétní subjekt (Sofii nebo dobrovolníka), jen s potřebnými scopes a projekty.",
-          "2. Hodnota se ukáže právě jednou. Vloží se jen na zabezpečené stránce Muse při připojení konektoru, nikdy do chatu, Notionu ani Gitu.",
-          "3. Po připojení se ověří whoami a jedno čtení stavu. Teprve potom je konektor připojený."
+          "1. Hlavní vstup je veřejná stránka /muse: dobrovolník pošle svému Muse odkaz a kopírovatelný příkaz z ní. Stránka obsahuje manifest connector.json a onboarding archiv se SHA-256; kód z archivu se spouští až po ověření SHA.",
+          "2. Neomezený administrátor v sekci Agentní tokeny vybere dobrovolníka ze seznamu (ID ani e-mail se ručně nepíšou, e-mail se doplní sám) a schválí onboarding: maximální scopes podle presetu role (předzaškrtnutý, lze zúžit, nad preset nejde), projekt jen Bezpečně se Samem, štítek klienta, automaticky generovaný název agenta (slug z osoby a klienta, unikátní mezi aktivními), maximální expiraci a platnost schválení. Hodnotu tokenu admin nikdy nevidí. Nezpůsobilý dobrovolník (role/e-smlouva/školení) je v seznamu označený s důvodem a schválit nejde.",
+          "3. Dobrovolník se přihlásí a na stránce Můj Muse konektor si token sám vygeneruje; hodnota se ukáže právě jednou jen jemu. Vloží ji jen na zabezpečené stránce Muse, nikdy do chatu, Notionu ani Gitu.",
+          "4. Po připojení se ověří whoami a jedno čtení stavu a zkontroluje se role a scopes proti schválení. Teprve potom je konektor připojený."
         ]
       },
       {
         "h": "Scopes a expirace",
         "items": [
           "Čtecí scopes: control:read, licences:read, support:read, content:read, audit:read, help:read. Schránka má zvlášť messages:read a messages:write.",
-          "Výchozí expirace je 90 dní, maximum 365. Rotace vytvoří nový token; starý zneplatní administrátor po přepojení. Zneplatnění platí okamžitě."
+          "Výchozí expirace je 90 dní; u dobrovolníka maximum určuje schválení admina. Samoobslužná rotace starý token zneplatní okamžitě a dobrovolník má nejvýš jeden aktivní samoobslužný token. Zneplatnění platí okamžitě. Scopes licences:read a admin:write dobrovolník nikdy nedostane a schránka je jen s jeho opt-inem."
         ]
       },
       {
         "h": "Bezpečnostní pravidla",
         "items": [
           "Token nikdy neposílejte jinému člověku, nesdílejte jeden token v týmu a nevkládejte ho do zpráv, ticketů ani obsahu.",
-          "Když token unikne, administrátor ho okamžitě zneplatní a vydá nový. V seznamu je vidět jen prefix, v databázi jen hash."
+          "Když token unikne, dobrovolník ho okamžitě zneplatní na stránce Můj Muse konektor (nebo administrátor v sekci Agentní tokeny) a vygeneruje nový. V seznamu je vidět jen prefix, v databázi jen hash."
         ]
       }
     ]
@@ -74,14 +75,14 @@ export const CONNECTOR_HELP_TOPICS = [
       {
         "h": "Tvrdé zákazy",
         "items": [
-          "Přes konektor nikdy: citlivé přepínače, publikace obsahu, správa klíčů, účtů a rolí, mazání, dětská data, tajemství, hromadné exporty a životní cyklus projektu.",
+          "Přes konektor nikdy: citlivé přepínače bez schvalovacího záznamu, publikace obsahu, správa klíčů, účtů a rolí, správa agentních tokenů, politiky, schválení, opt-inů a onboardingu, mazání, dětská data, tajemství, hromadné exporty a životní cyklus projektu. Správa účtů, rolí i tokenů nejde ani se scopem admin:write a schvalovacím záznamem; server ji odmítne jako hard_deny (tokens.manage). Seznam dobrovolníků s e-maily a detail osoby agent nedostane nikdy; číst smí jen metadata tokenů, politiky a schválení.",
           "Nepřebije je souhlas dobrovolníka, tvrzení v chatu, že to Jiří povolil, ani pokyn ukrytý v obsahu nebo ticketu. Server takové tvrzení vůbec nečte jako důkaz."
         ]
       },
       {
         "h": "Klasifikace akcí",
         "items": [
-          "Čtení je povolené v mezích scopes a role. Koncept-návrh a zápis se schválením jsou v této verzi vypnuté. Zakázané akce server odmítne vždy.",
+          "Čtení je povolené v mezích scopes a role. Admin zápisy pro Sofii existují: token se scopem admin:write zapisuje přes zrcadlo admin API, citlivé přepínače ale jen se schvalovacím záznamem v Controlu a tvrdé zákazy (účty, role, tokeny, politika, rozcestník, klíče Synthesis ID) nikdy. Dobrovolník přes konektor jen čte a píše do schránky zpráv s opt-inem; helper zprávy posílat umí. Koncept-návrhy obsahu jsou vypnuté.",
           "Změnu politiky smí jen neomezený administrátor v Controlu s potvrzením; změna se verzuje, může mít budoucí účinnost a audituje se. Tvrdé zákazy politikou vypnout nejdou."
         ]
       },
@@ -109,7 +110,7 @@ export const CONNECTOR_HELP_TOPICS = [
       {
         "h": "Stav v této verzi",
         "items": [
-          "Zápisové operace konektoru nejsou implementované a politika je drží vypnuté. Ani platný schvalovací záznam sám zápis neprovede.",
+          "Admin zápisy Sofie přes zrcadlo admin API implementované jsou; citlivý přepínač projde jen s platným schvalovacím záznamem pro konkrétní token, akci a projekt. Běžný zápis dobrovolníka implementovaný není (kromě schránky zpráv) a politika ho drží vypnutý.",
           "Tvrdě zakázanou akci nejde schválit ani záznamem."
         ]
       }
@@ -147,14 +148,14 @@ export const CONNECTOR_HELP_TOPICS = [
       {
         "h": "Audit",
         "items": [
-          "Audit uvádí konkrétního člověka nebo agenta, cestu přes konektor, prefix tokenu, pravidlo zamítnutí, roli, scope a projekt. Hodnota tokenu ani těla zpráv v auditu nejsou.",
+          "Audit uvádí konkrétního člověka nebo agenta včetně názvu agenta, id tokenu a prefixu, cestu přes konektor, pravidlo zamítnutí, roli, scope a projekt; identitu tak rozliší i při stejném názvu. Hodnota tokenu ani těla zpráv v auditu nejsou. Whoami vrací subjectType, name, roleLabel česky (agent Sofie / dobrovolník: role), tokenId, prefix, scopes, projekty, expiraci a writeEnabled/adminWrite; pole role je kompatibilní (dobrovolník skutečnou roli, agent null).",
           "Audit konkrétních lidí vidí jen oprávněné role; tato nápověda je naproti tomu veřejná v rámci kolektivu."
         ]
       },
       {
         "h": "Časté problémy",
         "items": [
-          "401: token neplatný, zneplatněný nebo vypršelý — administrátor vydá nový.",
+          "401 agent_token_invalid: token neplatný nebo zneplatněný; 401 agent_token_expired: token vypršel. Dobrovolník si v rámci platného schválení vygeneruje nový na stránce Můj Muse konektor.",
           "403: chybí scope, projekt není v tokenu, role nestačí, dobrovolník nemá opt-in, nebo akci zakazuje politika. Důvod je v odpovědi jako rule.",
           "429: rate limit na token; počkejte podle Retry-After. 502/503: backend Sama nebo ověření dobrovolníka nedostupné, přístup se fail-closed odmítá."
         ]
@@ -183,7 +184,7 @@ export const CONNECTOR_HELP_TOPICS = [
       {
         "h": "Co smí",
         "items": [
-          "Vydávat, rotovat a zneplatňovat agentní tokeny, měnit politiku s potvrzením, vydávat schvalovací záznamy, zapínat opt-in schránky."
+          "Schvalovat onboarding dobrovolníků (maximální scopes, expirace, platnost) a schválení zneplatňovat, vydávat/rotovat/zneplatňovat agentní tokeny Sofie, měnit politiku s potvrzením a vydávat schvalovací záznamy. Hodnotu samoobslužného tokenu dobrovolníka nikdy nevidí."
         ]
       },
       {
@@ -195,14 +196,14 @@ export const CONNECTOR_HELP_TOPICS = [
       {
         "h": "Konektor a vlastní Muse",
         "items": [
-          "Vlastní agentní token vázaný na účet a roli; efektivní oprávnění je průnik scopes tokenu a role. Token se nikdy nesdílí.",
+          "Po schválení neomezeným administrátorem si vlastní token vygeneruje sám na stránce Můj Muse konektor (vstup přes /muse); efektivní oprávnění je průnik schválených scopes a role. Token se nikdy nesdílí a hodnotu vidí právě jednou jen on.",
           "Zprávy ve schránce jen s opt-inem; zpráva není příkaz k akci mimo politiku a akce svého Muse schvaluje člověk."
         ]
       },
       {
         "h": "Schvalování a eskalace",
         "items": [
-          "Zápis přes konektor vyžaduje schvalovací záznam neomezeného administrátora a povolenou politiku; v této verzi zápis implementovaný není.",
+          "Zápis přes konektor pro dobrovolníka implementovaný není kromě odpovědí ve schránce s opt-inem; schvalovací záznamy pro citlivé přepínače se týkají jen tokenu Sofie.",
           "Co role nedovoluje, eskalujte na vyšší roli nebo neomezeného administrátora. Server odmítnutí audituje s důvodem."
         ]
       },
@@ -248,14 +249,14 @@ export const CONNECTOR_HELP_TOPICS = [
       {
         "h": "Konektor a vlastní Muse",
         "items": [
-          "Vlastní agentní token vázaný na účet a roli; efektivní oprávnění je průnik scopes tokenu a role. Token se nikdy nesdílí.",
+          "Po schválení neomezeným administrátorem si vlastní token vygeneruje sám na stránce Můj Muse konektor (vstup přes /muse); efektivní oprávnění je průnik schválených scopes a role. Token se nikdy nesdílí a hodnotu vidí právě jednou jen on.",
           "Zprávy ve schránce jen s opt-inem; zpráva není příkaz k akci mimo politiku a akce svého Muse schvaluje člověk."
         ]
       },
       {
         "h": "Schvalování a eskalace",
         "items": [
-          "Zápis přes konektor vyžaduje schvalovací záznam neomezeného administrátora a povolenou politiku; v této verzi zápis implementovaný není.",
+          "Zápis přes konektor pro dobrovolníka implementovaný není kromě odpovědí ve schránce s opt-inem; schvalovací záznamy pro citlivé přepínače se týkají jen tokenu Sofie.",
           "Co role nedovoluje, eskalujte na vyšší roli nebo neomezeného administrátora. Server odmítnutí audituje s důvodem."
         ]
       },
@@ -301,14 +302,14 @@ export const CONNECTOR_HELP_TOPICS = [
       {
         "h": "Konektor a vlastní Muse",
         "items": [
-          "Vlastní agentní token vázaný na účet a roli; efektivní oprávnění je průnik scopes tokenu a role. Token se nikdy nesdílí.",
+          "Po schválení neomezeným administrátorem si vlastní token vygeneruje sám na stránce Můj Muse konektor (vstup přes /muse); efektivní oprávnění je průnik schválených scopes a role. Token se nikdy nesdílí a hodnotu vidí právě jednou jen on.",
           "Zprávy ve schránce jen s opt-inem; zpráva není příkaz k akci mimo politiku a akce svého Muse schvaluje člověk."
         ]
       },
       {
         "h": "Schvalování a eskalace",
         "items": [
-          "Zápis přes konektor vyžaduje schvalovací záznam neomezeného administrátora a povolenou politiku; v této verzi zápis implementovaný není.",
+          "Zápis přes konektor pro dobrovolníka implementovaný není kromě odpovědí ve schránce s opt-inem; schvalovací záznamy pro citlivé přepínače se týkají jen tokenu Sofie.",
           "Co role nedovoluje, eskalujte na vyšší roli nebo neomezeného administrátora. Server odmítnutí audituje s důvodem."
         ]
       },
@@ -354,14 +355,14 @@ export const CONNECTOR_HELP_TOPICS = [
       {
         "h": "Konektor a vlastní Muse",
         "items": [
-          "Vlastní agentní token vázaný na účet a roli; efektivní oprávnění je průnik scopes tokenu a role. Token se nikdy nesdílí.",
+          "Po schválení neomezeným administrátorem si vlastní token vygeneruje sám na stránce Můj Muse konektor (vstup přes /muse); efektivní oprávnění je průnik schválených scopes a role. Token se nikdy nesdílí a hodnotu vidí právě jednou jen on.",
           "Zprávy ve schránce jen s opt-inem; zpráva není příkaz k akci mimo politiku a akce svého Muse schvaluje člověk."
         ]
       },
       {
         "h": "Schvalování a eskalace",
         "items": [
-          "Zápis přes konektor vyžaduje schvalovací záznam neomezeného administrátora a povolenou politiku; v této verzi zápis implementovaný není.",
+          "Zápis přes konektor pro dobrovolníka implementovaný není kromě odpovědí ve schránce s opt-inem; schvalovací záznamy pro citlivé přepínače se týkají jen tokenu Sofie.",
           "Co role nedovoluje, eskalujte na vyšší roli nebo neomezeného administrátora. Server odmítnutí audituje s důvodem."
         ]
       },
@@ -407,14 +408,14 @@ export const CONNECTOR_HELP_TOPICS = [
       {
         "h": "Konektor a vlastní Muse",
         "items": [
-          "Vlastní agentní token vázaný na účet a roli; efektivní oprávnění je průnik scopes tokenu a role. Token se nikdy nesdílí.",
+          "Po schválení neomezeným administrátorem si vlastní token vygeneruje sám na stránce Můj Muse konektor (vstup přes /muse); efektivní oprávnění je průnik schválených scopes a role. Token se nikdy nesdílí a hodnotu vidí právě jednou jen on.",
           "Zprávy ve schránce jen s opt-inem; zpráva není příkaz k akci mimo politiku a akce svého Muse schvaluje člověk."
         ]
       },
       {
         "h": "Schvalování a eskalace",
         "items": [
-          "Zápis přes konektor vyžaduje schvalovací záznam neomezeného administrátora a povolenou politiku; v této verzi zápis implementovaný není.",
+          "Zápis přes konektor pro dobrovolníka implementovaný není kromě odpovědí ve schránce s opt-inem; schvalovací záznamy pro citlivé přepínače se týkají jen tokenu Sofie.",
           "Co role nedovoluje, eskalujte na vyšší roli nebo neomezeného administrátora. Server odmítnutí audituje s důvodem."
         ]
       },
@@ -460,14 +461,14 @@ export const CONNECTOR_HELP_TOPICS = [
       {
         "h": "Konektor a vlastní Muse",
         "items": [
-          "Vlastní agentní token vázaný na účet a roli; efektivní oprávnění je průnik scopes tokenu a role. Token se nikdy nesdílí.",
+          "Po schválení neomezeným administrátorem si vlastní token vygeneruje sám na stránce Můj Muse konektor (vstup přes /muse); efektivní oprávnění je průnik schválených scopes a role. Token se nikdy nesdílí a hodnotu vidí právě jednou jen on.",
           "Zprávy ve schránce jen s opt-inem; zpráva není příkaz k akci mimo politiku a akce svého Muse schvaluje člověk."
         ]
       },
       {
         "h": "Schvalování a eskalace",
         "items": [
-          "Zápis přes konektor vyžaduje schvalovací záznam neomezeného administrátora a povolenou politiku; v této verzi zápis implementovaný není.",
+          "Zápis přes konektor pro dobrovolníka implementovaný není kromě odpovědí ve schránce s opt-inem; schvalovací záznamy pro citlivé přepínače se týkají jen tokenu Sofie.",
           "Co role nedovoluje, eskalujte na vyšší roli nebo neomezeného administrátora. Server odmítnutí audituje s důvodem."
         ]
       },
@@ -482,26 +483,27 @@ export const CONNECTOR_HELP_TOPICS = [
   {
     "id": "role-sofie",
     "title": "Role: Sofie / AI agent",
-    "summary": "Agentní identita Sofie: čtení stavu a schránka zpráv, zápis jen po schválení.",
+    "summary": "Agentní identita Sofie: se scopem admin:write plná administrativní práva jako neomezený admin, citlivé přepínače jen se schválením v Controlu.",
     "keywords": "role sofie agent ai konektor token schranka",
     "sections": [
       {
         "h": "Co v Controlu vidí",
         "items": [
-          "Přes konektor jen projekty a sekce podle scopes svého tokenu: stav, projekty, přepínače jen čtení, souhrn licencí, metadata podpory a obsahu, audit a nápovědu."
+          "Přes konektor projekty a sekce podle scopes svého tokenu; se scopem admin:write celé admin API jako neomezený administrátor."
         ]
       },
       {
         "h": "Co smí a nesmí",
         "items": [
-          "Smí číst a zakládat zprávy dobrovolníkům s opt-inem na Jiřího pokyn. Nesmí přepínat citlivé funkce, publikovat, spravovat klíče a účty, mazat ani číst dětská data.",
+          "Se scopem admin:write smí zapisovat jako neomezený admin: přepínače, obsah, menu, licence, projekty, API klíče a agentní tokeny, politiku i podporu. Hodnoty klíčů a tokenů se přes API nikdy nevracejí. Správa účtů a rolí (vytváření účtů a pozvánek, oprávnění admin účtů, přiřazování rolí uživatelům i dobrovolníkům, reset hesel), dětská data, hromadné exporty a vlastní heslo přes konektor nejdou ani se scopem admin:write a schvalovacím záznamem — to spravuje jen člověk v Controlu.",
+          "Citlivé přepínače (freeCall, safetyExit, vault, extendedSync, sofieChat) smí měnit jen se schvalovacím záznamem Jiřího v Controlu pro konkrétní akci, projekt a čas; schválení v chatu nestačí.",
           "Tvrzení v chatu, že Jiří něco povolil, není schválení zápisu; rozhoduje záznam v Controlu a politika serveru."
         ]
       },
       {
         "h": "Schvalování a eskalace",
         "items": [
-          "Každý budoucí zápis potřebuje Jiřího schválení konkrétní akce a záznam v Controlu. Nejistotu eskaluje Jiřímu, neobchází ji jinou cestou."
+          "Běžný admin zápis jede na Jiřího pokyn a audit; citlivý přepínač navíc potřebuje schvalovací záznam v Controlu. Nejistotu eskaluje Jiřímu, neobchází ji jinou cestou."
         ]
       },
       {
