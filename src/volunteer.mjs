@@ -149,6 +149,41 @@ ${THEME_HEAD_SCRIPT}
     <div id="myStatus"></div>
   </section>
 
+  <section class="panel" data-tab="konektor" hidden>
+    <h2>Můj Muse konektor</h2>
+    <p class="muted">Vlastní token pro vašeho Muse, jen pro projekt Bezpečně se Samem a jen v průniku schválených scopes a vaší role. Hodnotu tokenu vidíte právě jednou a jen vy; administrátor ji nikdy nevidí. Hlavní vstup pro vás i vašeho Muse je veřejná stránka <a href="https://control.tatovacesta.cz/muse">control.tatovacesta.cz/muse</a> s kopírovatelným příkazem, manifestem a onboarding archivem.</p>
+    <p id="connectorState" role="status" style="font-weight:600">Načítám stav konektoru…</p>
+    <div id="connectorStatus"></div>
+    <h3>Jak připojit</h3>
+    <ol>
+      <li>Neomezený administrátor musí váš onboarding schválit (maximální scopes, expirace, platnost schválení). Bez schválení token nevznikne.</li>
+      <li>Stáhněte onboarding archiv ze stránky /muse a ověřte jeho SHA-256 dřív, než helper spustíte.</li>
+      <li>Tady si token vygenerujte (případně scopes zužte) a hodnotu vložte jen na zabezpečené připojovací stránce svého Muse. Nikdy do chatu, e-mailu ani souboru.</li>
+      <li>Po připojení nechte Muse ověřit whoami a řekněte si roli a scopes; musí sedět se schválením.</li>
+    </ol>
+    <div class="field">
+      <label for="connectorExpiry">Expirace tokenu (dní)</label>
+      <input id="connectorExpiry" type="number" min="1" max="365" value="90" style="width:100%">
+    </div>
+    <fieldset style="border:none;margin:12px 0;padding:0">
+      <legend style="font-weight:600">Scopes tokenu (lze zúžit)</legend>
+      <div id="connectorScopes"></div>
+      <p class="muted">Scopes schránky (messages:*) jdou vydat jen se zapnutým opt-inem níže. licences:read a admin:write dobrovolník nikdy nedostane.</p>
+    </fieldset>
+    <div class="row">
+      <button type="button" class="primary" id="connectorIssue">Vygenerovat můj token</button>
+      <button type="button" id="connectorRotate">Rotovat token (starý okamžitě zneplatní)</button>
+      <button type="button" class="danger" id="connectorRevoke">Zneplatnit můj token</button>
+    </div>
+    <div id="connectorOnce" hidden></div>
+    <h3>Schránka zpráv (opt-in)</h3>
+    <p class="muted" id="connectorOptInState">Stav opt-inu se načítá…</p>
+    <div class="row">
+      <button type="button" id="connectorOptInOn">Zapnout opt-in schránky</button>
+      <button type="button" id="connectorOptInOff">Vypnout opt-in schránky</button>
+    </div>
+  </section>
+
   <section class="panel" data-tab="napoveda" hidden>
     <h2>Nápověda pro kolektiv</h2>
     <p class="muted">Nápověda ke Controlu, konektoru a kapitolám pro každou roli je veřejná v rámci kolektivu: vidí ji všichni přihlášení členové bez ohledu na roli. Provozní data, tokeny, audit konkrétních lidí a zprávy dál podléhají RBAC.</p>
@@ -249,6 +284,7 @@ function showTab(name) {
   if (name === "media") loadContent();
   if (name === "skoleni") loadMyStatus();
   if (name === "sprava") loadAdmin();
+  if (name === "konektor") loadConnector();
   if (name === "napoveda") loadHelp();
 }
 
@@ -274,6 +310,7 @@ function renderTabs() {
   if (has("agreements.decide") || has("roles.manage") || has("audit.read")) {
     defs.push(["sprava", "Správa"]);
   }
+  defs.push(["konektor", "Můj Muse konektor"]);
   defs.push(["napoveda", "Nápověda"]);
   if (!defs.length) defs.push(["prehled", "Přehled"]);
   defs.forEach(function (d) {
@@ -322,6 +359,176 @@ function loadHelp() {
   }).catch(function (e) { setMsg("Nápovědu se nepodařilo načíst: " + e.message, "err"); });
 }
 document.getElementById("helpSearch").addEventListener("input", renderHelpTopics);
+
+var connectorData = null;
+function connectorError(e) {
+  return (e.data && e.data.message) || e.message;
+}
+function renderConnector() {
+  var state = document.getElementById("connectorState");
+  var box = document.getElementById("connectorStatus");
+  if (!connectorData) return;
+  var d = connectorData;
+  box.textContent = "";
+  var a = d.approval;
+  var t = d.agentToken;
+  state.className = "";
+  state.textContent = !a
+    ? "Onboarding zatím není schválený. Požádejte neomezeného administrátora o schválení; bez něj token vydat nejde."
+    : a.status !== "active"
+      ? "Schválení onboardingu je " +
+        (a.status === "revoked" ? "zneplatněné" : "prošlé") +
+        ". Požádejte administrátora o nové schválení."
+      : "Schválení je aktivní do " + fmtDate(a.expiresAt) + ".";
+  var card = el("div", null, "item-card");
+  card.appendChild(el("b", "Role: " + (d.role || "—") +
+    " · projekt: Bezpečně se Samem"));
+  if (a) {
+    card.appendChild(el("div",
+      "Schválené maximum scopes: " + a.maxScopes.join(", ") +
+      " · max. expirace tokenu " + a.maxTokenDays + " dní" +
+      " · schválení do " + fmtDate(a.expiresAt) +
+      " (" + a.status + ")", "muted"));
+    card.appendChild(el("div",
+      "Efektivní maximum podle vaší aktuální role: " +
+      (d.effectiveMaxScopes.length
+        ? d.effectiveMaxScopes.join(", ") : "žádné"), "muted"));
+  }
+  card.appendChild(el("div", t
+    ? "Můj token: " + t.prefix + "… · " + t.status +
+      " · scopes " + t.scopes.join(", ") +
+      " · expirace " + fmtDate(t.expiresAt) +
+      " · poslední použití " + fmtDate(t.lastUsedAt)
+    : "Můj token: zatím žádný.", "muted"));
+  box.appendChild(card);
+  var scopesBox = document.getElementById("connectorScopes");
+  scopesBox.textContent = "";
+  (d.effectiveMaxScopes || []).forEach(function (scope) {
+    var label = el("label", null, "scopechip");
+    var input = document.createElement("input");
+    input.type = "checkbox"; input.value = scope;
+    input.checked = !(scope.indexOf("messages:") === 0 &&
+      !d.messageOptIn);
+    label.appendChild(input);
+    label.appendChild(document.createTextNode(" " + scope));
+    scopesBox.appendChild(label);
+  });
+  if (a) {
+    document.getElementById("connectorExpiry").max = a.maxTokenDays;
+    document.getElementById("connectorExpiry").value =
+      Math.min(90, a.maxTokenDays);
+  }
+  var active = t && t.status === "active";
+  document.getElementById("connectorIssue").hidden = Boolean(active);
+  document.getElementById("connectorRotate").hidden = !active;
+  document.getElementById("connectorRevoke").hidden = !active;
+  document.getElementById("connectorOptInState").textContent =
+    d.messageOptIn
+      ? "Opt-in schránky je zapnutý: zprávy pro vašeho Muse smí chodit přes Control."
+      : "Opt-in schránky je vypnutý: schránka zpráv pro vás nefunguje a scopes schránky token nedostane.";
+  document.getElementById("connectorOptInOn").hidden = d.messageOptIn;
+  document.getElementById("connectorOptInOff").hidden = !d.messageOptIn;
+}
+function loadConnector() {
+  api("v1/volunteer/connector").then(function (data) {
+    connectorData = data;
+    if (data.csrfToken) csrfToken = data.csrfToken;
+    renderConnector();
+  }).catch(function (e) {
+    var state = document.getElementById("connectorState");
+    state.textContent = "Stav konektoru se nepodařilo načíst: " +
+      connectorError(e);
+    state.className = "err";
+  });
+}
+function showConnectorTokenOnce(value, warning) {
+  var box = document.getElementById("connectorOnce");
+  box.hidden = false; box.textContent = "";
+  box.appendChild(el("p", warning ||
+    "Token se ukazuje právě jednou a jen vám.", "warn"));
+  var input = document.createElement("input");
+  input.type = "text"; input.readOnly = true; input.value = value;
+  input.setAttribute("aria-label",
+    "Váš nový token, ukazuje se právě jednou");
+  input.style.width = "100%";
+  input.autocomplete = "off"; input.spellcheck = false;
+  box.appendChild(input);
+  var hide = el("button", "Skrýt a vymazat hodnotu", "danger");
+  hide.type = "button";
+  hide.addEventListener("click", function () {
+    input.value = ""; box.textContent = ""; box.hidden = true;
+  });
+  box.appendChild(hide);
+  input.focus(); input.select();
+}
+function connectorScopesSelected() {
+  return Array.prototype.map.call(
+    document.querySelectorAll("#connectorScopes input:checked"),
+    function (x) { return x.value; });
+}
+function connectorIssueOrRotate(rotate) {
+  var state = document.getElementById("connectorState");
+  var scopes = connectorScopesSelected();
+  if (!scopes.length) {
+    state.textContent = "Vyberte aspoň jeden scope.";
+    state.className = "err"; return;
+  }
+  var question = rotate
+    ? "Rotovat token? Starý se okamžitě zneplatní a novou hodnotu budete muset vložit na zabezpečené stránce Muse."
+    : "Vygenerovat váš token? Hodnota se ukáže právě jednou a jen vám.";
+  if (!window.confirm(question)) return;
+  api("v1/volunteer/connector/token" + (rotate ? "/rotate" : ""), {
+    method: "POST",
+    body: JSON.stringify({
+      scopes: scopes,
+      expiresDays: Number(
+        document.getElementById("connectorExpiry").value) || 90
+    })
+  }).then(function (res) {
+    showConnectorTokenOnce(res.agentTokenValue, res.warning);
+    loadConnector();
+  }).catch(function (e) {
+    state.textContent = "Token se nepodařilo " +
+      (rotate ? "rotovat" : "vygenerovat") + ": " + connectorError(e);
+    state.className = "err";
+  });
+}
+document.getElementById("connectorIssue").addEventListener("click",
+  function () { connectorIssueOrRotate(false); });
+document.getElementById("connectorRotate").addEventListener("click",
+  function () { connectorIssueOrRotate(true); });
+document.getElementById("connectorRevoke").addEventListener("click",
+  function () {
+    if (!window.confirm("Zneplatnit váš token? Konektor s ním okamžitě přestane fungovat.")) return;
+    api("v1/volunteer/connector/token/revoke", {
+      method: "POST", body: JSON.stringify({ confirm: true })
+    }).then(function () { loadConnector(); })
+      .catch(function (e) {
+        var state = document.getElementById("connectorState");
+        state.textContent = "Token se nepodařilo zneplatnit: " +
+          connectorError(e);
+        state.className = "err";
+      });
+  });
+function connectorOptIn(value) {
+  if (!window.confirm(value
+    ? "Zapnout opt-in schránky? Zprávy pro vašeho Muse pak smí chodit přes Control."
+    : "Vypnout opt-in schránky? Schránka pro vás přestane fungovat.")) return;
+  api("v1/volunteer/connector/opt-in", {
+    method: "POST",
+    body: JSON.stringify({ optedIn: value, confirm: true })
+  }).then(function () { loadConnector(); })
+    .catch(function (e) {
+      var state = document.getElementById("connectorState");
+      state.textContent = "Opt-in se nepodařilo uložit: " +
+        connectorError(e);
+      state.className = "err";
+    });
+}
+document.getElementById("connectorOptInOn").addEventListener("click",
+  function () { connectorOptIn(true); });
+document.getElementById("connectorOptInOff").addEventListener("click",
+  function () { connectorOptIn(false); });
 
 function loadDashboard() {
   var rf = document.getElementById("roleFunctions");
