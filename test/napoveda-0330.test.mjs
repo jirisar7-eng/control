@@ -6,15 +6,16 @@ import assert from "node:assert/strict";
 import { ADMIN_CSS, ADMIN_HTML } from "../src/admin.mjs";
 import { HELP_TOPICS, CHANGELOG } from "../src/help.mjs";
 
-test("nápověda: 34 témat po sloučení, skupiny a platná související témata", () => {
-  // 20 témat finální 1.20.12 + agentní tokeny + 13 témat konektoru a rolí.
-  assert.equal(HELP_TOPICS.length, 34);
+test("nápověda: 35 témat po sloučení, skupiny a platná související témata", () => {
+  // 20 témat finální 1.20.12 + agentní tokeny + 13 témat konektoru a rolí
+  // + rozcestník projektů (1.20.17).
+  assert.equal(HELP_TOPICS.length, 35);
   const ids = new Set(HELP_TOPICS.map((t) => t.id));
   assert.equal(ids.size, HELP_TOPICS.length, "unikátní id");
   for (const id of ["pozornost-oznameni", "nastaveni-systemu",
     "ucet-session", "roadmapa", "agentni-tokeny", "konektor-co-je",
     "konektor-politika", "konektor-schranka", "role-dobrovolnik",
-    "role-sofie"]) {
+    "role-sofie", "rozcestnik-projektu"]) {
     assert.ok(ids.has(id), id);
   }
   for (const topic of HELP_TOPICS) {
@@ -48,8 +49,8 @@ test("nápověda: pravdivost podle funkcí 1.20.13, roadmapa s prioritami", () =
     assert.ok(text.includes(item), item);
   }
   assert.ok(!/syn_(prod|test)_/.test(all), "žádné hodnoty klíčů");
-  assert.equal(CHANGELOG[0].version, "1.20.13");
-  assert.ok(CHANGELOG[1].items.some((i) => i.includes("20 témat")));
+  assert.equal(CHANGELOG[0].version, "1.20.24");
+  assert.ok(CHANGELOG.find((c) => c.version === "1.20.13").items.some((i) => i.includes("20 témat")));
 });
 
 test("kontextové odkazy na nápovědu v sekcích", () => {
@@ -85,10 +86,11 @@ test("paleta: šipky, changelog cíl, akce obnovit, zkratka ?", () => {
   assert.ok(ADMIN_HTML.includes('"ArrowDown"'));
   assert.ok(ADMIN_HTML.includes('"ArrowUp"'));
   assert.ok(ADMIN_HTML.includes("paletteActive"));
-  assert.ok(ADMIN_HTML.includes('"changelog", "nápověda"'));
+  assert.ok(ADMIN_HTML.includes('"changelog", "Sekce"'));
   assert.ok(!ADMIN_HTML.includes('"help:zaciname", "nápověda"'),
     "changelog už nevede na Začínáme");
-  assert.ok(ADMIN_HTML.includes("Akce: Obnovit potvrzený stav"));
+  assert.ok(ADMIN_HTML.includes('"Obnovit potvrzený stav"'));
+  assert.ok(ADMIN_HTML.includes('"Nedávné"'));
   assert.ok(ADMIN_HTML.includes('ev.key === "?"'));
 });
 
