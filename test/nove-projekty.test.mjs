@@ -87,7 +87,7 @@ test("registr: CZ+SK texty, citlivé výchozí vypnuté, žádné licence navíc
     }
   }
   const mat = preparedProject(MAT);
-  assert.equal(mat.features.length, 9);
+  assert.equal(mat.features.length, 12); // +3 klíče Synthesis ID (1.20.19)
   const byKey = Object.fromEntries(mat.features.map((f) => [f.key, f]));
   assert.equal(byKey.worldGrade1.defaultEnabled, true);
   assert.equal(byKey.worldGrade2.defaultEnabled, true);
@@ -98,7 +98,7 @@ test("registr: CZ+SK texty, citlivé výchozí vypnuté, žádné licence navíc
   }
   const mini = preparedProject(MINI);
   assert.equal(mini.features.filter((f) => f.key.startsWith("game_")).length, 36);
-  assert.equal(mini.features.length, 44);
+  assert.equal(mini.features.length, 47); // +3 klíče Synthesis ID (1.20.19)
   for (const k of ["pairing", "sync", "statistics", "feedback", "registration"]) {
     const f = mini.features.find((x) => x.key === k);
     assert.equal(f.defaultEnabled, false, k);
@@ -130,7 +130,7 @@ test("seed prepared: v administraci vidět, veřejně neexistují, Sam beze změ
     assert.equal(byId[MAT].status, "prepared");
     assert.equal(byId[MINI].status, "prepared");
     assert.equal(byId[MAT].activatedAt, null);
-    assert.equal(byId[MINI].features.length, 44);
+    assert.equal(byId[MINI].features.length, 47);
     assert.equal(byId[MAT].installationsTotal, 0);
 
     for (const id of [MAT, MINI]) {
@@ -316,7 +316,7 @@ test("seed je idempotentní: restart nepřepíše stav ani přepínače", async 
       const mini = products.json.products.find((p) => p.productId === MINI);
       assert.equal(mini.status, "prepared");
       assert.equal(mini.features.find((x) => x.key === "game_hodiny").enabled, false);
-      assert.equal(mini.features.length, 44);
+      assert.equal(mini.features.length, 47); // +3 klíče Synthesis ID (1.20.19)
       const sam = products.json.products.find((p) => p.productId === SAM);
       assert.equal(sam.status, "active");
       assert.ok(sam.activatedAt, "existující projekt má activated_at z migrace");
