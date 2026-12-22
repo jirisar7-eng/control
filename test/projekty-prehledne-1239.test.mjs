@@ -14,9 +14,9 @@ import { VERSION } from "../src/server.mjs";
 import { CHANGELOG } from "../src/help.mjs";
 
 test("verze 1.20.42 a changelog", () => {
-  assert.equal(VERSION, "1.20.42");
-  assert.equal(CHANGELOG[0].version, "1.20.42");
-  assert.ok(ADMIN_HTML.includes("Administrace · 1.20.42"));
+  assert.equal(VERSION, "1.20.43");
+  assert.equal(CHANGELOG[0].version, "1.20.43");
+  assert.ok(ADMIN_HTML.includes("Administrace · 1.20.43"));
 });
 
 test("záložka Projekt prostě, skupiny karet podle smyslu", () => {
