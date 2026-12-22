@@ -458,6 +458,14 @@ export const ADMIN_CSS = `
   .thread .msg{margin:0}
   .thread .msg.reply{border-left:4px solid var(--accent)}
   .thread .msg.note{border-left:4px solid var(--warn)}
+  .capgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px;margin:10px 0}
+  .capcard{background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:12px 14px;overflow-wrap:anywhere}
+  .capcard h4{margin:0 0 6px;font-size:.98rem;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .capcard p{margin:0;color:var(--muted)}
+  .badge.available{background:var(--accent-soft);color:var(--accent2);border:1px solid var(--accent)}
+  .badge.planned{background:var(--warn-soft);color:var(--warn);border:1px solid var(--warn)}
+  .badge.unavailable{background:var(--surface3);color:var(--muted);border:1px solid var(--border-strong)}
+  .badge.forbidden{background:var(--danger-soft);color:var(--danger);border:1px solid var(--danger)}
   .memberlist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
   .memberlist li{background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:12px 16px;overflow-wrap:anywhere}
   .rolesgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:12px 0}
@@ -1385,7 +1393,7 @@ ${MENU_HTML}
   <div class="pagination" id="projectPagination"></div>
   <div class="projectgrid cards-mobile" id="projectCards"></div>
   <h3>Nový projekt</h3>
-  <p class="muted">Založí projekt (produkt) v Controlu: hned má licence instalací, přepínače, menu, přesměrování a audit. Zakládá jen neomezený administrátor. Přepínače funkcí jdou zadat jen při založení, proto je vyplňte rovnou (jeden na řádek: klíč | název, případně | citlivá).</p>
+  <p class="muted">Založí projekt (produkt) v Controlu: hned má licence instalací, přepínače, menu, přesměrování a audit. Zakládá jen neomezený administrátor. Výchozí stav je připravený (veřejně neaktivní, karta rozcestníku skrytá); aktivní zvolte jen pro projekt, který má hned veřejně běžet. Přepínače funkcí jdou zadat jen při založení, proto je vyplňte rovnou (jeden na řádek: klíč | název, případně | citlivá).</p>
   <form id="newProjectForm" class="subform">
     <div class="formgrid">
       <div class="field">
@@ -1395,6 +1403,13 @@ ${MENU_HTML}
       <div class="field">
         <label for="newProjectName">Název projektu</label>
         <input id="newProjectName" type="text" autocomplete="off" maxlength="120" placeholder="Nový projekt">
+      </div>
+      <div class="field">
+        <label for="newProjectStatus">Stav projektu</label>
+        <select id="newProjectStatus">
+          <option value="prepared" selected>Připravený — veřejně neaktivní</option>
+          <option value="active">Aktivní — veřejně běží hned</option>
+        </select>
       </div>
       <div class="field">
         <label for="newProjectEntitlements">Entitlements (oddělené čárkou, nepovinné)</label>
@@ -1626,7 +1641,8 @@ ${MENU_HTML}
 
 <section class="panel" id="apiKeysBox" data-section="apiklice" hidden>
   <h2>Synthesis API klíče projektu <button type="button" class="chip" data-help-topic="api-klice">? Scopes a rotace</button></h2>
-  <p class="muted">Server-to-server identita projektu. Hodnota klíče se ukazuje právě jednou při vytvoření. <button type="button" class="chip" data-help-topic="pripojeni-api-klic">? Připojení krok za krokem</button></p>
+  <p class="muted">Server-to-server identita projektu. Hodnota klíče se ukazuje právě jednou při vytvoření. <button type="button" class="chip" data-help-topic="pripojeni-api-klic">? Připojení krok za krokem</button> <button type="button" class="chip" data-help-topic="capability-openapi">? Capability a OpenAPI</button></p>
+  <p class="muted">Kontrakt API pro bránu Sofie a projekty: <a href="v1/openapi.json" target="_blank" rel="noopener">OpenAPI /v1/openapi.json</a> (za přihlášením/klíčem, není veřejný). Co projekt umí přes bránu, ukazuje capability manifest v detailu projektu; manifest sám nic nepovoluje.</p>
   <details class="help"><summary>Co je API klíč a kam patří</summary><div class="helpbody">
     <p>Není to licenční klíč instalace ani přihlášení člověka — admin účet a RBAC oprávnění platí zvlášť a klíč projektu člověku práva nedává. V seznamu je jen prefix, scopes a stav; v databázi je jen hash hodnoty.</p>
     <p>Klíč patří jen do serverového prostředí projektu, nikdy do APK, webového bundlu, chatu, Notionu ani Gitu. Připravený projekt ani s klíčem není veřejně aktivní.</p>
@@ -3140,6 +3156,78 @@ function renderProjectMembers(box, productId) {
       state.className = "warn";
     });
 }
+// Capability manifest projektu (1.20.28, etapa 1): čitelně
+// česky v detailu projektu, mobil first. Jen zobrazení;
+// manifest nic nepovoluje a upravuje ho jen neomezený
+// administrátor přes API.
+function renderProjectCapabilities(box, productId) {
+  // Vlastní kontejner: asynchronní obsah manifestu se nesmí
+  // vklínit za nadpis následující sekce (členství).
+  var wrap = el("div");
+  box.appendChild(wrap);
+  box = wrap;
+  box.appendChild(el("h3", "Capability manifest — co projekt umí přes bránu Sofie"));
+  var state = el("p", "Načítám capability manifest…", "muted");
+  box.appendChild(state);
+  var stateLabels = {
+    available: "dostupné", planned: "připravované",
+    unavailable: "nedostupné", forbidden: "zakázané"
+  };
+  function section(title, map) {
+    box.appendChild(el("h4", title));
+    var grid = el("div", null, "capgrid");
+    Object.keys(map || {}).forEach(function (key) {
+      var item = map[key] || {};
+      var card = el("div", null, "capcard");
+      var head = el("h4");
+      head.appendChild(el("span", item.label || key));
+      head.appendChild(el("span",
+        stateLabels[item.state] || item.state || "—",
+        "badge " + (item.state || "unavailable")));
+      card.appendChild(head);
+      card.appendChild(el("p", item.note || ""));
+      grid.appendChild(card);
+    });
+    box.appendChild(grid);
+  }
+  api("v1/admin/products/" + encodeURIComponent(productId) +
+      "/capabilities")
+    .then(function (data) {
+      state.remove();
+      var cap = data.capabilities || {};
+      box.appendChild(el("p",
+        "Stav projektu: " + (data.status === "prepared"
+          ? "připravený — veřejně neaktivní"
+          : data.status === "archived" ? "archivovaný" : "aktivní") +
+        " · zdroj manifestu: " + (cap.source === "stored"
+          ? "úprava neomezeného administrátora" +
+            (cap.updatedAt ? " (" + fmtDate(cap.updatedAt) + ")" : "")
+          : "odvozený ze stavu projektu a funkcí Controlu") +
+        ". Manifest je popisný a sám nic nepovoluje: " +
+        "oprávnění vynucuje server (scopes, RBAC, politika " +
+        "konektoru).", "muted"));
+      section("Operace brány", cap.operations);
+      section("Datové třídy", cap.dataClasses);
+      section("Projekt přijímá", cap.accepts);
+      if (cap.guardrails && cap.guardrails.note) {
+        box.appendChild(el("p", cap.guardrails.note, "warn"));
+      }
+      var linkRow = el("p", null, "muted");
+      var link = el("a", "OpenAPI kontrakt /v1/openapi.json");
+      link.href = "v1/openapi.json";
+      link.target = "_blank";
+      link.rel = "noopener";
+      linkRow.appendChild(link);
+      linkRow.appendChild(el("span",
+        " (za přihlášením/klíčem, není veřejný)"));
+      box.appendChild(linkRow);
+    })
+    .catch(function (e) {
+      state.textContent = "Capability manifest se nepodařilo " +
+        "načíst: " + ((e.data && e.data.message) || e.message);
+      state.className = "warn";
+    });
+}
 function openProjectDetail(prod) {
   var archived = prod.status === "archived";
   var prepared = prod.status === "prepared";
@@ -3314,6 +3402,7 @@ function openProjectDetail(prod) {
           "Název, popis a archivaci projektu mění jen neomezený administrátor.",
           "muted"));
       }
+      renderProjectCapabilities(box, prod.productId);
       renderProjectMembers(box, prod.productId);
     },
     history: [function () {
@@ -10148,7 +10237,8 @@ document.getElementById("newProjectForm").addEventListener("submit", function (e
       name: name,
       description: document.getElementById("newProjectDescription").value.trim(),
       entitlements: entitlements,
-      features: features
+      features: features,
+      status: document.getElementById("newProjectStatus").value
     })
   }).then(function () {
     state.textContent = "Projekt " + name + " (" + productId +
@@ -10167,6 +10257,7 @@ document.getElementById("newProjectForm").addEventListener("submit", function (e
       invalid_name: "Neplatný název projektu.",
       invalid_entitlements: "Neplatné entitlements (malá písmena, číslice, tečka, pomlčka, podtržítko).",
       invalid_features: "Neplatné přepínače funkcí (klíč nebo název).",
+      invalid_status: "Neplatný stav projektu (jen připravený, nebo aktivní).",
       project_access_denied: "Nový projekt může založit jen neomezený administrátor."
     };
     state.textContent = "Projekt se nepodařilo založit: " +
