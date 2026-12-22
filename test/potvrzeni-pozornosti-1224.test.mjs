@@ -57,8 +57,8 @@ async function feature(base, s, key) {
 }
 
 test("verze a UI: tlačítko, odznak, odsazení pod lištou", () => {
-  assert.equal(VERSION, "1.20.31");
-  assert.equal(CHANGELOG[0].version, "1.20.31");
+  assert.equal(VERSION, "1.20.32");
+  assert.equal(CHANGELOG[0].version, "1.20.32");
   assert.ok(ADMIN_HTML.includes('"Vím o tom"'));
   assert.ok(ADMIN_HTML.includes("acknowledgeAttention"));
   assert.ok(ADMIN_HTML.includes("!f.attentionAcknowledged && !f.attentionApproved"));
@@ -89,7 +89,7 @@ test("zapnutí agentem svítí; potvrdí jen člověk-neomezený admin; změna v
     const s = await login(base);
     const tok = await req(base, "/v1/admin/agent-tokens", {
       method: "POST", ...s,
-      body: { name: "sofie", subjectType: "agent",
+      body: { personName: "Testovací Osoba", name: "sofie", subjectType: "agent",
         scopes: ["control:read", "admin:write"], allProjects: true },
     });
     assert.equal(tok.status, 201, JSON.stringify(tok.json));
