@@ -29,6 +29,10 @@ import { gzipSync } from "node:zlib";
 import { dirname } from "node:path";
 import { ADMIN_HTML, LOGIN_HTML } from "./admin.mjs";
 import {
+  FRONTA_HTML, ensureQueueTables, pushQueue, queueMeta,
+  validateQueueItem,
+} from "./fronta.mjs";
+import {
   MAX_MENU_DEPTH,
   MAX_MENU_ITEMS,
   SAM_PRODUCT_ID,
@@ -85,6 +89,9 @@ import {
 } from "./muse-page.mjs";
 import { museGuideHtml } from "./muse-guide.mjs";
 import {
+  MUSE_RULES_VERSION, museInfoData, museInfoGateHtml, museInfoHtml,
+} from "./muse-info.mjs";
+import {
   ensureDirectoryEntriesForProducts, ensureProjectDirectoryTables,
   getDirectoryEntry, listDirectoryEntries, publicDirectoryCards,
   seedProjectDirectory, validateDirectoryInput,
@@ -92,6 +99,19 @@ import {
 import {
   projectDirectoryEmbedScript, projectDirectoryPageHtml,
 } from "./project-directory-page.mjs";
+import {
+  ensureStoreTables, getStoreProfil, getStoreVydani,
+  listPublicStoreRows, listStoreProfily, listStoreVydani,
+  publicStoreRow, storeCanApprove, storeCanPrepare,
+  storeManifest, storeManifestCoreSha256,
+  validateStoreManifest, validateStoreProfilInput,
+  validateStoreVydaniInput,
+} from "./store-obchod.mjs";
+import {
+  SIGNING_APPROVAL_TTL_MS_DEFAULT, SIGNING_APPROVAL_TTL_MS_MAX,
+  burnSigningApproval, claimSigningApproval,
+  consumeSigningApproval, ensureSigningApprovalTables,
+} from "./signing-approval.mjs";
 import {
   VOLUNTEER_FORBIDDEN_SCOPES, effectiveOnboardingScopes,
   ensureAgentOnboardingTables, latestOnboardingApproval,
@@ -140,7 +160,7 @@ import {
   verifyPassword,
 } from "./auth.mjs";
 
-export const VERSION = "1.20.24";
+export const VERSION = "1.20.27";
 export const SERVICE = "synthesis-control";
 
 // Statické HTML administrace (admin ~362 kB) se posílá gzipované,
@@ -148,7 +168,7 @@ export const SERVICE = "synthesis-control";
 // statický bez tajemství a odpověď dál nese cache-control:
 // no-store, takže se nic neukládá do sdílené cache.
 const HTML_GZIP = new Map(
-  [ADMIN_HTML, LOGIN_HTML, VOLUNTEER_HTML, WEB_ADMIN_HTML]
+  [ADMIN_HTML, LOGIN_HTML, VOLUNTEER_HTML, WEB_ADMIN_HTML, FRONTA_HTML]
     .map((html) => [html, gzipSync(html)]),
 );
 
@@ -397,6 +417,12 @@ function openDb(dbPath) {
   // Rozcestník projektů (1.20.17): aditivní tabulka karet,
   // idempotentní migrace; návrat kódu ji nechá bez škody být.
   ensureProjectDirectoryTables(db);
+  // Obchod (free store, lokální příprava 21. 12. 2026):
+  // store_profil + store_vydani, aditivní idempotentní
+  // migrace; seed nic nezakládá, výchozí stav prázdný/skrytý.
+  ensureStoreTables(db);
+  ensureQueueTables(db);
+  ensureSigningApprovalTables(db);
   // Typy užívání u instalace licence + limity profilů podle typu
   // (Jiří 14. 12. 2026): doma 5, škola 30 (celá třída),
   // kroužek/organizace 30 jako návrh; nastavitelné v Controlu.
@@ -522,6 +548,36 @@ export function createApp(options = {}) {
       ? (options.samVolunteerToken ?? process.env.SAM_VOLUNTEER_SERVICE_TOKEN)
       : null;
   const volunteersConfigured = Boolean(samBackendUrl && samVolunteerToken);
+  // Podpisová služba (21. 12. 2026): vlastní servisní token
+  // jen pro /v1/internal/signing/*, min. 32 znaků, jen env.
+  // Bez něj je rozhraní vypnuté (fail-closed). Agentní token
+  // Sofie ani session sem nepatří a nefungují.
+  const signingServiceTokenRaw =
+    "signingServiceToken" in options
+      ? options.signingServiceToken
+      : process.env.CONTROL_SIGNING_SERVICE_TOKEN ?? null;
+  const signingServiceToken =
+    typeof signingServiceTokenRaw === "string" &&
+    signingServiceTokenRaw.length >= 32
+      ? signingServiceTokenRaw : null;
+  // HMAC schválení pro trezor portálu: sdílí jen Control a
+  // portál (SIGNING_APPROVAL_HMAC_SECRET, min. 32 znaků, jen
+  // env bootstrap). Bez něj claim nevydá vaultApproval a celé
+  // rozhraní je vypnuté (503).
+  const signingApprovalHmacRaw =
+    "signingApprovalHmacSecret" in options
+      ? options.signingApprovalHmacSecret
+      : process.env.SIGNING_APPROVAL_HMAC_SECRET ?? null;
+  const signingApprovalHmacSecret =
+    typeof signingApprovalHmacRaw === "string" &&
+    signingApprovalHmacRaw.length >= 32
+      ? signingApprovalHmacRaw : null;
+  // TTL claimu = max. platnost HMAC schválení portálu (600 s).
+  const signingApprovalTtlMs = Math.min(Math.max(
+    Number(options.signingApprovalTtlMs ??
+      SIGNING_APPROVAL_TTL_MS_DEFAULT) ||
+      SIGNING_APPROVAL_TTL_MS_DEFAULT, 60_000),
+    SIGNING_APPROVAL_TTL_MS_MAX);
   // Etapa 6 (provoz): stav služeb se čte ze stejných kontrol
   // jako veřejná stránka status.tatovacesta.cz (/check/web,
   // /check/app, /check/api, /check/control, /check/mail).
@@ -559,6 +615,7 @@ export function createApp(options = {}) {
     agent: options.rateLimits?.agent ?? 120,
     muse: options.rateLimits?.muse ?? 120,
     directory: options.rateLimits?.directory ?? 240,
+    signing: options.rateLimits?.signing ?? 60,
     windowMs: options.rateLimits?.windowMs ?? 60_000,
   };
   // Přihlášení administrátora: session cookie + CSRF. Secure cookie
@@ -1767,13 +1824,93 @@ export function createApp(options = {}) {
     });
     res._req = req;
 
+    // ---- interní schvalovací rozhraní podpisové služby
+    // (21. 12. 2026): jen POST, jen vlastní servisní token
+    // v hlavičce x-signing-service-token, žádné CORS, žádná
+    // session, žádný agentní token. Služba běží bez veřejného
+    // portu; tenhle endpoint navíc nesmí být vystavený ven
+    // (reverzní proxy ho pouští jen z interní sítě služby) —
+    // token je druhá, ne jediná hranice. Bez tokenu v env
+    // fail-closed 503.
+    if (seg[0] === "v1" && seg[1] === "internal" &&
+        seg[2] === "signing") {
+      const signingHeaders = {
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+        "referrer-policy": "no-referrer",
+        "x-frame-options": "DENY",
+      };
+      if (method !== "POST") {
+        return fail(res, 405, "method_not_allowed", {},
+          { ...signingHeaders, allow: "POST" });
+      }
+      if (rateLimited("signing", req)) {
+        return fail(res, 429, "rate_limited", {},
+          { ...signingHeaders, "retry-after": "60" });
+      }
+      if (!signingServiceToken || !signingApprovalHmacSecret) {
+        audit("signing_approval_denied", { detail: {
+          actor: "signing-service", reason: "not_configured" } });
+        return fail(res, 503, "signing_service_not_configured", {},
+          signingHeaders);
+      }
+      const presented = req.headers["x-signing-service-token"];
+      if (typeof presented !== "string" ||
+          !timingSafeStringEqual(presented, signingServiceToken)) {
+        // Agentní/bearer token sem nepatří: důvod audituje jen
+        // přítomnost hlavičky, nikdy hodnotu.
+        audit("signing_approval_denied", { detail: {
+          actor: "signing-service",
+          reason: req.headers.authorization
+            ? "bearer_token_rejected" : "bad_service_token" } });
+        return fail(res, 401, "signing_service_token_required", {},
+          signingHeaders);
+      }
+      const body = await readBody(req).catch(() => null);
+      if (!isPlainObject(body)) {
+        return fail(res, 400, "invalid_body", {}, signingHeaders);
+      }
+      let result = null;
+      if (seg.length === 5 && seg[3] === "approvals" &&
+          seg[4] === "claim") {
+        result = claimSigningApproval(db, body, {
+          ttlMs: signingApprovalTtlMs,
+          approvalHmacSecret: signingApprovalHmacSecret,
+        });
+      } else if (seg.length === 6 && seg[3] === "approvals" &&
+          seg[5] === "consume") {
+        result = consumeSigningApproval(db, seg[4], body);
+      } else if (seg.length === 6 && seg[3] === "approvals" &&
+          seg[5] === "burn") {
+        // Selhání služby po claimu: schválení se spálí a lidské
+        // schválení padá; opakování = nové schválení člověkem.
+        result = burnSigningApproval(db, seg[4], body);
+      } else {
+        return fail(res, 404, "not_found", {}, signingHeaders);
+      }
+      if (result.audit) {
+        audit(result.audit.action, {
+          productId: result.audit.productId ?? result.productId ?? null,
+          detail: result.audit.detail });
+      }
+      if (result.error) {
+        const { audit: _a, auditDetail: _d, productId: _p,
+          status, error, ...extra } = result;
+        return fail(res, status, error, extra, signingHeaders);
+      }
+      return sendJson(res, result.status,
+        { ok: true, approval: result.approval }, null, signingHeaders);
+    }
+
     // ---- veřejný rozcestník projektů (1.20.17): stránka,
     // JSON API pro libovolný web/portál a vkládací skript.
     // Jen GET, bez session/cookies/osobních dat; seznam se čte
     // z databáze při každém požadavku, takže nový projekt se
     // objeví bez nasazení. Krátká cache + ETag.
     if (path === "/projekty" || path === "/projekty/embed.js" ||
-        path === "/v1/public/projects") {
+        path === "/v1/public/projects" || path === "/v1/public/store") {
+      const isPublicApi = path === "/v1/public/projects" ||
+        path === "/v1/public/store";
       const directoryHeaders = {
         "x-content-type-options": "nosniff",
         "referrer-policy": "no-referrer",
@@ -1789,7 +1926,7 @@ export function createApp(options = {}) {
         "access-control-allow-headers": "content-type",
         "access-control-max-age": "86400",
       };
-      if (method === "OPTIONS" && path === "/v1/public/projects") {
+      if (method === "OPTIONS" && isPublicApi) {
         res.writeHead(204, {
           ...publicApiHeaders, "cache-control": "public, max-age=60",
         });
@@ -1797,15 +1934,13 @@ export function createApp(options = {}) {
       }
       if (method !== "GET") {
         return fail(res, 405, "method_not_allowed", {}, {
-          ...(path === "/v1/public/projects"
-            ? publicApiHeaders : directoryHeaders),
-          allow: path === "/v1/public/projects" ? "GET, OPTIONS" : "GET",
+          ...(isPublicApi ? publicApiHeaders : directoryHeaders),
+          allow: isPublicApi ? "GET, OPTIONS" : "GET",
         });
       }
       if (rateLimited("directory", req)) {
         return fail(res, 429, "rate_limited", {}, {
-          ...(path === "/v1/public/projects"
-            ? publicApiHeaders : directoryHeaders),
+          ...(isPublicApi ? publicApiHeaders : directoryHeaders),
           "retry-after": "60",
         });
       }
@@ -1834,21 +1969,61 @@ export function createApp(options = {}) {
       const langParam = url.searchParams.get("lang");
       if (langParam !== null && langParam !== "cs" && langParam !== "sk") {
         return fail(res, 400, "invalid_lang", {}, {
-          ...(path === "/v1/public/projects"
-            ? publicApiHeaders : directoryHeaders),
+          ...(isPublicApi ? publicApiHeaders : directoryHeaders),
         });
       }
       const lang = langParam === "sk" ? "sk" : "cs";
+      // 1.20.25: view=launcher pro společnou nabídku Služby
+      // Synthesis (navíc veřejné karty bez adresy jako
+      // připravované a pole skupina). Neznámý view je chyba,
+      // ne tichý fallback; stránka a embed view ignorují a
+      // dál ukazují jen karty s adresou.
+      const viewParam = url.searchParams.get("view");
+      if (viewParam !== null && viewParam !== "launcher") {
+        return fail(res, 400, "invalid_view", {}, {
+          ...(isPublicApi ? publicApiHeaders : directoryHeaders),
+        });
+      }
+      const view = path === "/v1/public/projects" &&
+        viewParam === "launcher" ? "launcher" : "default";
       const category = (url.searchParams.get("category") ?? "")
         .trim().slice(0, 60);
-      const cards = publicDirectoryCards(db, lang, category);
+      const cards = publicDirectoryCards(db, lang, category, view)
+        .map((card) => {
+          // Obchodní řádek pro status/launcher: jen publikované
+          // vydání, verze a odkazy; SHA/schválení/chyby ven
+          // nejdou. Karta bez produktu nebo bez publikovaného
+          // vydání má obchod: null.
+          const entry = getDirectoryEntry(db, card.slug);
+          return { ...card,
+            obchod: entry?.productId
+              ? publicStoreRow(db, entry.productId) : null };
+        });
+      if (path === "/v1/public/store") {
+        const rows = listPublicStoreRows(db);
+        const etag = `"${createHash("sha256")
+          .update(JSON.stringify(rows)).digest("hex")}"`;
+        if (req.headers["if-none-match"] === etag) {
+          res.writeHead(304, {
+            ...publicApiHeaders, etag,
+            "cache-control": "public, max-age=60",
+          });
+          return res.end();
+        }
+        return sendJson(res, 200, {
+          ok: true, store: rows, serverTime: nowIso(),
+        }, null, {
+          ...publicApiHeaders, etag,
+          "cache-control": "public, max-age=60",
+        });
+      }
       if (path === "/v1/public/projects") {
         const payload = {
-          ok: true, lang, projects: cards, serverTime: nowIso(),
+          ok: true, lang, view, projects: cards, serverTime: nowIso(),
         };
-        // ETag jen z karet a jazyka, ne z času odpovědi.
+        // ETag jen z karet, jazyka a pohledu, ne z času odpovědi.
         const etag = `"${createHash("sha256")
-          .update(JSON.stringify({ lang, category, cards }))
+          .update(JSON.stringify({ lang, category, view, cards }))
           .digest("hex")}"`;
         if (req.headers["if-none-match"] === etag) {
           res.writeHead(304, {
@@ -1901,6 +2076,208 @@ export function createApp(options = {}) {
         "cache-control": "no-store",
       });
       return res.end();
+    }
+
+    // ---- pravidla pro Muse /muse/info (1.20.27, Jiří
+    // 21. 12. 2026 22:58, 23:00 a 23:01): NENÍ veřejná.
+    // Přístup jen Jiří (admin session), přihlášený tým podle
+    // RBAC (omezený admin jen své projekty, dobrovolník jen
+    // Sam po ověření role upstream), držitel platného
+    // projektového API klíče a jakýkoliv Muse po vložení
+    // platného agentního tokenu. Bez klíče jen veřejné
+    // informace (název, veřejný rozcestník, jak klíč získat);
+    // aktivační příkaz bez klíče nic neaktivuje ani neodhalí
+    // interní pravidla, stav projektů ani operace. Ověření
+    // serverem při každém požadavku, přístup i odmítnutí
+    // se audituje bez hodnoty klíče.
+    if (path === "/muse/info" || path === "/muse/info.json") {
+      const infoHeaders = {
+        "x-robots-tag": "noindex, nofollow",
+        "x-content-type-options": "nosniff",
+        "referrer-policy": "no-referrer",
+        "x-frame-options": "DENY",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "cache-control": "no-store",
+      };
+      const wantsJson = path.endsWith(".json");
+      if (method !== "GET" && method !== "POST") {
+        return fail(res, 405, "method_not_allowed", {}, {
+          ...infoHeaders, allow: "GET, POST",
+        });
+      }
+      if (rateLimited("muse", req)) {
+        return fail(res, 429, "rate_limited", {}, {
+          ...infoHeaders, "retry-after": "60",
+        });
+      }
+      // Klíč z formuláře (POST) nebo hlavičky; hodnota se
+      // nikam neukládá ani neloguje.
+      let presented = null;
+      if (method === "POST") {
+        if (crossSiteRequest(req)) {
+          audit("muse_info_denied", { detail: {
+            actor: "anonymous", reason: "cross_site" } });
+          return fail(res, 403, "cross_site_forbidden", {}, infoHeaders);
+        }
+        const raw = await new Promise((resolve) => {
+          const chunks = []; let size = 0;
+          req.on("data", (c) => { size += c.length;
+            if (size <= 4096) chunks.push(c); });
+          req.on("end", () => resolve(
+            Buffer.concat(chunks).toString("utf8")));
+          req.on("error", () => resolve(""));
+        });
+        presented = new URLSearchParams(raw).get("key")?.trim() || null;
+      } else {
+        const header = req.headers.authorization;
+        presented = (typeof header === "string" &&
+          header.startsWith("Bearer ") ? header.slice(7).trim() : null) ||
+          req.headers["x-synthesis-api-key"] || null;
+      }
+      const volunteerUpstreamOk = async (subjectId) => {
+        if (!volunteersConfigured) return null;
+        try {
+          const upstream = await fetch(
+            `${samBackendUrl}/api/volunteer-admin/me`, {
+              headers: { "content-type": "application/json",
+                "x-volunteer-service-token": samVolunteerToken,
+                "x-volunteer-user-id": String(subjectId) },
+              signal: AbortSignal.timeout(10_000),
+            });
+          const data = await upstream.json().catch(() => null);
+          return data?.ok ? data : null;
+        } catch { return null; }
+      };
+      let access = null;
+      const adminAuth = authenticateAdmin(req);
+      if (adminAuth) {
+        access = { kind: adminAuth.projectScope === "all"
+            ? "admin" : "team-admin",
+          label: adminAuth.projectScope === "all"
+            ? "admin" : "tým (omezený admin)",
+          actor: adminAuth.actor,
+          projectIds: adminAuth.projectScope === "all"
+            ? null : (adminAuth.projectIds ?? []) };
+      }
+      if (!access) {
+        const cookies = parseCookies(req.headers.cookie);
+        const vToken = cookies[VOLUNTEER_SESSION_COOKIE];
+        const vSession = vToken ? getVolunteerSession(db, vToken) : null;
+        if (vSession) {
+          const upstream = await volunteerUpstreamOk(vSession.samUserId);
+          if (upstream) {
+            access = { kind: "team-volunteer",
+              label: `tým (dobrovolník: ${upstream.role ?? "bez role"})`,
+              actor: vSession.email, projectIds: [SAM_PRODUCT_ID] };
+          }
+        }
+      }
+      if (!access && presented) {
+        const agentRow = resolveAgentToken(db, presented);
+        if (agentRow && !agentRow.revoked_at &&
+            Date.parse(agentRow.expires_at) > Date.now()) {
+          if (agentRow.subject_type === "volunteer") {
+            const upstream =
+              await volunteerUpstreamOk(agentRow.subject_id);
+            if (upstream) {
+              access = { kind: "agent-volunteer",
+                label: `Muse dobrovolníka (${agentRow.name})`,
+                actor: agentActor(agentRow, upstream.email),
+                projectIds: [SAM_PRODUCT_ID] };
+            }
+          } else {
+            access = { kind: "agent",
+              label: `agent ${agentRow.name}`,
+              actor: agentActor(agentRow),
+              projectIds: agentRow.project_scope === "all"
+                ? null : agentTokenProjects(agentRow) };
+          }
+        }
+      }
+      if (!access && presented) {
+        const keyRow = resolveApiKey(db, presented);
+        if (keyRow && !keyRow.revoked_at && !apiKeyExpired(keyRow)) {
+          const product = getProduct(keyRow.product_id);
+          if (product && product.status !== "archived") {
+            access = { kind: "project-api-key",
+              label: `API klíč projektu ${product.name}`,
+              actor: `api-key:${keyRow.key_prefix}`,
+              projectIds: [product.productId] };
+            db.prepare(
+              "UPDATE project_api_keys SET last_used_at = ? WHERE id = ?",
+            ).run(nowIso(), keyRow.id);
+          }
+        }
+      }
+      if (!access) {
+        audit("muse_info_denied", { detail: {
+          actor: "anonymous",
+          reason: presented ? "invalid_key" : "no_key",
+          rulesVersion: MUSE_RULES_VERSION } });
+        if (wantsJson) {
+          return fail(res, 401, "muse_info_key_required", {
+            message: "Pravidla pro Muse jsou za klíčem. Bez platného klíče, tokenu nebo přihlášení se zobrazí jen veřejné informace.",
+            publicDirectory: "/projekty",
+          }, infoHeaders);
+        }
+        const gate = museInfoGateHtml({
+          error: presented
+            ? "Klíč nebo token není platný, byl zneplatněný nebo expiroval."
+            : "",
+        });
+        res.writeHead(401, { ...infoHeaders,
+          "content-type": "text/html; charset=utf-8",
+          "content-length": Buffer.byteLength(gate),
+          "content-security-policy":
+            "default-src 'none'; style-src 'unsafe-inline'; " +
+            "base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+        });
+        return res.end(gate);
+      }
+      const allIds = db.prepare(
+        "SELECT product_id FROM products ORDER BY product_id",
+      ).all().map((r) => r.product_id);
+      const visibleIds = access.projectIds === null
+        ? allIds : allIds.filter((id) => access.projectIds.includes(id));
+      const projects = visibleIds.map((id) => {
+        const p = getProduct(id);
+        const capRow = db.prepare(
+          `SELECT capabilities_json FROM project_api_keys
+            WHERE product_id = ? AND revoked_at IS NULL
+              AND capabilities_json IS NOT NULL
+            ORDER BY last_used_at DESC LIMIT 1`,
+        ).get(id);
+        let capabilities = [];
+        try {
+          const parsed = JSON.parse(capRow?.capabilities_json || "[]");
+          if (Array.isArray(parsed)) {
+            capabilities = parsed.filter(
+              (c) => typeof c === "string").slice(0, 50);
+          }
+        } catch { capabilities = []; }
+        return { productId: p.productId, name: p.name,
+          status: p.status, capabilities };
+      });
+      audit("muse_info_access", { detail: {
+        actor: access.actor, kind: access.kind,
+        rulesVersion: MUSE_RULES_VERSION,
+        projects: visibleIds.length } });
+      if (wantsJson) {
+        return sendJson(res, 200, museInfoData({
+          version: VERSION, projects,
+          access: { kind: access.kind, label: access.label },
+        }), null, infoHeaders);
+      }
+      const html = museInfoHtml({ version: VERSION, projects,
+        accessLabel: access.label });
+      res.writeHead(200, { ...infoHeaders,
+        "content-type": "text/html; charset=utf-8",
+        "content-length": Buffer.byteLength(html),
+        "content-security-policy":
+          "default-src 'none'; style-src 'unsafe-inline'; " +
+          "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      });
+      return res.end(html);
     }
 
     // ---- veřejná onboarding stránka /muse (1.20.15):
@@ -2190,6 +2567,18 @@ export function createApp(options = {}) {
       const auth = authenticateAdmin(req);
       return sendHtmlPage(req, res,
         auth?.kind === "session" ? ADMIN_HTML : LOGIN_HTML,
+        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
+        "img-src 'self' data: https:; " +
+        "connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+    }
+
+    // ---- živý náhled fronty úkolů (Jiří 21. 12. 2026 19:02):
+    // /fronta i /fronta/ jen pro přihlášeného admina (session),
+    // jinak přihlašovací formulář jako /admin.
+    if (method === "GET" && (path === "/fronta" || path === "/fronta/")) {
+      const auth = authenticateAdmin(req);
+      return sendHtmlPage(req, res,
+        auth?.kind === "session" ? FRONTA_HTML : LOGIN_HTML,
         "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
         "img-src 'self' data: https:; " +
         "connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
@@ -3330,7 +3719,7 @@ export function createApp(options = {}) {
     // s klíčem není veřejně aktivní (features vrací 404).
     if (seg[0] === "v1" && seg[1] === "project" &&
         (path === "/v1/project/heartbeat" || path === "/v1/project/features" ||
-         path === "/v1/project/licence")) {
+         path === "/v1/project/licence" || path === "/v1/project/info")) {
       // Přepracovaný API standard: každá odpověď nese requestId,
       // chyba stabilní machine-readable kód (viz ARCHITEKTURA).
       const requestId = randomUUID();
@@ -3372,8 +3761,9 @@ export function createApp(options = {}) {
         });
       }
       const scope = path.endsWith("/heartbeat") ? "heartbeat"
-        : path.endsWith("/licence") ? "licences:read" : "features:read";
-      if (!hasScope(keyRow, scope)) {
+        : path.endsWith("/licence") ? "licences:read"
+        : path.endsWith("/info") ? null : "features:read";
+      if (scope && !hasScope(keyRow, scope)) {
         audit("api_key_scope_denied", {
           productId: product.productId,
           detail: { keyId: Number(keyRow.id), prefix: keyRow.key_prefix, scope },
@@ -3382,6 +3772,30 @@ export function createApp(options = {}) {
           requestId,
           message: "API klíč projektu nemá potřebné oprávnění (scope).",
         });
+      }
+      if (path === "/v1/project/info") {
+        // Pravidla pro Muse přes projektový API klíč
+        // (1.20.27): jakýkoliv platný klíč, jen vlastní
+        // projekt v seznamu, audit bez hodnoty klíče.
+        db.prepare("UPDATE project_api_keys SET last_used_at = ? WHERE id = ?")
+          .run(nowIso(), keyRow.id);
+        audit("muse_info_access", { productId: product.productId,
+          detail: { actor: `api-key:${keyRow.key_prefix}`,
+            kind: "project-api-key",
+            rulesVersion: MUSE_RULES_VERSION } });
+        let capabilities = [];
+        try {
+          const parsed = JSON.parse(keyRow.capabilities_json || "[]");
+          if (Array.isArray(parsed)) capabilities =
+            parsed.filter((c) => typeof c === "string").slice(0, 50);
+        } catch { capabilities = []; }
+        return sendJson(res, 200, { requestId, ...museInfoData({
+          version: VERSION,
+          projects: [{ productId: product.productId,
+            name: product.name, status: product.status, capabilities }],
+          access: { kind: "project-api-key",
+            label: `API klíč projektu ${product.name}` },
+        }) });
       }
       if (path === "/v1/project/licence") {
         // Licence napříč Synthesis: projekt si přes svůj klíč
@@ -3701,6 +4115,26 @@ export function createApp(options = {}) {
             ...verdict,
             reason: "Rozcestník projektů přes konektor měnit ani " +
               "publikovat nejde; publikování patří člověku v Controlu.",
+          });
+        }
+        // Obchod (free store): agentní token sám nevydává —
+        // schválení, označení publikace a stažení vydání přes
+        // konektor nejde ani plnému tokenu Sofie. Připravit
+        // profil/návrh plný token smí; vydává jen člověk-
+        // neomezený administrátor v Controlu (druhá pojistka
+        // storeCanApprove v admin handleru).
+        if (restSeg[0] === "store" && method !== "GET" &&
+            ["schvalit", "publikovat", "stahnout"]
+              .includes(restSeg[restSeg.length - 1])) {
+          const verdict = evaluateAgentRequest({
+            policy, tokenRow: row, action: "store.publish",
+            scope: "admin:write",
+          });
+          return deny(403, "agent_policy_denied", {
+            ...verdict, rule: "hard_deny", class: "forbidden",
+            reason: "Schválení a vydání v obchodu přes konektor " +
+              "nejde; agentní token sám nevydává, schvaluje jen " +
+              "člověk-neomezený administrátor v Controlu.",
           });
         }
         // Klíče Synthesis ID (1.20.19): agentní token je
@@ -4189,6 +4623,33 @@ export function createApp(options = {}) {
         }
         return agentFail(404, "not_found");
       }
+      if (path === "/v1/agent/info") {
+        // Pravidla pro Muse přes agentní token (1.20.27):
+        // jakýkoliv platný token po ověření identity výše
+        // (dobrovolník včetně upstream role), projekty jen
+        // v rozsahu tokenu, audit bez hodnoty tokenu.
+        if (method !== "GET") return agentFail(405, "method_not_allowed");
+        const ids = allowedProjectIds();
+        const projects = ids.map((id) => {
+          const p = getProduct(id);
+          return { productId: p.productId, name: p.name,
+            status: p.status, capabilities: [] };
+        });
+        audit("muse_info_access", { detail: {
+          actor, via: "connector", tokenId: Number(row.id),
+          agentName: row.name, prefix: row.token_prefix,
+          kind: row.subject_type === "volunteer"
+            ? "agent-volunteer" : "agent",
+          rulesVersion: MUSE_RULES_VERSION } });
+        return sendJson(res, 200, { requestId, ...museInfoData({
+          version: VERSION, projects,
+          access: { kind: row.subject_type === "volunteer"
+              ? "agent-volunteer" : "agent",
+            label: row.subject_type === "volunteer"
+              ? `Muse dobrovolníka (${row.name})`
+              : `agent ${row.name}` },
+        }) });
+      }
       if (path === "/v1/agent/me") {
         touch();
         return sendJson(res, 200, {
@@ -4548,6 +5009,109 @@ export function createApp(options = {}) {
       // centrální autorita licencí celého ekosystému. Správa jen
       // neomezený admin session nebo plný token Sofie; omezený
       // účet vidí licence svých projektů a nic nemění.
+      // ---- Fronta úkolů Sofie (Jiří 21. 12. 2026 19:02–19:04):
+      // GET čte admin session i Sofie přes zrcadlo (včetně změn
+      // od admina), POST pushuje Sofie stav z checklistu a
+      // Notionu, admin člověk mění prioritu a zadává úkoly.
+      // Priorita od admina je zamčená, push ji nepřepíše.
+      if (seg[2] === "queue") {
+        const actorName = auth.email ?? auth.actor ?? auth.kind;
+        if (method === "GET" && seg.length === 3) {
+          return sendJson(res, 200, { ok: true, ...queueMeta(db) });
+        }
+        const body = await readBody(req).catch(() => null);
+        if (!isPlainObject(body)) return fail(res, 400, "invalid_body");
+        if (method === "POST" && seg[3] === "push") {
+          if (auth.kind !== "agent") {
+            return fail(res, 403, "queue_push_agent_only", {
+              message: "Stav fronty pushuje jen Sofie přes agentní token.",
+            });
+          }
+          if (!Array.isArray(body.items) || body.items.length > 500) {
+            return fail(res, 400, "invalid_queue_items");
+          }
+          const items = [];
+          for (const raw of body.items) {
+            const v = validateQueueItem(raw);
+            if (v.error) return fail(res, 400, v.error);
+            items.push(v.item);
+          }
+          const result = pushQueue(db, items, actorName, nowIso);
+          audit("task_queue_pushed", { detail: {
+            actor: actorName, count: items.length,
+            inserted: result.inserted, updated: result.updated,
+            priorityKept: result.priorityKept } });
+          return sendJson(res, 200, { ok: true, ...result,
+            ...queueMeta(db) });
+        }
+        // Změny od člověka: jen neomezený admin session.
+        const humanAdmin = auth.kind === "session" &&
+          auth.projectScope === "all";
+        if (!humanAdmin) {
+          return fail(res, 403, "queue_admin_only", {
+            message: "Prioritu a nové úkoly zadává jen neomezený administrátor v Controlu.",
+          });
+        }
+        if (method === "POST" && seg.length === 3) {
+          const v = validateQueueItem({
+            id: `fronta-${Date.now().toString(36)}-` +
+              Math.random().toString(36).slice(2, 8),
+            title: body.title, project: body.project,
+            detail: body.detail, executor: body.executor,
+            priority: body.priority, author: "Jiří",
+            source: "fronta", status: "ceka",
+          });
+          if (v.error) return fail(res, 400, v.error);
+          const ts = nowIso();
+          db.prepare(`INSERT INTO task_queue (id, position, priority,
+            priority_locked, priority_set_by, priority_set_at,
+            project, chat, title, status, author, executor, detail,
+            source, created_by, created_at, updated_at, updated_by)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+            v.item.id, 0, v.item.priority, 1, actorName, ts,
+            v.item.project, "", v.item.title, "ceka", "Jiří",
+            v.item.executor, v.item.detail, "fronta", actorName,
+            ts, ts, actorName);
+          audit("task_queue_created", { detail: {
+            actor: actorName, queueId: v.item.id,
+            project: v.item.project, executor: v.item.executor } });
+          return sendJson(res, 201, { ok: true, ...queueMeta(db) });
+        }
+        if (method === "POST" && seg.length === 5 &&
+            seg[4] === "priority") {
+          const row = db.prepare(
+            "SELECT * FROM task_queue WHERE id = ?").get(seg[3]);
+          if (!row) return fail(res, 404, "unknown_queue_item");
+          let priority = row.priority;
+          if (Number.isInteger(body.priority)) {
+            priority = Math.min(9999, Math.max(1, body.priority));
+          } else if (body.move === -1 || body.move === 1) {
+            const all = queueMeta(db).items;
+            const idx = all.findIndex((i) => i.id === row.id);
+            const other = all[idx + body.move];
+            priority = other
+              ? Math.max(1, other.priority + (body.move < 0 ? -1 : 1))
+              : Math.max(1, row.priority + body.move * 10);
+            if (other && priority === row.priority) {
+              priority = Math.max(1, row.priority + body.move);
+            }
+          } else {
+            return fail(res, 400, "invalid_priority");
+          }
+          const ts = nowIso();
+          db.prepare(`UPDATE task_queue SET priority = ?,
+            priority_locked = 1, priority_set_by = ?,
+            priority_set_at = ?, updated_at = ?, updated_by = ?
+            WHERE id = ?`).run(priority, actorName, ts, ts,
+            actorName, row.id);
+          audit("task_queue_priority", { detail: {
+            actor: actorName, queueId: row.id,
+            from: row.priority, to: priority } });
+          return sendJson(res, 200, { ok: true, ...queueMeta(db) });
+        }
+        return fail(res, 404, "not_found");
+      }
+
       if (seg[2] === "licences") {
         const canManage = auth.projectScope === "all" &&
           (auth.kind === "session" || auth.fullAdmin ||
@@ -4622,6 +5186,300 @@ export function createApp(options = {}) {
         return fail(res, 404, "not_found");
       }
 
+      // ---- Obchod (free store, lokální příprava 21. 12. 2026):
+      // profil + vydání + manifest jako jediný zdroj pravdy.
+      // Připravit smí neomezený admin / plný agentní token;
+      // schválit, označit publikované a stáhnout jen člověk-
+      // neomezený administrátor v session (agentní token sám
+      // nevydává). Omezený účet čte jen své produkty.
+      if (seg[2] === "store") {
+        const canPrepare = storeCanPrepare(auth);
+        const canApprove = storeCanApprove(auth);
+        const visibleProduct = (productId) =>
+          auth.projectScope === "all" ||
+          (auth.projectIds ?? []).includes(productId);
+        if (method === "GET" && seg.length === 3) {
+          return sendJson(res, 200, {
+            ok: true,
+            profily: listStoreProfily(db)
+              .filter((p) => visibleProduct(p.productId)),
+            vydani: listStoreVydani(db)
+              .filter((v) => visibleProduct(v.productId)),
+            canPrepare, canApprove,
+            publicStoreUrl: "/v1/public/store",
+            serverTime: nowIso(),
+          });
+        }
+        if (method === "GET" && seg.length === 6 &&
+            seg[3] === "vydani" && seg[5] === "manifest") {
+          const vydani = getStoreVydani(db, Number(seg[4]));
+          if (!vydani || !visibleProduct(vydani.productId)) {
+            return fail(res, 404, "store_vydani_not_found");
+          }
+          const manifest = storeManifest(
+            getStoreProfil(db, vydani.productId), vydani);
+          return sendJson(res, 200, {
+            ok: true, manifest,
+            chyby: validateStoreManifest(manifest),
+            manifestCoreSha256: storeManifestCoreSha256(manifest),
+          });
+        }
+        if (method !== "GET" && !canPrepare && !canApprove) {
+          return fail(res, 403, "store_unlimited_only", {
+            message: "Obchod připravuje jen neomezený administrátor " +
+              "nebo plný token Sofie; schvaluje a vydává jen člověk-" +
+              "neomezený administrátor v Controlu.",
+          });
+        }
+        const body = method === "GET" ? {}
+          : await readBody(req).catch(() => null);
+        if (!isPlainObject(body)) return fail(res, 400, "invalid_body");
+        if (method === "PUT" && seg.length === 5 &&
+            seg[3] === "profil") {
+          if (!canPrepare) {
+            return fail(res, 403, "store_unlimited_only");
+          }
+          const productId = seg[4];
+          if (!getProduct(productId)) {
+            return fail(res, 404, "unknown_product");
+          }
+          if (projectArchived(productId)) {
+            return fail(res, 409, "project_archived");
+          }
+          const input = validateStoreProfilInput(body);
+          if (input.error) {
+            return fail(res, 400, input.error, { chyby: input.chyby });
+          }
+          const ts = nowIso();
+          const cols = Object.keys(input.values);
+          db.prepare(
+            `INSERT INTO store_profil
+               (product_id, ${cols.join(", ")},
+                created_at, updated_at, updated_by)
+             VALUES (?, ${cols.map(() => "?").join(", ")}, ?, ?, ?)
+             ON CONFLICT(product_id) DO UPDATE SET
+               ${cols.map((c) => `${c} = excluded.${c}`).join(", ")},
+               updated_at = excluded.updated_at,
+               updated_by = excluded.updated_by`,
+          ).run(productId, ...cols.map((c) => input.values[c]),
+            ts, ts, auth.email ?? auth.actor ?? auth.kind);
+          audit("store_profil_saved", {
+            productId,
+            detail: { actor: auth.email ?? auth.actor ?? auth.kind,
+              manifestProductId: input.values.manifest_product_id,
+              packageId: input.values.package_id },
+          });
+          return sendJson(res, 200, {
+            ok: true, profil: getStoreProfil(db, productId),
+          });
+        }
+        if (method === "POST" && seg.length === 4 &&
+            seg[3] === "vydani") {
+          if (!canPrepare) {
+            return fail(res, 403, "store_unlimited_only");
+          }
+          const productId = String(body.productId ?? "");
+          if (!getProduct(productId)) {
+            return fail(res, 404, "unknown_product");
+          }
+          if (projectArchived(productId)) {
+            return fail(res, 409, "project_archived");
+          }
+          const profil = getStoreProfil(db, productId);
+          const input = validateStoreVydaniInput(body, profil);
+          if (input.error) {
+            return fail(res, 400, input.error, { chyby: input.chyby });
+          }
+          const dupe = db.prepare(
+            `SELECT id FROM store_vydani
+              WHERE product_id = ? AND version_code = ?`,
+          ).get(productId, input.values.version_code);
+          if (dupe) return fail(res, 409, "store_version_code_exists");
+          const ts = nowIso();
+          const cols = Object.keys(input.values);
+          const info = db.prepare(
+            `INSERT INTO store_vydani
+               (product_id, ${cols.join(", ")}, stav,
+                created_at, updated_at, created_by)
+             VALUES (?, ${cols.map(() => "?").join(", ")},
+                     'navrh', ?, ?, ?)`,
+          ).run(productId, ...cols.map((c) => input.values[c]),
+            ts, ts, auth.email ?? auth.actor ?? auth.kind);
+          const vydani = getStoreVydani(db, Number(info.lastInsertRowid));
+          audit("store_vydani_created", {
+            productId,
+            detail: { actor: auth.email ?? auth.actor ?? auth.kind,
+              vydaniId: vydani.id, versionName: vydani.versionName,
+              versionCode: vydani.versionCode,
+              unsignedSha256: vydani.unsignedSha256,
+              waveId: vydani.waveId },
+          });
+          return sendJson(res, 201, { ok: true, vydani });
+        }
+        if (seg.length === 6 && seg[3] === "vydani" &&
+            ["schvalit", "publikovat", "stahnout"].includes(seg[5])) {
+          // Vydávací brána: jen člověk-neomezený admin v session.
+          if (!canApprove) {
+            audit("store_publish_denied", {
+              detail: { actor: auth.email ?? auth.actor ?? auth.kind,
+                kind: auth.kind, action: seg[5],
+                rule: "store_human_unlimited_only" },
+            });
+            return fail(res, 403, "store_human_unlimited_only", {
+              message: "Schválit, označit publikované a stáhnout " +
+                "vydání v obchodu smí jen člověk-neomezený " +
+                "administrátor přihlášený v Controlu; agentní " +
+                "token sám nevydává.",
+            });
+          }
+          const vydani = getStoreVydani(db, Number(seg[4]));
+          if (!vydani) return fail(res, 404, "store_vydani_not_found");
+          if (body.confirm !== true) {
+            return fail(res, 409, "confirm_required");
+          }
+          const profil = getStoreProfil(db, vydani.productId);
+          const manifest = storeManifest(profil, vydani);
+          const chyby = validateStoreManifest(manifest);
+          if (seg[5] === "schvalit") {
+            if (vydani.stav !== "navrh") {
+              return fail(res, 409, "store_vydani_not_draft");
+            }
+            // Schválení váže konkrétní nepodepsaný vstup, ne verzi
+            // obecně: klient musí poslat přesný versionCode +
+            // unsignedSha256 (sha256 je jen alias téhož pole).
+            const approvedUnsigned =
+              body.unsignedSha256 ?? body.sha256;
+            if (body.versionCode !== vydani.versionCode ||
+                approvedUnsigned !== vydani.unsignedSha256 ||
+                (body.unsignedSha256 !== undefined &&
+                 body.sha256 !== undefined &&
+                 body.unsignedSha256 !== body.sha256)) {
+              return fail(res, 409, "store_approval_binding_mismatch", {
+                message: "Schválení musí vázat přesný versionCode " +
+                  "a unsignedSha256 nepodepsaného vstupu z manifestu.",
+              });
+            }
+            if (chyby.length) {
+              return fail(res, 400, "store_manifest_invalid", { chyby });
+            }
+            const ts = nowIso();
+            db.prepare(
+              `UPDATE store_vydani SET stav = 'schvaleno',
+                 schvaleni_role = 'neomezeny-admin', schvalil = ?,
+                 schvaleno_kdy = ?, schvaleni_version_code = ?,
+                 schvaleni_sha256 = ?,
+                 schvaleni_manifest_sha256 = ?,
+                 schvaleni_generace = schvaleni_generace + 1,
+                 signed_sha256 = NULL, signed_size_bytes = NULL,
+                 signed_at = NULL, updated_at = ?
+               WHERE id = ?`,
+            ).run(auth.email, ts, vydani.versionCode,
+              vydani.unsignedSha256,
+              storeManifestCoreSha256(manifest), ts, vydani.id);
+            audit("store_vydani_approved", {
+              productId: vydani.productId,
+              detail: { actor: auth.email, vydaniId: vydani.id,
+                versionCode: vydani.versionCode,
+                unsignedSha256: vydani.unsignedSha256,
+                waveId: vydani.waveId },
+            });
+            return sendJson(res, 200, {
+              ok: true, vydani: getStoreVydani(db, vydani.id),
+            });
+          }
+          if (seg[5] === "publikovat") {
+            if (vydani.stav !== "schvaleno") {
+              return fail(res, 409, "store_vydani_not_approved");
+            }
+            // Zápis dokončené vlny, ne publikace sama: člověk
+            // potvrzuje, že vlna (APK -> metadata poslední)
+            // proběhla a ověřila se zvenku.
+            if (body.waveDokoncena !== true) {
+              return fail(res, 409, "store_wave_not_confirmed", {
+                message: "Označení publikace vyžaduje potvrzení " +
+                  "dokončené a zvenku ověřené vlny.",
+              });
+            }
+            if (chyby.length) {
+              return fail(res, 400, "store_manifest_invalid", { chyby });
+            }
+            if (vydani.schvaleni?.versionCode !== vydani.versionCode ||
+                vydani.schvaleni?.unsignedSha256 !==
+                  vydani.unsignedSha256 ||
+                vydani.schvaleni?.manifestSha256 !==
+                  storeManifestCoreSha256(manifest)) {
+              return fail(res, 409, "store_manifest_changed_after_approval", {
+                message: "Manifest se po schválení změnil; " +
+                  "schválení neplatí, je potřeba nové schválení " +
+                  "konkrétního artefaktu.",
+              });
+            }
+            // Publikace váže PODEPSANOU APK: signed SHA smí
+            // existovat jen ze spotřebovaného lístku podpisové
+            // služby téže generace a člověk ho při označení
+            // publikace musí přesně potvrdit.
+            const consumedTicket = db.prepare(
+              `SELECT id FROM store_signing_approval
+                WHERE vydani_id = ? AND generation = ?
+                  AND stav = 'consumed'
+                  AND signed_sha256 = ?`,
+            ).get(vydani.id, vydani.schvaleniGenerace,
+              vydani.signedSha256 ?? "");
+            if (!vydani.signedSha256 || !consumedTicket ||
+                body.signedSha256 !== vydani.signedSha256) {
+              return fail(res, 409, "store_signed_artifact_required", {
+                message: "Publikace vyžaduje podepsanou APK: " +
+                  "signedSha256 ze spotřebovaného schválení " +
+                  "podpisové služby a jeho přesné potvrzení.",
+              });
+            }
+            const publishChyby = validateStoreManifest({
+              ...manifest, stav: "publikovano",
+              publishedAt: nowIso(),
+            });
+            if (publishChyby.length) {
+              return fail(res, 400, "store_manifest_invalid",
+                { chyby: publishChyby });
+            }
+            const ts = nowIso();
+            db.prepare(
+              `UPDATE store_vydani SET stav = 'publikovano',
+                 published_at = ?, updated_at = ? WHERE id = ?`,
+            ).run(ts, ts, vydani.id);
+            audit("store_vydani_published", {
+              productId: vydani.productId,
+              detail: { actor: auth.email, vydaniId: vydani.id,
+                versionCode: vydani.versionCode,
+                unsignedSha256: vydani.unsignedSha256,
+                signedSha256: vydani.signedSha256,
+                waveId: vydani.waveId },
+            });
+            return sendJson(res, 200, {
+              ok: true, vydani: getStoreVydani(db, vydani.id),
+            });
+          }
+          // stahnout
+          if (vydani.stav === "stazeno") {
+            return fail(res, 409, "store_vydani_already_withdrawn");
+          }
+          const ts = nowIso();
+          db.prepare(
+            `UPDATE store_vydani SET stav = 'stazeno',
+               updated_at = ? WHERE id = ?`,
+          ).run(ts, vydani.id);
+          audit("store_vydani_withdrawn", {
+            productId: vydani.productId,
+            detail: { actor: auth.email, vydaniId: vydani.id,
+              versionCode: vydani.versionCode,
+              unsignedSha256: vydani.unsignedSha256 },
+          });
+          return sendJson(res, 200, {
+            ok: true, vydani: getStoreVydani(db, vydani.id),
+          });
+        }
+        return fail(res, 404, "not_found");
+      }
+
       if (seg[2] === "project-directory") {
         const canEdit = (auth.kind !== "agent" || auth.fullAdmin) &&
           auth.projectScope === "all";
@@ -4645,6 +5503,7 @@ export function createApp(options = {}) {
             projectScope: auth.projectScope,
             publicUrl: "/projekty",
             publicApiUrl: "/v1/public/projects",
+            launcherApiUrl: "/v1/public/projects?view=launcher",
             embedUrl: "/projekty/embed.js",
             serverTime: nowIso(),
           });
@@ -4679,8 +5538,8 @@ export function createApp(options = {}) {
                (slug, product_id, name_cs, name_sk, description_cs,
                 description_sk, url, category, icon, accent,
                 sort_order, visibility, badge, health_url,
-                version_url, created_at, updated_at)
-             VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                version_url, skupina, created_at, updated_at)
+             VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           ).run(
             input.values.slug, input.values.name_cs,
             input.values.name_sk, input.values.description_cs,
@@ -4689,7 +5548,8 @@ export function createApp(options = {}) {
             input.values.accent, input.values.sort_order,
             input.values.visibility, input.values.badge,
             input.values.health_url ?? "",
-            input.values.version_url ?? "", ts, ts,
+            input.values.version_url ?? "",
+            input.values.skupina ?? "synthesis", ts, ts,
           );
           audit("directory_entry_created", {
             detail: { actor: auth.actor, slug: input.values.slug,
