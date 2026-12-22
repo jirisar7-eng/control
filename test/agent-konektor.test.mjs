@@ -446,7 +446,7 @@ test("expirace, zneplatnění, rotace a rate limit na token", async () => {
 test("schránka zpráv: opt-in, doručení, přečtení, odpověď, uzavření", async () => {
   const f = await fixture();
   try {
-    const sofie = await makeToken(f);
+    const sofie = await makeToken(f, { role: "hlavni-ai" });
     const vol = await makeToken(f, {
       name: "dobrovolnik-42", subjectType: "volunteer",
       subjectId: "42", subjectEmail: "dobro@example.cz",
