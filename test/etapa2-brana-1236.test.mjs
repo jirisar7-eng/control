@@ -110,8 +110,8 @@ async function makeToken(f, body = {}) {
 }
 
 test("verze, záložka bez placeholderu, OpenAPI a pravidla", () => {
-  assert.equal(VERSION, "1.20.43");
-  assert.equal(CHANGELOG[0].version, "1.20.43");
+  assert.equal(VERSION, "1.20.44");
+  assert.equal(CHANGELOG[0].version, "1.20.44");
   assert.equal(MUSE_RULES_VERSION, "2026-12-22.8");
   // 1.20.39: brána je karta/krok uvnitř Provoz › Stav,
   // stará záložka se přesměruje.

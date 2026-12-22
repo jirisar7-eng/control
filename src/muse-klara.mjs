@@ -199,26 +199,51 @@ document.getElementById("kopirovat").addEventListener("click", async () => {
   }
 });
 ${csrfToken ? `
-document.getElementById("odkaz").addEventListener("click", async () => {
+document.getElementById("odkaz").addEventListener("click", async (ev) => {
   const stav = document.getElementById("odkaz-stav");
-  const res = await fetch("/muse/Klara/aktivace", {
-    method: "POST",
-    headers: { "content-type": "application/json",
-      "x-csrf-token": ${JSON.stringify(csrfToken)} },
-    body: JSON.stringify({
-      name: document.getElementById("jmeno").value }),
-  });
-  const data = await res.json().catch(() => null);
-  if (!res.ok || !data?.url) {
-    stav.textContent = "Odkaz se nepovedlo vygenerovat.";
-    return;
+  const btn = ev.currentTarget;
+  btn.disabled = true;
+  stav.className = "muted";
+  stav.textContent = "Generuju jednorázový odkaz…";
+  try {
+    const res = await fetch("/muse/Klara/aktivace", {
+      method: "POST",
+      headers: { "content-type": "application/json",
+        "x-csrf-token": ${JSON.stringify(csrfToken)} },
+      body: JSON.stringify({
+        name: document.getElementById("jmeno").value }),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.url) {
+      stav.textContent = "Odkaz se nepovedlo vygenerovat (chyba " +
+        res.status + "). Zkus to znovu; když to nepůjde, " +
+        "zkontroluj přihlášení do Controlu a řekni Sofii.";
+      return;
+    }
+    stav.innerHTML = "";
+    const a = document.createElement("a");
+    a.href = data.url; a.textContent = data.url;
+    a.style.wordBreak = "break-all";
+    stav.append("Jednorázový odkaz (platí do " +
+      new Date(data.expiresAt).toLocaleString("cs-CZ") + "): ", a);
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.textContent = "Kopírovat odkaz";
+    copy.style.marginTop = "10px";
+    copy.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(data.url);
+        copy.textContent = "Zkopírováno";
+      } catch { copy.textContent = "Kopírování se nepovedlo, zkopíruj odkaz ručně"; }
+    });
+    stav.append(copy);
+    try { await navigator.clipboard.writeText(data.url);
+      stav.append(" Odkaz je zkopírovaný, pošli ho kolegyni."); } catch {}
+  } catch {
+    stav.textContent = "Odkaz se nepovedlo vygenerovat: prohlížeč " +
+      "se nedovolal na server. Zkontroluj připojení a zkus to znovu.";
+  } finally {
+    btn.disabled = false;
   }
-  stav.innerHTML = "";
-  const a = document.createElement("a");
-  a.href = data.url; a.textContent = data.url;
-  stav.append("Jednorázový odkaz (platí do " + data.expiresAt + "): ", a);
-  try { await navigator.clipboard.writeText(data.url);
-    stav.append(" — zkopírován."); } catch {}
 });` : ""}
 </script>
 </body>

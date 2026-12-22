@@ -49,7 +49,7 @@ test("nápověda: pravdivost podle funkcí 1.20.13, roadmapa s prioritami", () =
     assert.ok(text.includes(item), item);
   }
   assert.ok(!/syn_(prod|test)_/.test(all), "žádné hodnoty klíčů");
-  assert.equal(CHANGELOG[0].version, "1.20.43");
+  assert.equal(CHANGELOG[0].version, "1.20.44");
   assert.ok(CHANGELOG.find((c) => c.version === "1.20.13").items.some((i) => i.includes("20 témat")));
 });
 
