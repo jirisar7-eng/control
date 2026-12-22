@@ -68,7 +68,7 @@ export const AGENT_ROLES = [
     subjectTypes: ["volunteer"],
     description: "Čtení stavu, obsahu, nápovědy a schránky ve vybraném projektu; bez podpory a bez zápisu.",
     scopes: ["control:read", "content:read", "help:read",
-      "messages:read"] },
+      "messages:read", "messages:write"] },
   { id: "dobrovolnik-podpora", label: "Dobrovolník – podpora",
     subjectTypes: ["volunteer"],
     description: "Čtení podpory a ticketů, stavu a nápovědy, schránka zpráv; bez licencí a bez admin zápisu.",
@@ -203,6 +203,53 @@ export function generateAgentName({ displayName, email,
   return `${base.slice(0, 48)}-${Date.now() % 100000}`;
 }
 
+// Dvě jména tokenu (1.20.32, Jiří 22. 12. 2026 12:37):
+// (1) jméno konektoru/agenta se při vydání vždy vygeneruje
+// automaticky z role, projektu a klienta (ne z jména
+// osoby, aby osobu neprozradilo) a pokynem v chatu ho lze
+// změnit; (2) neveřejné jméno dobrovolníka/člena týmu je
+// povinné při vydání a vidí ho jen neomezený admin
+// v seznamu tokenů — nikdy whoami, veřejné API ani audit.
+export function generateConnectorName({ role, projectIds,
+  allProjects, clientLabel, taken, scopes = [],
+  subjectType = "agent" } = {}) {
+  if (role === "hlavni-ai" ||
+      (subjectType === "agent" &&
+       scopes.includes("admin:write"))) {
+    // Hlavní AI (Sofie) má vždy jméno sofie.
+    return uniqueAgentName("sofie",
+      taken instanceof Set ? taken : new Set(taken ?? []));
+  }
+  const rolePart = slugifyAgentNamePart(role) || "agent";
+  const projectPart = allProjects ? "vsechny-projekty"
+    : slugifyAgentNamePart((projectIds ?? [])[0] ?? "");
+  const client = slugifyAgentNamePart(clientLabel) || "muse";
+  let base = [rolePart, projectPart, client]
+    .filter(Boolean).join("-").slice(0, 56).replace(/-+$/, "");
+  if (RESERVED_AGENT_NAMES.includes(base.split("-")[0])) {
+    base = `konektor-${base}`.slice(0, 56);
+  }
+  return uniqueAgentName(base,
+    taken instanceof Set ? taken : new Set(taken ?? []));
+}
+
+export function validatePersonName(value, { required = false } = {}) {
+  if (value === undefined || value === null ||
+      (typeof value === "string" && !value.trim())) {
+    return required ? { error: "person_name_required" }
+      : { personName: null };
+  }
+  if (typeof value !== "string") {
+    return { error: "invalid_person_name" };
+  }
+  const personName = value.trim().replace(/\s+/g, " ");
+  if (personName.length < 2 || personName.length > 80 ||
+      !/^[\p{L}][\p{L} .'-]*$/u.test(personName)) {
+    return { error: "invalid_person_name" };
+  }
+  return { personName };
+}
+
 export function uniqueAgentName(base, taken) {
   const used = taken instanceof Set ? taken : new Set(taken ?? []);
   if (!used.has(base)) return base;
@@ -269,6 +316,9 @@ export function ensureAgentTokenTables(db) {
   if (!cols.includes("role")) {
     db.exec("ALTER TABLE agent_tokens ADD COLUMN role TEXT");
   }
+  if (!cols.includes("person_name")) {
+    db.exec("ALTER TABLE agent_tokens ADD COLUMN person_name TEXT");
+  }
 }
 
 export function agentTokenHash(value) {
@@ -287,7 +337,8 @@ const PRODUCT_ID_RE = /^[A-Z][A-Z0-9_-]{1,63}$/;
 // Validace vstupu správy tokenů. Projekty ověřuje volající
 // proti DB; dobrovolník smí jen projekt Sama (jeho RBAC žije
 // v backendu Sama), což vynutí volající přes samProductId.
-export function validateAgentTokenInput(body, { samProductId } = {}) {
+export function validateAgentTokenInput(body,
+  { samProductId, requirePersonName = false } = {}) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return { error: "invalid_body" };
   }
@@ -298,10 +349,15 @@ export function validateAgentTokenInput(body, { samProductId } = {}) {
   // Název agenta: ruční úprava musí být slug a rezervované
   // jméno smí jen agentní subjekt; prázdné generuje server
   // z osoby a klienta. Název jde do auditu jako actor.
-  const nameCheck = validateAgentName(
-    body.agentName ?? body.name, subjectType);
-  if (nameCheck.error) return { error: nameCheck.error };
-  const name = nameCheck.agentName;
+  // Jméno konektoru se při vydání vždy generuje
+  // automaticky; ruční jméno ve vstupu se ignoruje.
+  // Řídicí znaky v něm se ale odmítnou (falšování auditu).
+  const rawName = body.agentName ?? body.name;
+  if (typeof rawName === "string" &&
+      /[\u0000-\u001f\u007f]/.test(rawName)) {
+    return { error: "invalid_agent_name" };
+  }
+  const name = null;
   let subjectId = null;
   let subjectEmail = null;
   if (subjectType === "volunteer") {
@@ -310,6 +366,13 @@ export function validateAgentTokenInput(body, { samProductId } = {}) {
     subjectEmail = typeof body.subjectEmail === "string"
       ? body.subjectEmail.trim().toLowerCase() : "";
     if (!EMAIL_RE.test(subjectEmail)) return { error: "invalid_subject_email" };
+  } else if (body.subjectEmail != null && body.subjectEmail !== "") {
+    // Člen týmu: e-mail účtu v Controlu, ze kterého se
+    // neveřejné jméno doplní z registrace (13:04).
+    subjectEmail = typeof body.subjectEmail === "string"
+      ? body.subjectEmail.trim().toLowerCase() : "";
+    if (!EMAIL_RE.test(subjectEmail)) return { error: "invalid_subject_email" };
+    subjectId = body.subjectId == null ? null : String(body.subjectId).trim() || null;
   }
   const roleId = body.role ?? body.agentRole ?? null;
   let role = null;
@@ -330,6 +393,12 @@ export function validateAgentTokenInput(body, { samProductId } = {}) {
   if (!Array.isArray(scopes) || !scopes.length ||
       scopes.some((s) => !AGENT_SCOPES.includes(s))) {
     return { error: "invalid_scopes" };
+  }
+  // Každý token má v základu svolení přijímat a psát
+  // členům týmu a dobrovolníkům (Jiří 22. 12. 2026 12:40):
+  // messages:read i messages:write se vždy doplní.
+  for (const base of ["messages:read", "messages:write"]) {
+    if (!scopes.includes(base)) scopes.push(base);
   }
   if (subjectType === "volunteer" &&
       scopes.some((s) => s === "admin:write" ||
@@ -358,6 +427,10 @@ export function validateAgentTokenInput(body, { samProductId } = {}) {
       projectIds.some((p) => p !== samProductId)) {
     return { error: "volunteer_project_not_supported" };
   }
+  const person = validatePersonName(
+    body.personName ?? body.person_name,
+    { required: requirePersonName });
+  if (person.error) return { error: person.error };
   const label = validateClientLabel(body.clientLabel);
   if (label.error) return { error: label.error };
   const expiresDays = body.expiresDays ??
@@ -373,10 +446,12 @@ export function validateAgentTokenInput(body, { samProductId } = {}) {
     projectIds, expiresDays, clientLabel: label.clientLabel,
     role: role ? role.id : null,
     roleLabel: role ? role.label : null,
+    personName: person.personName,
   };
 }
 
-export function agentTokenView(row, now = Date.now()) {
+export function agentTokenView(row, now = Date.now(),
+  { includePersonName = false } = {}) {
   const expired = !row.revoked_at &&
     Date.parse(row.expires_at) <= now;
   return {
@@ -402,6 +477,10 @@ export function agentTokenView(row, now = Date.now()) {
     roleLabel: agentRoleById(row.role)?.label ?? null,
     onboardingApprovalId: row.onboarding_approval_id == null
       ? null : Number(row.onboarding_approval_id),
+    // Neveřejné jméno osoby jen pro neomezený admin seznam
+    // tokenů; ostatní pohledy ho vůbec neobsahují.
+    ...(includePersonName
+      ? { personName: row.person_name ?? null } : {}),
     status: row.revoked_at ? "revoked" : expired ? "expired" : "active",
   };
 }
