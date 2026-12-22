@@ -1099,7 +1099,7 @@ ${THEME_HEAD_SCRIPT}
   <div class="logo" aria-hidden="true">S</div>
   <div>
     <h1>Synthesis Control</h1>
-    <div class="muted">Administrace projektů Synthesis · verze 1.20.35</div>
+    <div class="muted">Administrace projektů Synthesis · verze 1.20.36</div>
   </div>
 </header>
 <section class="panel" aria-label="Přihlášení">
@@ -1305,7 +1305,7 @@ ${THEME_HEAD_SCRIPT}
     <div class="logo" aria-hidden="true">S</div>
     <div>
       <h1>Synthesis Control</h1>
-      <div class="sub">Administrace · 1.20.35</div>
+      <div class="sub">Administrace · 1.20.36</div>
     </div>
     <button type="button" class="menubtn" id="menuBtn" aria-expanded="false" aria-controls="drawer" aria-label="Otevřít menu sekcí">☰</button>
   </div>
@@ -2195,6 +2195,24 @@ ${MENU_HTML}
   <div id="operationsSecurity"></div>
   <div class="row" style="margin-top:12px">
     <button type="button" data-goto-global="bezpecnost">Bezpečnostní přehled citlivých přepínačů a audit</button>
+  </div>
+</section>
+
+<section class="panel" id="gatewayBox" data-section="brana" hidden>
+  <h2>Brána projektů (etapa 2) <button type="button" class="chip" data-help-topic="brana-projektu">? Brána projektů</button></h2>
+  <p class="muted">Provozní centrum čtecí brány: Control je jediná brána, projekty se napojují přes API a Sofie mluví jen s Controlem; VPS zůstává jen na nasazení schválených verzí. Tenhle první balíček etapy 2 je jen čtení a zjišťování — brána sama nic nezapisuje, neaktivuje, nepublikuje ani nenasazuje. Žádná dětská data ani tajemství.</p>
+  <p id="gatewayState" role="status" style="font-weight:600">Načítám bránu projektů…</p>
+  <div class="opsummary" id="gatewaySummary" hidden></div>
+  <h3>Projekty a capability</h3>
+  <p class="muted">Jen projekty podle vašeho oprávnění. Připravujeme znamená registrovaný, ale veřejně neaktivní projekt; skrytá karta se veřejně neukazuje a viditelnost není aktivace.</p>
+  <div id="gatewayProjects"></div>
+  <h3>Stav služeb ekosystému</h3>
+  <div class="svcgrid" id="gatewayServices"></div>
+  <h3>Co brána umí a neumí</h3>
+  <div id="gatewayCanCannot"></div>
+  <div class="row">
+    <button type="button" class="primary" id="gatewayRefresh">Načíst znovu</button>
+    <button type="button" data-goto-global="provoz">Stav služeb a diagnostika</button>
   </div>
 </section>
 
@@ -4009,8 +4027,8 @@ var GLOBAL_MENU = ROZVRZENI.global;
 var PROJECT_MENU = ROZVRZENI.project;
 var OLD_HASH = ROZVRZENI.oldHash;
 var ALL_MENU = GLOBAL_MENU.concat(PROJECT_MENU);
-var CATEGORIES = ["projekty", "rozcestnik", "prehled", "prepinace", "licence", "dobrovolnici", "uzivatele", "tickety", "statistiky", "obsah", "web", "menu", "presmerovani", "apiklice", "provoz", "bezpecnost", "agenttokeny", "provoz", "napoveda"];
-var GLOBAL_CATEGORIES = ["rozcestnik", "provoz", "bezpecnost", "agenttokeny", "provoz", "napoveda"];
+var CATEGORIES = ["projekty", "rozcestnik", "prehled", "prepinace", "licence", "dobrovolnici", "uzivatele", "tickety", "statistiky", "obsah", "web", "menu", "presmerovani", "apiklice", "provoz", "brana", "bezpecnost", "agenttokeny", "provoz", "napoveda"];
+var GLOBAL_CATEGORIES = ["rozcestnik", "provoz", "brana", "bezpecnost", "agenttokeny", "provoz", "napoveda"];
 var SAM_CATEGORIES = ["dobrovolnici", "uzivatele", "tickety", "statistiky", "obsah", "web"];
 var viewMode = "home";
 var currentSection = "prehled";
@@ -4067,6 +4085,7 @@ function panelsFor(sectionId, tabId) {
     "podpora/podnety": ["ticketsBox"],
     "podpora/sablony": ["ticketsBox"],
     "provoz/stav": ["operationsBox"],
+    "provoz/brana-projektu": ["gatewayBox"],
     "provoz/bezpecnost": ["securityBox"],
     "provoz/audit": ["securityBox"],
     "provoz/nastaveni": ["settingsBox"],
@@ -6011,6 +6030,154 @@ function loadOperations(force) {
 document.getElementById("operationsRefresh")
   .addEventListener("click", function () { loadOperations(true); });
 markReady("operationsBox");
+
+// ---- Brána projektů, etapa 2 (1.20.36): provozní centrum ----
+// Data z GET v1/admin/gateway (RBAC účtu, jen čtení):
+// projekty + capability souhrn, stav služeb a pravdivý
+// seznam co brána umí/neumí. Nic se tu nenastavuje.
+var gatewayData = null;
+var gatewayLoadedAt = 0;
+var GATEWAY_STATE = { available: "dostupné", planned: "připravujeme",
+  unavailable: "nedostupné", forbidden: "zakázané" };
+function gatewayCountsText(counts) {
+  var parts = Object.keys(counts || {}).sort().map(function (k) {
+    return (GATEWAY_STATE[k] || k) + " " + counts[k];
+  });
+  return parts.length ? parts.join(" · ") : "—";
+}
+function renderGateway() {
+  var state = document.getElementById("gatewayState");
+  var summary = document.getElementById("gatewaySummary");
+  var projectsBox = document.getElementById("gatewayProjects");
+  var servicesBox = document.getElementById("gatewayServices");
+  var canBox = document.getElementById("gatewayCanCannot");
+  if (!projectsBox) return;
+  projectsBox.textContent = ""; servicesBox.textContent = "";
+  canBox.textContent = "";
+  if (!gatewayData) {
+    summary.hidden = true;
+    projectsBox.appendChild(el("p",
+      "Brána projektů se zatím nenačetla.", "muted"));
+    return;
+  }
+  var d = gatewayData;
+  var g = d.gateway || {};
+  state.textContent = "Control " + (d.version || "—") +
+    " · pravidla " + (g.rulesVersion || "—") +
+    " · načteno " + fmtDate(d.serverTime) +
+    ". Jen čtení (scope control:read), audit s korelačním ID.";
+  state.className = "ok";
+  var reg = d.registry || {};
+  var byStatus = reg.byStatus || {};
+  summary.hidden = false;
+  summary.textContent = "";
+  summary.appendChild(el("span",
+    "Projektů v rozsahu oprávnění: " +
+    (reg.projectsInScope == null ? "—" : reg.projectsInScope) +
+    " (aktivních " + (byStatus.active || 0) +
+    ", připravujeme " + (byStatus.prepared || 0) +
+    ", archivovaných " + (byStatus.archived || 0) + "). " +
+    ((d.health && d.health.summary && d.health.summary.text) || "")));
+  (d.projects || []).forEach(function (p) {
+    var card = el("div", null, "item-card");
+    var head = el("div");
+    head.appendChild(el("b", p.name + " "));
+    head.appendChild(el("span", p.statusLabel || p.status, "badge"));
+    head.appendChild(el("span",
+      p.directory && p.directory.visibility === "public"
+        ? " karta veřejná" : " karta skrytá", "badge"));
+    card.appendChild(head);
+    card.appendChild(el("div", p.productId +
+      (p.publicActive ? " · veřejně aktivní"
+        : " · veřejně neaktivní"), "meta"));
+    if (p.description) card.appendChild(el("p", p.description, "muted"));
+    var cap = p.capabilities || {};
+    card.appendChild(el("div",
+      "Capability operace: " + gatewayCountsText(cap.operations) +
+      " · datové třídy: " + gatewayCountsText(cap.dataClasses),
+      "meta"));
+    var accepts = cap.accepts || {};
+    var acceptLabels = { licences: "licence",
+      featureFlags: "přepínače", identity: "Synthesis ID",
+      content: "obsah", support: "podpora" };
+    card.appendChild(el("div", "Přijímá: " +
+      Object.keys(acceptLabels).map(function (k) {
+        return acceptLabels[k] + " " + (accepts[k] ? "ano" : "ne");
+      }).join(" · "), "meta"));
+    if (p.directory && p.directory.note) {
+      card.appendChild(el("div", p.directory.note, "meta"));
+    }
+    if (p.directory && p.directory.url) {
+      var row = el("div", null, "row");
+      var a = el("a", p.directory.url, "btnlink");
+      a.href = p.directory.url; a.target = "_blank";
+      a.rel = "noopener";
+      row.appendChild(a);
+      card.appendChild(row);
+    }
+    projectsBox.appendChild(card);
+  });
+  if (!(d.projects || []).length) {
+    projectsBox.appendChild(el("p",
+      "Žádný projekt v rozsahu vašeho oprávnění.", "muted"));
+  }
+  ((d.health && d.health.services) || []).forEach(function (svc) {
+    var card = el("div", null, "svc " + svc.state);
+    var head = el("div", null, "svc-head");
+    var dot = el("span", null, "dot " + svc.state);
+    dot.setAttribute("aria-hidden", "true");
+    head.appendChild(dot);
+    head.appendChild(el("b", svc.name));
+    head.appendChild(el("span",
+      OPERATIONS_STATE[svc.state] || svc.state,
+      "svcstate " + svc.state));
+    card.appendChild(head);
+    card.appendChild(el("div",
+      (svc.version ? "verze " + svc.version : "verze neuvedena") +
+      " · kontrola " + fmtDate(svc.checkedAt), "meta"));
+    if (svc.detail) card.appendChild(el("div", svc.detail, "meta"));
+    servicesBox.appendChild(card);
+  });
+  function listInto(title, items) {
+    canBox.appendChild(el("h4", title));
+    var ul = el("ul");
+    (items || []).forEach(function (item) {
+      ul.appendChild(el("li", item));
+    });
+    canBox.appendChild(ul);
+  }
+  listInto("Brána umí", g.can);
+  listInto("Brána neumí", g.cannot);
+  if (g.note) canBox.appendChild(el("p", g.note, "muted"));
+}
+function loadGateway(force) {
+  if (!force && gatewayData && Date.now() - gatewayLoadedAt < 60000) {
+    renderGateway();
+    return Promise.resolve();
+  }
+  var state = document.getElementById("gatewayState");
+  if (state && !gatewayData) state.textContent = "Načítám bránu projektů…";
+  var btn = document.getElementById("gatewayRefresh");
+  if (btn) btn.disabled = true;
+  return api("v1/admin/gateway").then(function (data) {
+    gatewayData = data;
+    gatewayLoadedAt = Date.now();
+    renderGateway();
+  }).catch(function (e) {
+    if (state) {
+      state.textContent = "Bránu projektů se nepodařilo načíst: " +
+        e.message + ".";
+      state.className = "err";
+    }
+    if (!gatewayData) renderGateway();
+  }).then(function () {
+    if (btn) btn.disabled = false;
+    markReady("gatewayBox");
+  });
+}
+document.getElementById("gatewayRefresh")
+  .addEventListener("click", function () { loadGateway(true); });
+markReady("gatewayBox");
 
 // ---- Etapa 7: přehled webu, seznam stránek a SEO ----
 // Read-only data z backendu přes whitelist proxy
@@ -8726,6 +8893,7 @@ function loadSamSections() {
   loadAgentTokens();
   loadControlAudit();
   loadOperations(false);
+  loadGateway(false);
   loadDirectory();
   if (!samProjectActive()) {
     // Retence v Nastavení a backend v Licence a klíče potřebují
@@ -9848,6 +10016,7 @@ var SEARCH_INDEX = [
   ["Menu webu", "menu navigace paticka odkazy web prvky", "menu"],
   ["Přesměrování", "presmerovani redirect 301 302 stara nova adresa", "presmerovani"],
   ["Provoz a audit › Stav služeb", "provoz stav sluzeb status health verze diagnostika chyby globalni", "provoz"],
+  ["Provoz › Brána projektů (etapa 2)", "brana projektu etapa 2 gateway capability provozni centrum discovery health sofie", "provoz/brana-projektu"],
   ["Přehled webu a seznam stránek", "web prehled stranky seznam seo title description canonical og pravni", "web"],
   ["Provoz a audit › Bezpečnost a audit", "bezpecnost audit export csv zaznamy globalni citlive prepinace", "bezpecnost"],
   ["Nastavení", "nastaveni konfigurace retence purge uklid globalni system", "nastaveni"],
