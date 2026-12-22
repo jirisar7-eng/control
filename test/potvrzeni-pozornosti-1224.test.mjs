@@ -57,8 +57,8 @@ async function feature(base, s, key) {
 }
 
 test("verze a UI: tlačítko, odznak, odsazení pod lištou", () => {
-  assert.equal(VERSION, "1.20.40");
-  assert.equal(CHANGELOG[0].version, "1.20.40");
+  assert.equal(VERSION, "1.20.41");
+  assert.equal(CHANGELOG[0].version, "1.20.41");
   assert.ok(ADMIN_HTML.includes('"Vím o tom"'));
   assert.ok(ADMIN_HTML.includes("acknowledgeAttention"));
   assert.ok(ADMIN_HTML.includes("!f.attentionAcknowledged && !f.attentionApproved"));
