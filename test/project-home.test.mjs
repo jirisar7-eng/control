@@ -9,9 +9,9 @@ test("Přehled a Projekty: nástěnka, tabulka, globální sekce", () => {
   assert.ok(ADMIN_HTML.includes('id="globalOverview" data-section="prehled-global"'));
   assert.ok(ADMIN_HTML.includes("<h2>Přehled</h2>"));
   assert.ok(ADMIN_HTML.includes('id="projectsHome" data-section="projekty"'));
-  assert.ok(ADMIN_HTML.includes("<h2>Projekty</h2>"));
+  assert.ok(ADMIN_HTML.includes(">Projekty</h2>"));
   assert.ok(ADMIN_HTML.includes('id="projectTable"'));
-  assert.ok(ADMIN_HTML.includes('data-project-view="pozornost"'));
+  assert.ok(ADMIN_HTML.includes('data-status-chip="attention"'));
   assert.ok(ADMIN_HTML.includes('id="projectCards"'));
   assert.ok(ADMIN_HTML.includes('data-goto-global="bezpecnost"'));
   assert.ok(!ADMIN_HTML.includes('data-goto-global="rozcestnik"'));
