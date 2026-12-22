@@ -49,20 +49,17 @@ test("nápověda: pravdivost podle funkcí 1.20.13, roadmapa s prioritami", () =
     assert.ok(text.includes(item), item);
   }
   assert.ok(!/syn_(prod|test)_/.test(all), "žádné hodnoty klíčů");
-  assert.equal(CHANGELOG[0].version, "1.20.37");
+  assert.equal(CHANGELOG[0].version, "1.20.40");
   assert.ok(CHANGELOG.find((c) => c.version === "1.20.13").items.some((i) => i.includes("20 témat")));
 });
 
-test("kontextové odkazy na nápovědu v sekcích", () => {
-  const topics = [...ADMIN_HTML.matchAll(/data-help-topic="([^"]+)"/g)]
-    .map((m) => m[1]);
-  assert.ok(topics.length >= 18, "kontextových odkazů: " + topics.length);
+test("nápověda je jedno místo: žádné ? chipy na stránkách (1.20.39)", () => {
+  assert.ok(!ADMIN_HTML.includes('class="chip" data-help-topic'));
   const ids = new Set(HELP_TOPICS.map((t) => t.id));
-  for (const topic of topics) assert.ok(ids.has(topic), topic);
   for (const topic of ["prepinace", "licence", "uzivatele-rbac",
     "podpora", "statistiky", "obsah", "provoz", "audit",
     "nastaveni-systemu", "ucet-session", "pozornost-oznameni"]) {
-    assert.ok(topics.includes(topic), topic);
+    assert.ok(ids.has(topic), topic);
   }
 });
 
