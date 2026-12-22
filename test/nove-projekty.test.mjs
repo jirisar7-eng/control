@@ -329,7 +329,7 @@ test("administrace ukazuje připravený projekt a aktivaci jen neomezenému", as
   try {
     const admin = await req(f.base, "/admin", { cookie: f.super.cookie });
     assert.equal(admin.status, 200);
-    assert.ok(admin.text.includes("připravený — neaktivní"));
+    assert.ok(admin.text.includes("Připravujeme"));
     assert.ok(admin.text.includes("Aktivovat projekt (veřejné spuštění)"));
     assert.ok(admin.text.includes("veřejně je neaktivní"));
   } finally { await close(f.app); }
