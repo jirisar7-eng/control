@@ -12,9 +12,9 @@ import { HELP_TOPICS, CHANGELOG } from "../src/help.mjs";
 const PW = "testovaci-heslo-navod-muse";
 
 test("návod Muse: sekce pravidel a téma nápovědy", async () => {
-  assert.equal(VERSION, "1.20.42");
+  assert.equal(VERSION, "1.20.43");
   assert.equal(MUSE_RULES_VERSION, "2026-12-22.8");
-  assert.equal(CHANGELOG[0].version, "1.20.42");
+  assert.equal(CHANGELOG[0].version, "1.20.43");
   const guide = MUSE_RULES_SECTIONS.filter(
     (s) => s.id.startsWith("navod-"));
   assert.deepEqual(guide.map((s) => s.id), [
