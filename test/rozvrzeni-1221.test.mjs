@@ -13,46 +13,36 @@ import { ADMIN_HTML } from "../src/admin.mjs";
 import { VERSION } from "../src/server.mjs";
 
 test("verze 1.20.22", () => {
-  assert.equal(VERSION, "1.20.32");
-  assert.match(ADMIN_HTML, /1\.20\.25/);
+  assert.equal(VERSION, "1.20.35");
+  assert.match(ADMIN_HTML, /1\.20\.35/);
 });
 
 test("pevné menu: Globální + Projekt přesně podle schválení", () => {
   assert.deepEqual(GLOBAL_MENU.map((s) => s.label),
-    ["Přehled", "Projekty", "Agenti a konektory", "Provoz a audit", "Nastavení"]);
-  assert.deepEqual(PROJECT_MENU.map((s) => s.label),
-    ["Nástěnka projektu", "Obsah", "Lidé a role", "Podpora", "Moduly", "Integrace a bezpečnost"]);
+    ["Přehled", "Projekty", "Lidé a přístupy", "Obsah", "Podpora", "Provoz"]);
+  assert.deepEqual(PROJECT_MENU, []);
   // jedno menu v HTML, žádné duplicitní globální položky
-  for (const label of ["Přehled", "Agenti a konektory", "Provoz a audit"]) {
+  for (const label of ["Přehled", "Lidé a přístupy", "Provoz"]) {
     const count = ADMIN_HTML.split(">" + label + "<").length - 1;
     assert.ok(count >= 1, label);
   }
-  assert.match(ADMIN_HTML, /Globální/);
-  assert.match(ADMIN_HTML, /Projekt: <span id="navProjectName">/);
+  assert.doesNotMatch(ADMIN_HTML, />Globální</);
+  assert.match(ADMIN_HTML, /Projekt: <b id="navProjectName">/);
   assert.doesNotMatch(ADMIN_HTML, /data-nav="home"|data-nav="project"|Síťová administrace/);
 });
 
 test("záložky sloučených témat podle inventury, nic nechybí", () => {
   const tabs = (menu, id) => menu.find((s) => s.id === id).tabs.map((t) => t.label);
-  assert.deepEqual(tabs(PROJECT_MENU, "obsah"),
+  assert.deepEqual(tabs(GLOBAL_MENU, "obsah"),
     ["Stránky webu", "Obsah aplikace", "Menu webu", "Přesměrování", "Média"]);
-  assert.deepEqual(tabs(PROJECT_MENU, "moduly"),
-    ["Licence", "Instalace", "Přepínače funkcí"]);
-  assert.deepEqual(tabs(PROJECT_MENU, "integrace"),
-    ["API klíče", "Nastavení backendu"]);
-  assert.deepEqual(tabs(GLOBAL_MENU, "provoz-audit"),
-    ["Stav služeb", "Bezpečnost", "Audit"]);
-  assert.deepEqual(tabs(PROJECT_MENU, "lide"),
-    ["Dobrovolníci", "Uživatelé a účty"]);
-  assert.deepEqual(tabs(GLOBAL_MENU, "agenti"),
-    ["Tokeny", "Onboarding", "Politika a schválení", "Schránka"]);
-  assert.deepEqual(tabs(GLOBAL_MENU, "nastaveni"),
-    ["Systém", "Admin účty a pozvánky", "Retence", "Můj účet", "Nápověda"]);
+  assert.deepEqual(tabs(GLOBAL_MENU, "lide"),
+    ["Dobrovolníci", "Uživatelé", "Agenti a konektory", "Licence", "Instalace", "API klíče", "Admin účty", "Synthesis ID", "ID karty a razítka", "Adresář kolegů"]);
+  assert.deepEqual(tabs(GLOBAL_MENU, "provoz"),
+    ["Stav služeb", "Bezpečnost", "Audit", "Nastavení", "Nastavení backendu", "Můj účet", "Nápověda", "Brána projektů"]);
   assert.deepEqual(tabs(GLOBAL_MENU, "projekty"),
-    ["Seznam projektů", "Veřejný rozcestník"]);
-  assert.deepEqual(tabs(PROJECT_MENU, "podpora"),
-    ["Tickety", "Podněty", "Šablony"]);
-  assert.deepEqual(tabs(PROJECT_MENU, "nastenka"), ["Přehled", "Statistiky"]);
+    ["Všechny projekty", "Vybraný projekt", "Přepínače funkcí", "Statistiky", "Veřejný rozcestník"]);
+  assert.deepEqual(tabs(GLOBAL_MENU, "podpora"),
+    ["Tickety", "Podněty", "Šablony odpovědí", "Zprávy a podání"]);
   // panely v HTML pro každou záložku
   for (const id of ["globalOverview", "projectsHome", "directoryBox",
     "agentTokensBox", "operationsBox", "securityBox", "settingsBox",
@@ -67,27 +57,26 @@ test("záložky sloučených témat podle inventury, nic nechybí", () => {
 test("mapa starých hashů: každá stará sekce má nový cíl", () => {
   const expected = {
     projekty: ["projekty", "seznam"], rozcestnik: ["projekty", "rozcestnik"],
-    statistiky: ["nastenka", "statistiky"], obsah: ["obsah", "aplikace"],
+    statistiky: ["projekty", "statistiky"], obsah: ["obsah", "aplikace"],
     web: ["obsah", "stranky"], menu: ["obsah", "menu"],
     presmerovani: ["obsah", "presmerovani"],
     dobrovolnici: ["lide", "dobrovolnici"], uzivatele: ["lide", "uzivatele"],
-    tickety: ["podpora", "tickety"], prepinace: ["moduly", "prepinace"],
-    licence: ["moduly", "licence"], apiklice: ["integrace", "api-klice"],
-    agenttokeny: ["agenti", "tokeny"], provoz: ["provoz-audit", "stav"],
-    bezpecnost: ["provoz-audit", "bezpecnost"],
-    nastaveni: ["nastaveni", "system"], napoveda: ["nastaveni", "napoveda"],
+    tickety: ["podpora", "tickety"], prepinace: ["projekty", "prepinace"],
+    licence: ["lide", "licence"], apiklice: ["lide", "api-klice"],
+    agenttokeny: ["lide", "agenti"], provoz: ["provoz", "stav"],
+    bezpecnost: ["provoz", "bezpecnost"],
+    nastaveni: ["provoz", "nastaveni"], napoveda: ["provoz", "napoveda"],
   };
   for (const [old, [section, tab]] of Object.entries(expected)) {
     assert.deepEqual(OLD_HASH_MAP[old], { section, tab }, old);
     assert.deepEqual(resolveHash("#" + old), { section, tab }, old);
   }
-  // starý #prehled = nástěnka s projektem, nový globální bez projektu
   assert.deepEqual(resolveHash("#prehled", { hasProject: true }),
-    { section: "nastenka", tab: "prehled" });
+    { section: "prehled", tab: "" });
   assert.deepEqual(resolveHash("#prehled"), { section: "prehled", tab: "" });
   assert.deepEqual(resolveHash("#obsah/menu"), { section: "obsah", tab: "menu" });
   assert.deepEqual(resolveHash(""), { section: "prehled", tab: "" });
-  assert.equal(hashFor("moduly", "prepinace"), "#moduly/prepinace");
+  assert.equal(hashFor("projekty", "prepinace"), "#projekty/prepinace");
 });
 
 test("přepínač projektu zachová sekci i záložku", () => {
@@ -102,32 +91,30 @@ test("přepínač projektu zachová sekci i záložku", () => {
   assert.equal(switchProjectTarget(
     { section: "podpora", tab: "tickety" }, SAM_PROJECT_ID).unavailable, false);
   assert.deepEqual(
-    switchProjectTarget({ section: "agenti", tab: "tokeny" }, "X"),
-    { section: "agenti", tab: "tokeny", unavailable: false });
+    switchProjectTarget({ section: "lide", tab: "agenti" }, "X"),
+    { section: "lide", tab: "agenti", unavailable: false });
 });
 
 test("položky bez oprávnění se nezobrazí", () => {
   const restricted = visibleMenu(GLOBAL_MENU, []);
-  assert.ok(!restricted.some((s) => s.id === "agenti"));
-  const nastaveni = restricted.find((s) => s.id === "nastaveni");
-  assert.ok(!nastaveni.tabs.some((t) => t.id === "admin-ucty"));
+  const lide = restricted.find((s) => s.id === "lide");
+  assert.ok(!lide.tabs.some((t) => t.id === "agenti"));
+  assert.ok(!lide.tabs.some((t) => t.id === "admin-ucty"));
   const full = visibleMenu(GLOBAL_MENU, ["unrestricted"]);
-  assert.ok(full.some((s) => s.id === "agenti"));
+  assert.ok(full.find((s) => s.id === "lide").tabs.some((t) => t.id === "agenti"));
 });
 
 test("spodní menu: složení, odznak, aktuální projekt, aktivní", () => {
   const items = bottomNavItems({ projectName: "Bezpečně se Samem", attention: 3 });
   assert.deepEqual(items.map((i) => i.label),
-    ["Přehled", "Projekty", "Hledat", "Sam", "Menu"]);
+    ["Přehled", "Projekty", "Lidé", "Obsah", "Více"]);
   assert.equal(items[0].badge, 3);
-  assert.equal(items[2].center, true);
-  assert.equal(items[3].ariaLabel, "Aktuální projekt Bezpečně se Samem");
   assert.equal(bottomNavActive("prehled"), "prehled");
   assert.equal(bottomNavActive("projekty"), "projekty");
-  assert.equal(bottomNavActive("obsah"), "projekt");
-  assert.equal(bottomNavActive("agenti"), "menu");
-  assert.equal(bottomNavActive("nastaveni"), "menu");
-  for (const id of ["prehled", "projekty", "hledat", "projekt", "menu"]) {
+  assert.equal(bottomNavActive("obsah"), "obsah");
+  assert.equal(bottomNavActive("lide"), "lide");
+  assert.equal(bottomNavActive("provoz"), "menu");
+  for (const id of ["prehled", "projekty", "lide", "obsah", "menu"]) {
     assert.match(ADMIN_HTML, new RegExp('data-bottom="' + id + '"'), id);
   }
   assert.match(ADMIN_HTML, /<svg viewBox=/); // kreslené SVG, ne emoji
@@ -150,7 +137,7 @@ test("command palette: skupiny Nedávné/Sekce/Akce, bez diakritiky", () => {
 
 test("drobečky Globální/projekt", () => {
   assert.deepEqual(breadcrumb("projekty", "rozcestnik", ""),
-    ["Globální", "Projekty", "Veřejný rozcestník"]);
+    ["Všechny projekty", "Projekty", "Veřejný rozcestník"]);
   assert.deepEqual(breadcrumb("obsah", "menu", "Bezpečně se Samem"),
     ["Bezpečně se Samem", "Obsah", "Menu webu"]);
 });
