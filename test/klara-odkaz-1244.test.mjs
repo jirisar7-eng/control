@@ -1,4 +1,4 @@
-/** /muse/Klara 1.20.44: generování jednorázového odkazu
+/** /muse/Klara 1.20.45: generování jednorázového odkazu
  * v prohlížeči majitele. Regrese Jiřího 22. 12. 2026 22:40:
  * CSP default-src 'none' bez connect-src blokovala fetch a
  * tlačítko tiše selhávalo. Testovací hodnoty. */
@@ -11,7 +11,7 @@ const PW = "testovaci-heslo-klara-odkaz";
 
 test("/muse/Klara: majitel vygeneruje odkaz, CSP pouští fetch",
   async () => {
-    assert.equal(VERSION, "1.20.44");
+    assert.equal(VERSION, "1.20.45");
     const app = createApp({ dbPath: ":memory:" });
     await createOrResetAdminUser(app.db, "majitel@tatovacesta.cz",
       PW, { scryptParams: { N: 4096 } });
