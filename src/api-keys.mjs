@@ -9,7 +9,8 @@ import { createHash, randomBytes } from "node:crypto";
 export const API_KEY_SCOPES = [
   "heartbeat", "features:read", "content:read", "content:write",
   "media:read", "media:write", "menu:read", "menu:write",
-  "licences:read", "licences:write", "support:read",
+  "licences:read", "licences:write", "identity:verify",
+  "support:read",
   "support:write", "stats:read",
 ];
 export const SENSITIVE_API_SCOPES = new Set([
@@ -19,7 +20,7 @@ export const SENSITIVE_API_SCOPES = new Set([
 export const API_KEY_ENVIRONMENTS = ["production", "test"];
 export const PROJECT_CAPABILITIES = [
   "features", "content", "media", "menu", "licences",
-  "support", "stats",
+  "identity", "support", "stats",
 ];
 
 export function ensureApiKeyTables(db) {
