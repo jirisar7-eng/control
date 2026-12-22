@@ -7,9 +7,9 @@ import assert from "node:assert/strict";
 import { ADMIN_HTML } from "../src/admin.mjs";
 
 test("hlavní stránka: vyžaduje pozornost, centrum oznámení, nedávná aktivita", () => {
-  assert.ok(ADMIN_HTML.includes('id="homeAttentionTitle">Vyžaduje pozornost<'));
+  assert.ok(ADMIN_HTML.includes('id="homeAttentionTitle">Čeká na tebe<'));
   assert.ok(ADMIN_HTML.includes('id="notificationList"'));
-  assert.ok(ADMIN_HTML.includes('id="notificationsTitle">Centrum oznámení<'));
+  assert.ok(ADMIN_HTML.includes('id="notificationsTitle">Oznámení<'));
   assert.ok(ADMIN_HTML.includes('id="recentActivity"'));
   assert.ok(ADMIN_HTML.includes("Nedávná aktivita"));
   assert.ok(ADMIN_HTML.includes("žádná nová osobní data"));
@@ -59,10 +59,8 @@ test("nabídka účtu v hlavičce a počet oznámení", () => {
   assert.ok(ADMIN_HTML.includes("function setAccountMenu(open)"));
 });
 
-test("drobečková navigace Globální/projekt › sekce › záložka", () => {
-  assert.ok(ADMIN_HTML.includes('id="breadcrumbSection"'));
-  assert.ok(ADMIN_HTML.includes('id="breadcrumbRoot"'));
-  assert.ok(ADMIN_HTML.includes('id="breadcrumbTab"'));
-  assert.ok(ADMIN_HTML.includes('isGlobalSection(currentSection) ? "Globální"'));
-  assert.ok(ADMIN_HTML.includes('aria-label="Drobečková navigace"'));
+test("bez drobečků: jedno menu a přepínač projektu", () => {
+  assert.ok(!ADMIN_HTML.includes('id="breadcrumbRoot"'));
+  assert.ok(ADMIN_HTML.includes('id="projectSwitcherBtn"'));
+  assert.ok(ADMIN_HTML.includes("Všechny projekty"));
 });
