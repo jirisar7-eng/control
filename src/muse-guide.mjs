@@ -289,7 +289,7 @@ ${copyBlock("cmdNotionSave", CMD.notionSave)}
 
 <section id="sofie">
 <h2>8. Předání informací Sofii</h2>
-<p>Nejrychlejší cesta je schránka v Controlu. Dobrá zpráva
+<p>Při vygenerování tokenu vám systém sám pošle uvítací zprávu podle role; odpovězte na ni potvrzením. První zprávu smíte založit i vy, ale jen Sofii (hlavní AI). Nejrychlejší cesta je schránka v Controlu. Dobrá zpráva
 obsahuje:</p>
 ${copyBlock("cmdMessageFormat", CMD.messageFormat, "Zkopírovat formát zprávy")}
 <p>Sofie odpovídá věcně a s důkazy; když něco neví, řekne to.
@@ -334,7 +334,7 @@ zabezpečené stránce Muse.</li>
 <li>☐ Vím, co přes konektor nejde, a 403 nebudu obcházet.</li>
 <li>☐ Vím, kam v Notionu patří podklady a co tam nikdy
 nepatří.</li>
-<li>☐ Vím, jak napsat Sofii přes schránku v Controlu.</li>
+<li>☐ Odpověděl/a jsem na uvítací zprávu a vím, jak napsat Sofii přes schránku v Controlu.</li>
 </ul>
 <p class="muted">Stránka neobsahuje žádná osobní ani provozní data
 a není určená k indexování vyhledávači. Zpět na
