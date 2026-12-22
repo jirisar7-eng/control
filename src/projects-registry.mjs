@@ -171,6 +171,32 @@ export const PREPARED_PROJECTS = [
       ...SYNTHESIS_ID_FEATURES,
     ],
   },
+  {
+    productId: "PIKTOS",
+    name: { cs: "Piktos", sk: "Piktos" },
+    description: {
+      cs: "Komunikace piktogramy a hlasem pro děti i dospělé (AAC). Projekt připravený v Controlu, veřejně neaktivní.",
+      sk: "Komunikácia piktogramami a hlasom pre deti aj dospelých (AAC). Projekt pripravený v Controli, verejne neaktívny.",
+    },
+    entitlements: [],
+    features: [
+      f("synthesisId", "Synthesis ID — účet rodiče", "Synthesis ID — účet rodiča",
+        "Citlivé: účet rodiče / přihlášení přes Synthesis ID. Výchozí vypnuto; zapnutí jen neomezený administrátor po aktivaci projektu a právní revizi.",
+        "Citlivé: účet rodiča / prihlásenie cez Synthesis ID. Predvolene vypnuté; zapnutie len neobmedzený administrátor po aktivácii projektu a právnej revízii.", false, true),
+      f("syncCustomCards", "Synchronizace vlastních kartiček", "Synchronizácia vlastných kartičiek",
+        "Citlivé: synchronizace vlastních kartiček rodiče mezi zařízeními. Výchozí vypnuto, serverová část neběží, žádná data dítěte.",
+        "Citlivé: synchronizácia vlastných kartičiek rodiča medzi zariadeniami. Predvolene vypnuté, serverová časť nebeží, žiadne dáta dieťaťa.", false, true),
+      f("sharedProfiles", "Sdílené profily", "Zdieľané profily",
+        "Citlivé: sdílené profily napříč Synthesis. Výchozí vypnuto do právní revize/DPIA.",
+        "Citlivé: zdieľané profily naprieč Synthesis. Predvolene vypnuté do právnej revízie/DPIA.", false, true),
+      f("statistics", "Anonymní statistiky", "Anonymné štatistiky",
+        "Citlivé: anonymní souhrnné statistiky bez identifikace dětí. Výchozí vypnuto.",
+        "Citlivé: anonymné súhrnné štatistiky bez identifikácie detí. Predvolene vypnuté.", false, true),
+      f("feedback", "Zpětná vazba rodičů", "Spätná väzba rodičov",
+        "Odesílání podnětů rodičů na server. Výchozí vypnuto, serverová část neběží.",
+        "Odosielanie podnetov rodičov na server. Predvolene vypnuté, serverová časť nebeží.", false, false),
+    ],
+  },
 ];
 
 export function preparedProject(productId) {
