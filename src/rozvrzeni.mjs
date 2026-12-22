@@ -15,11 +15,26 @@ export const SAM_PROJECT_ID = "BEZPECNE_SE_SAMEM";
 // projektový přepínač nahoře určuje, čí data se ukazují.
 // Záložka: id (hash), label, panel, samOnly, perm,
 // project = potřebuje vybraný projekt.
+// Přepracování 1.20.39 (Jiří 22. 12. 2026 19:37–19:40,
+// důkazy ze stránek Projekty, Lidé a přístupy, Agenti,
+// Obsah, Podpora a Provoz): ovládání projektů bylo extrémně
+// zmatečné. Nové pravidlo, které mění pravidlo z 1.20.21:
+// část, kterou vybraný projekt nemá (samOnly pro jiný
+// projekt), se nezobrazuje vůbec — ani v záložkách, ani na
+// kartách stránky Projekt. Žádné šedé záložky ani panely
+// „tuto část má jen…". Duplicitní záložky na tentýž panel
+// jsou sloučené do jedné (Licence a instalace, Obsah
+// aplikace a média, Tickety a podněty vč. šablon,
+// Bezpečnost a audit, Nastavení vč. backendu a mého účtu);
+// tři „připravujeme" z Lidé a Zprávy z Podpory jsou jedna
+// záložka Připravujeme; Brána projektů je karta uvnitř
+// Provoz › Stav, ne vlastní záložka. Staré hash odkazy dál
+// fungují přes LEGACY_TAB_MAP níže.
 export const MAIN_MENU = [
   { id: "prehled", label: "Přehled", tabs: [] },
   { id: "projekty", label: "Projekty", tabs: [
     { id: "seznam", label: "Všechny projekty", panel: "projekty" },
-    { id: "projekt", label: "Vybraný projekt", panel: "prehled", project: true },
+    { id: "projekt", label: "Projekt", panel: "prehled", project: true },
     { id: "prepinace", label: "Přepínače funkcí", panel: "prepinace", project: true },
     { id: "statistiky", label: "Statistiky", panel: "statistiky", samOnly: true },
     { id: "rozcestnik", label: "Veřejný rozcestník", panel: "rozcestnik" },
@@ -28,38 +43,43 @@ export const MAIN_MENU = [
     { id: "dobrovolnici", label: "Dobrovolníci", panel: "dobrovolnici", samOnly: true },
     { id: "uzivatele", label: "Uživatelé", panel: "uzivatele", samOnly: true },
     { id: "agenti", label: "Agenti a konektory", panel: "agenttokeny", perm: "unrestricted" },
-    { id: "licence", label: "Licence", panel: "licence", project: true },
-    { id: "instalace", label: "Instalace", panel: "licence", project: true },
+    { id: "licence", label: "Licence a instalace", panel: "licence", project: true },
     { id: "api-klice", label: "API klíče", panel: "apiklice", project: true },
     { id: "admin-ucty", label: "Admin účty", panel: "nastaveni", perm: "unrestricted" },
-    { id: "synthesis-id", label: "Synthesis ID", panel: "pripravujeme", planned: true, description: "Datový základ Synthesis ID je od 1.20.35 součástí Controlu (účty, licence, pseudonymy). Vlastní prostředí na id.tatovacesta.cz, migrace a aktivace projektů čekají na brány: klíče vydává jen majitel, DNS a právní texty." },
-    { id: "id-karty-razitka", label: "ID karty a razítka", panel: "pripravujeme", planned: true, description: "Synthesis ID karty rolí a digitální razítka Synthesis ověřené. Vydává je Synthesis ID, Control drží registr a stav." },
-    { id: "kolegove", label: "Adresář kolegů", panel: "pripravujeme", planned: true, description: "Kolegové a tým podle jména konektoru a role, zprávy jednotlivci i všem. Neveřejné jméno osoby se tu neukazuje." },
+    { id: "pripravujeme", label: "Připravujeme", panel: "pripravujeme", planned: true, description: "Připravujeme: Synthesis ID (společný účet napříč projekty; datový základ je od 1.20.35 v Controlu, vlastní prostředí id.tatovacesta.cz, migrace a aktivace čekají na brány), ID karty a razítka, adresář kolegů a zprávy a podání pod aliasem (jádro je v Controlu, produkční pošta, antivirus a úložiště čekají na brány; alias jen ověřeným rodičům). Nic z toho zatím není zapnuté." },
   ] },
   { id: "obsah", label: "Obsah", tabs: [
     { id: "stranky", label: "Stránky webu", panel: "web", samOnly: true },
-    { id: "aplikace", label: "Obsah aplikace", panel: "obsah", samOnly: true },
+    { id: "aplikace", label: "Obsah aplikace a média", panel: "obsah", samOnly: true },
     { id: "menu", label: "Menu webu", panel: "menu", project: true },
     { id: "presmerovani", label: "Přesměrování", panel: "presmerovani", project: true },
-    { id: "media", label: "Média", panel: "obsah", samOnly: true },
   ] },
   { id: "podpora", label: "Podpora", tabs: [
-    { id: "tickety", label: "Tickety", panel: "tickety", samOnly: true },
-    { id: "podnety", label: "Podněty", panel: "tickety", samOnly: true },
-    { id: "sablony", label: "Šablony odpovědí", panel: "tickety", samOnly: true },
-    { id: "zpravy-alias", label: "Zprávy a podání", panel: "pripravujeme", planned: true, description: "Jádro zpráv a podání je od 1.20.35 v Controlu. Produkční pošta, antivirus a úložiště záloh čekají na brány před zapnutím; alias jen ověřeným rodičům, odpovědnost za obsah nese odesílatel." },
+    { id: "tickety", label: "Tickety a podněty", panel: "tickety", samOnly: true },
   ] },
   { id: "provoz", label: "Provoz", tabs: [
-    { id: "stav", label: "Stav služeb", panel: "provoz" },
-    { id: "bezpecnost", label: "Bezpečnost", panel: "bezpecnost" },
-    { id: "audit", label: "Audit", panel: "bezpecnost" },
+    { id: "stav", label: "Stav", panel: "provoz" },
+    { id: "bezpecnost", label: "Bezpečnost a audit", panel: "bezpecnost" },
     { id: "nastaveni", label: "Nastavení", panel: "nastaveni" },
-    { id: "backend", label: "Nastavení backendu", panel: "nastaveni", samOnly: true },
-    { id: "muj-ucet", label: "Můj účet", panel: "nastaveni" },
     { id: "napoveda", label: "Nápověda", panel: "napoveda" },
-    { id: "brana-projektu", label: "Brána projektů", panel: "brana", description: "Etapa 2 přímého napojení, první balíček (1.20.36): čtecí/zjišťovací brána a provozní centrum. Control jako jediná brána, projekty přes API, Sofie mluví jen s Controlem a VPS zůstává na nasazení. Brána sama nic nezapisuje, neaktivuje ani nenasazuje." },
   ] },
 ];
+// Staré záložky (do 1.20.38) → sloučená záložka 1.20.39.
+// Hash odkaz na starou záložku se přesměruje, nic nemizí.
+export const LEGACY_TAB_MAP = {
+  "lide/instalace": { section: "lide", tab: "licence" },
+  "lide/synthesis-id": { section: "lide", tab: "pripravujeme" },
+  "lide/id-karty-razitka": { section: "lide", tab: "pripravujeme" },
+  "lide/kolegove": { section: "lide", tab: "pripravujeme" },
+  "obsah/media": { section: "obsah", tab: "aplikace" },
+  "podpora/podnety": { section: "podpora", tab: "tickety" },
+  "podpora/sablony": { section: "podpora", tab: "tickety" },
+  "podpora/zpravy-alias": { section: "lide", tab: "pripravujeme" },
+  "provoz/audit": { section: "provoz", tab: "bezpecnost" },
+  "provoz/backend": { section: "provoz", tab: "nastaveni" },
+  "provoz/muj-ucet": { section: "provoz", tab: "nastaveni" },
+  "provoz/brana-projektu": { section: "provoz", tab: "stav" },
+};
 export const GLOBAL_MENU = MAIN_MENU;
 export const PROJECT_MENU = [];
 export const ALL_SECTIONS = MAIN_MENU;
@@ -118,15 +138,17 @@ export function resolveHash(hash, { hasProject = false } = {}) {
   // Staré odkazy #licence-klice/* (do 1.20.22) → nové sekce.
   if (head === "licence-klice") {
     const legacy = { licence: ["lide", "licence"],
-      instalace: ["lide", "instalace"],
+      instalace: ["lide", "licence"],
       prepinace: ["projekty", "prepinace"],
       "api-klice": ["lide", "api-klice"],
-      backend: ["provoz", "backend"] };
+      backend: ["provoz", "nastaveni"] };
     const target = legacy[tail] || ["lide", "licence"];
     return { section: target[0], tab: target[1] };
   }
   const section = sectionById(head);
   if (section && tail) {
+    const legacy = LEGACY_TAB_MAP[head + "/" + tail];
+    if (legacy) return { ...legacy };
     const tab = tabById(head, tail);
     return { section: head, tab: tab ? tab.id : defaultTab(head) };
   }
@@ -159,15 +181,23 @@ export function tabUnavailable(tab, projectId) {
   return Boolean(tab && tab.samOnly && projectId !== SAM_PROJECT_ID);
 }
 
-// Položky bez oprávnění se nezobrazí; kontext menu nemění.
-export function visibleMenu(menu, permissions) {
+// Viditelné menu pro projekt (1.20.39): položky bez
+// oprávnění se nezobrazí a samOnly záložky se pro jiný
+// projekt nezobrazí vůbec (dřív šedě). Sekce, které po
+// vyfiltrování nic nezbude (např. Podpora pro jiný
+// projekt), se nezobrazí celá. Přehled bez záložek zůstává.
+export function visibleMenu(menu, permissions, projectId) {
   const perms = new Set(permissions || []);
   return menu
     .filter((s) => !s.perm || perms.has(s.perm))
     .map((s) => ({
       ...s,
-      tabs: s.tabs.filter((t) => !t.perm || perms.has(t.perm)),
-    }));
+      tabs: s.tabs.filter((t) =>
+        (!t.perm || perms.has(t.perm)) &&
+        !(t.samOnly && projectId !== SAM_PROJECT_ID)),
+    }))
+    .filter((s) => s.tabs.length > 0 ||
+      (sectionById(s.id) && sectionById(s.id).tabs.length === 0));
 }
 
 export function normalizeText(value) {
@@ -323,16 +353,121 @@ export function layoutMode(width) {
 // sekcí jako záložka. Žádné další menu se kvůli ní nezakládá;
 // po dokončení se planned záložce jen vymění panel za skutečný.
 export const FUTURE_FEATURES = [
-  { id: "synthesis-id-licence", label: "Synthesis ID a licence", section: "lide", tab: "synthesis-id", status: "planned" },
+  { id: "synthesis-id-licence", label: "Synthesis ID a licence", section: "lide", tab: "pripravujeme", status: "planned" },
   { id: "licence-osob", label: "Licence dobrovolníků a týmu", section: "lide", tab: "licence", status: "existing" },
-  { id: "zpravy-podani-alias", label: "Zprávy a podání pod aliasem", section: "podpora", tab: "zpravy-alias", status: "planned" },
-  { id: "razitka-id-karty", label: "Razítka a ID karty", section: "lide", tab: "id-karty-razitka", status: "planned" },
-  { id: "adresar-kolegu", label: "Adresář kolegů", section: "lide", tab: "kolegove", status: "planned" },
+  { id: "zpravy-podani-alias", label: "Zprávy a podání pod aliasem", section: "lide", tab: "pripravujeme", status: "planned" },
+  { id: "razitka-id-karty", label: "Razítka a ID karty", section: "lide", tab: "pripravujeme", status: "planned" },
+  { id: "adresar-kolegu", label: "Adresář kolegů", section: "lide", tab: "pripravujeme", status: "planned" },
   { id: "registrace-dobrovolniku", label: "Registrace dobrovolníků", section: "lide", tab: "dobrovolnici", status: "existing" },
-  { id: "etapa2-brana", label: "Etapa 2 — brána projektů", section: "provoz", tab: "brana-projektu", status: "existing" },
+  { id: "etapa2-brana", label: "Etapa 2 — brána projektů", section: "provoz", tab: "stav", status: "existing" },
 ];
 export function futureFeaturePlacement(id) {
   const f = FUTURE_FEATURES.find((x) => x.id === id) || null;
   if (!f) return null;
   return { ...f, tabDef: tabById(f.section, f.tab) };
 }
+
+// Stránka Projekt jako seskupené karty (1.20.39, Jiří
+// 22. 12. 2026 19:37: ovládání projektů je extrémně
+// zmatečné). Nastavení jednoho projektu bylo rozházené do
+// pěti sekcí a nástěnka měla duplicitní Rychlé akce a
+// Rychlé odkazy. Teď je všechno k projektu na jedné
+// stránce seskupené podle smyslu; každá karta vede na
+// existující sekci/záložku z MAIN_MENU, žádná funkce
+// nezmizela (ověří test/projekty-prehledne-1239.test.mjs).
+// Položka: label, description (krátce česky, co tam je),
+// section+tab, nebo action (detail / new-project /
+// new-api-key / gateway), nebo href (externí odkaz).
+// samOnly karta se u jiného projektu nezobrazí vůbec
+// (pravidlo 1.20.39, Jiří 22. 12. 2026 19:39); skupina,
+// které nic nezbude, se nezobrazí celá. perm položku vidí
+// jen neomezený admin, planned vede na záložku
+// Připravujeme.
+export const PROJECT_GROUPS = [
+  { id: "zaklad", label: "Základ projektu",
+    description: "Co projekt je, jak vypadá navenek a jak si vede.",
+    items: [
+      { label: "Detail a členství", action: "detail",
+        description: "Údaje projektu, členové a oprávnění, archivace." },
+      { label: "Projekt (tato stránka)", section: "projekty", tab: "projekt",
+        description: "Přehled a nastavení vybraného projektu na jednom místě." },
+      { label: "Všechny projekty", section: "projekty", tab: "seznam",
+        description: "Seznam projektů, přepnutí a založení nového." },
+      { label: "Nový projekt", action: "new-project",
+        description: "Založit další projekt jako připravený, veřejně neaktivní." },
+      { label: "Veřejný rozcestník", section: "projekty", tab: "rozcestnik",
+        description: "Karta projektu na veřejném rozcestníku a obchod." },
+      { label: "Statistiky", section: "projekty", tab: "statistiky", samOnly: true,
+        description: "Instalace a používání aplikace v čase." },
+      { label: "Web Bezpečně se Samem", href: "https://zachranar.tatovacesta.cz/", samOnly: true,
+        description: "Veřejný web projektu, otevře se v nové kartě." },
+    ] },
+  { id: "prepinace", label: "Přepínače funkcí",
+    description: "Co má projekt zapnuté a vypnuté pro všechny své instalace.",
+    items: [
+      { label: "Přepínače funkcí", section: "projekty", tab: "prepinace",
+        description: "Zapnutí a vypnutí funkcí projektu, citlivé jen s potvrzením." },
+    ] },
+  { id: "lide", label: "Lidé a přístupy",
+    description: "Kdo do projektu smí: lidé, agenti a klíče.",
+    items: [
+      { label: "Dobrovolníci", section: "lide", tab: "dobrovolnici", samOnly: true,
+        description: "Registrace, schvalování a oprávnění dobrovolníků." },
+      { label: "Uživatelé", section: "lide", tab: "uzivatele", samOnly: true,
+        description: "Uživatelské účty projektu a jejich role." },
+      { label: "Agenti a konektory", section: "lide", tab: "agenti", perm: "unrestricted",
+        description: "Tokeny pro Muse a další agenty, role a projekty." },
+      { label: "API klíče", section: "lide", tab: "api-klice",
+        description: "Klíče projektu pro napojení přes API." },
+      { label: "Nový API klíč", action: "new-api-key",
+        description: "Vytvořit nový klíč projektu, hodnota se ukáže jednou." },
+      { label: "Admin účty", section: "lide", tab: "admin-ucty", perm: "unrestricted",
+        description: "Účty správců Controlu a jejich oprávnění." },
+      { label: "Připravujeme", section: "lide", tab: "pripravujeme", planned: true,
+        description: "Synthesis ID, ID karty a razítka, adresář kolegů." },
+    ] },
+  { id: "licence", label: "Licence a instalace",
+    description: "Kdo projekt používá a na kolika zařízeních.",
+    items: [
+      { label: "Licence a instalace", section: "lide", tab: "licence",
+        description: "Licence, žádosti škol a organizací a licenční klíče instalací." },
+    ] },
+  { id: "obsah", label: "Obsah",
+    description: "Texty a stránky webu i aplikace projektu.",
+    items: [
+      { label: "Stránky webu", section: "obsah", tab: "stranky", samOnly: true,
+        description: "Veřejné stránky webu a jejich nastavení." },
+      { label: "Obsah aplikace a média", section: "obsah", tab: "aplikace", samOnly: true,
+        description: "Obsah a novinky uvnitř aplikace, obrázky a soubory." },
+      { label: "Menu webu", section: "obsah", tab: "menu",
+        description: "Položky menu webu projektu." },
+      { label: "Přesměrování", section: "obsah", tab: "presmerovani",
+        description: "Přesměrování starých adres na nové." },
+      { label: "Pracovní plocha dobrovolníka", href: "volunteer", samOnly: true,
+        description: "Aplikace pro dobrovolníky, novinky a obsah." },
+      { label: "Web — editor stránek", href: "web-admin", samOnly: true,
+        description: "Editor webu a Puck." },
+    ] },
+  { id: "podpora", label: "Podpora",
+    description: "Dotazy a podněty od lidí a odpovědi na ně.",
+    items: [
+      { label: "Tickety a podněty", section: "podpora", tab: "tickety", samOnly: true,
+        description: "Dotazy, hlášení a podněty k vyřízení, šablony odpovědí." },
+      { label: "Zprávy a podání", section: "lide", tab: "pripravujeme", planned: true,
+        description: "Zprávy pod aliasem, zatím připravujeme." },
+    ] },
+  { id: "provoz", label: "Provoz",
+    description: "Stav služeb, bezpečnost a nastavení systému.",
+    items: [
+      { label: "Stav", section: "provoz", tab: "stav",
+        description: "Zdraví služeb a verze ekosystému, diagnostika po tlačítku." },
+      { label: "Brána projektů", action: "gateway",
+        description: "Přímé napojení projektů přes Control, uvnitř Stavu." },
+      { label: "Bezpečnost a audit", section: "provoz", tab: "bezpecnost",
+        description: "Citlivé přepínače a záznam změn, kdo je udělal." },
+      { label: "Nastavení", section: "provoz", tab: "nastaveni",
+        description: "Nastavení Controlu, backendu a mého účtu." },
+      { label: "Nápověda", section: "provoz", tab: "napoveda",
+        description: "Návody a přehled změn verzí." },
+    ] },
+];

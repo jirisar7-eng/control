@@ -79,12 +79,12 @@ const slugs = (entries) => entries.map((e) => e.slug);
 test("seed: Tátova cesta a Sam veřejní, Matematika/Minihry skryté", async () => {
   const f = await fixture();
   try {
-    assert.equal(VERSION, "1.20.37");
-    assert.equal(CHANGELOG[0].version, "1.20.37");
+    assert.equal(VERSION, "1.20.40");
+    assert.equal(CHANGELOG[0].version, "1.20.40");
     assert.ok(HELP_TOPICS.some((t) => t.id === "rozcestnik-projektu"));
     assert.ok(ADMIN_HTML.includes('data-section="rozcestnik"'));
     assert.ok(ADMIN_HTML.includes("Rozcestník projektů"));
-    assert.ok(ADMIN_HTML.includes('data-help-topic="rozcestnik-projektu"'));
+    assert.ok(ADMIN_HTML.includes('id="directoryFormToggle"'));
     // Inline skripty administrace musí jít zkompilovat (regrese:
     // rozpadlý escape v úryvku embedu shodil celou administraci).
     for (const m of ADMIN_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g)) {

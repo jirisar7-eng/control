@@ -47,16 +47,12 @@ test("nedávná aktivita bez osobních údajů: žádné aktéry, cíle ani deta
   assert.ok(!body.includes("email"), "e-mail se nesmí zobrazit");
 });
 
-test("nabídka účtu v hlavičce a počet oznámení", () => {
-  assert.ok(ADMIN_HTML.includes('id="accountBtn"'));
-  assert.ok(ADMIN_HTML.includes('id="accountMenu"'));
-  assert.ok(ADMIN_HTML.includes('data-account-action="heslo"'));
-  assert.ok(ADMIN_HTML.includes('data-account-action="nastaveni"'));
-  assert.ok(ADMIN_HTML.includes('data-account-action="bezpecnost"'));
+test("žádné duplicitní menu účtu, odhlášení ve Více", () => {
+  assert.ok(!ADMIN_HTML.includes('id="accountBtn"'));
+  assert.ok(!ADMIN_HTML.includes('id="accountMenu"'));
   assert.ok(ADMIN_HTML.includes('id="logout"'));
   assert.ok(ADMIN_HTML.includes('id="notificationsBtn"'));
   assert.ok(ADMIN_HTML.includes('id="notificationsCount"'));
-  assert.ok(ADMIN_HTML.includes("function setAccountMenu(open)"));
 });
 
 test("bez drobečků: jedno menu a přepínač projektu", () => {

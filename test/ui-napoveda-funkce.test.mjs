@@ -43,7 +43,7 @@ test("API klíče: scope chipy místo volného textu, sticky akce", () => {
   assert.ok(ADMIN_HTML.includes("API_KEY_SCOPE_LIST"));
   assert.ok(ADMIN_CSS.includes(".scopechip:has(input:checked)"));
   assert.ok(ADMIN_CSS.includes(".formactions{position:sticky"));
-  assert.ok(ADMIN_HTML.includes('data-help-topic="pripojeni-api-klic"'));
+  assert.ok(!ADMIN_HTML.includes('class="chip" data-help-topic'));
 });
 
 test("nápověda: sekce, hledání, témata, changelog, předvolby", () => {
@@ -63,7 +63,7 @@ test("nápověda: sekce, hledání, témata, changelog, předvolby", () => {
   const all = JSON.stringify(HELP_TOPICS);
   assert.ok(all.includes("připravované"), "backlog označený");
   assert.ok(!/syn_(prod|test)_/.test(all), "žádné hodnoty klíčů v nápovědě");
-  assert.equal(CHANGELOG[0].version, "1.20.37");
+  assert.equal(CHANGELOG[0].version, "1.20.40");
 });
 
 test("příkazová paleta: projekty, sekce, akce, nápověda, zkratky", () => {
@@ -76,10 +76,10 @@ test("příkazová paleta: projekty, sekce, akce, nápověda, zkratky", () => {
   assert.ok(ADMIN_HTML.includes("function openPalette"));
 });
 
-test("nástěnka: pozornost nahoře a rychlé akce", () => {
+test("stránka Projekt: pozornost nahoře a seskupené karty (1.20.39)", () => {
   assert.ok(ADMIN_HTML.includes('id="overviewAttention"'));
-  assert.ok(ADMIN_HTML.includes('id="quickActions"'));
-  assert.ok(ADMIN_HTML.includes("function renderQuickActions"));
+  assert.ok(ADMIN_HTML.includes('id="projectGroups"'));
+  assert.ok(ADMIN_HTML.includes("function renderProjectGroups"));
   assert.ok(ADMIN_HTML.includes("function renderOverviewAttention"));
   assert.ok(ADMIN_HTML.includes("API klíč bez použití přes 30 dní"));
 });

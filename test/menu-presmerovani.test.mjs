@@ -18,7 +18,7 @@ const FAST = { N: 4096 };
 const SAM = "BEZPECNE_SE_SAMEM";
 
 test("sekce Menu, Přesměrování a Obsah a aplikace jsou v navigaci, kategoriích i hledání", () => {
-  assert.ok(ADMIN_HTML.includes('\"id\":\"aplikace\",\"label\":\"Obsah aplikace\"'));
+  assert.ok(ADMIN_HTML.includes('\"id\":\"aplikace\",\"label\":\"Obsah aplikace a média\"'));
   assert.ok(ADMIN_HTML.includes('\"id\":\"menu\",\"label\":\"Menu webu\"'));
   assert.ok(ADMIN_HTML.includes('\"id\":\"presmerovani\",\"label\":\"Přesměrování\"'));
   assert.ok(ADMIN_HTML.includes('"statistiky", "obsah", "web", "menu", "presmerovani"'));

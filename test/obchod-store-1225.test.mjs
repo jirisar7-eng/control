@@ -143,7 +143,7 @@ async function seedDraft(f) {
 test("administrace má sekci Obchod a skripty se parsují", () => {
   assert.ok(ADMIN_HTML.includes('id="storeBox"'));
   assert.ok(ADMIN_HTML.includes("Obchod (free store)"));
-  assert.ok(ADMIN_HTML.includes("agentní token sám nevydává"));
+  assert.ok(ADMIN_HTML.includes("nic se samo nepublikuje ven"));
   for (const m of ADMIN_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
     assert.doesNotThrow(() => new Function(m[1]));
   }

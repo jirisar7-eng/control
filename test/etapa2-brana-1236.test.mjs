@@ -110,19 +110,19 @@ async function makeToken(f, body = {}) {
 }
 
 test("verze, záložka bez placeholderu, OpenAPI a pravidla", () => {
-  assert.equal(VERSION, "1.20.37");
-  assert.equal(CHANGELOG[0].version, "1.20.37");
-  assert.equal(MUSE_RULES_VERSION, "2026-12-22.7");
-  const tab = tabById("provoz", "brana-projektu");
-  assert.ok(tab);
-  assert.equal(tab.planned, undefined);
-  assert.equal(tab.panel, "brana");
+  assert.equal(VERSION, "1.20.40");
+  assert.equal(CHANGELOG[0].version, "1.20.40");
+  assert.equal(MUSE_RULES_VERSION, "2026-12-22.8");
+  // 1.20.39: brána je karta/krok uvnitř Provoz › Stav,
+  // stará záložka se přesměruje.
+  assert.equal(tabById("provoz", "brana-projektu"), null);
+  assert.ok(tabById("provoz", "stav"));
   assert.equal(FUTURE_FEATURES
     .find((x) => x.id === "etapa2-brana").status, "existing");
   assert.ok(MAIN_MENU.some((s) => s.id === "provoz"));
   assert.ok(ADMIN_HTML.includes('id="gatewayBox"'));
-  assert.ok(ADMIN_HTML.includes("Brána projektů (etapa 2)"));
-  assert.ok(ADMIN_HTML.includes('"provoz/brana-projektu": ["gatewayBox"]'));
+  assert.ok(ADMIN_HTML.includes("Brána projektů"));
+  assert.ok(ADMIN_HTML.includes('id="gatewayToggle"'));
   assert.ok(!ADMIN_HTML.includes(
     'label: "Brána projektů", panel: "pripravujeme"'));
   const doc = openApiDocument(VERSION);

@@ -490,7 +490,7 @@ test("UI etapy 2: založení u výběru projektu, pozvánky, role, archivace", (
     "Pozvat administrátora",
     "ukazuje se právě jednou",
     "Detail a členství",
-    "Archivovaný — nelze otevřít",
+    "Archivovaný projekt nejde otevřít",
     "function openProjectDetail(prod)",
     "function renderProjectMembers(box, productId)",
     'api("v1/admin/invites"',

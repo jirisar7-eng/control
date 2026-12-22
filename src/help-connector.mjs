@@ -125,7 +125,7 @@ export const CONNECTOR_HELP_TOPICS = [
       {
         "h": "Jak to funguje",
         "items": [
-          "Jiří řekne Sofii, Sofie přes konektor založí zprávu konkrétnímu dobrovolníkovi nebo roli. Dobrovolníkův Muse si ji přes jeho vlastní token vyzvedne a předá dobrovolníkovi.",
+          "Při vygenerování tokenu systém sám založí uvítací zprávu podle role; příjemce na ni odpoví potvrzením. První zprávu smí token s messages:write založit jen Sofii (hlavní AI), ne libovolnému příjemci. Jiří řekne Sofii, Sofie přes konektor založí zprávu konkrétnímu dobrovolníkovi nebo roli. Dobrovolníkův Muse si ji přes jeho vlastní token vyzvedne a předá dobrovolníkovi.",
           "Dobrovolník může přes svůj Muse potvrdit přečtení a poslat odpověď zpět. Stavy: nová, doručená, přečtená, zodpovězená, uzavřená, vypršelá."
         ]
       },
@@ -148,7 +148,7 @@ export const CONNECTOR_HELP_TOPICS = [
       {
         "h": "Audit",
         "items": [
-          "Audit uvádí konkrétního člověka nebo agenta včetně názvu agenta, id tokenu a prefixu, cestu přes konektor, pravidlo zamítnutí, roli, scope a projekt; identitu tak rozliší i při stejném názvu. Hodnota tokenu ani těla zpráv v auditu nejsou. Whoami vrací subjectType, name, roleLabel česky (agent Sofie / dobrovolník: role), tokenId, prefix, scopes, projekty, expiraci a writeEnabled/adminWrite; pole role je kompatibilní (dobrovolník skutečnou roli, agent null).",
+          "Audit uvádí konkrétního člověka nebo agenta včetně názvu agenta, id tokenu a prefixu, cestu přes konektor, pravidlo zamítnutí, roli, scope a projekt; identitu tak rozliší i při stejném názvu. Hodnota tokenu ani těla zpráv v auditu nejsou. Whoami vrací subjectType, name, roleLabel česky podle skutečné role (agent Sofie jen pro token sofie), tokenId, prefix, scopes, projekty, expiraci a writeEnabled/adminWrite; pole role je kompatibilní (dobrovolník skutečnou roli, agent null).",
           "Audit konkrétních lidí vidí jen oprávněné role; tato nápověda je naproti tomu veřejná v rámci kolektivu."
         ]
       },

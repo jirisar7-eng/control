@@ -97,6 +97,7 @@ import {
   agentScopeAllowed, effectiveAdminScopes,
   agentTokenProjects, agentTokenScopes, agentTokenView,
   createAgentTokenValue, ensureAgentTokenTables, generateAgentName,
+  identityRoleLabel, isMainAiToken,
   generateConnectorName, resolveAgentToken, uniqueAgentName,
   validateAgentName, validateAgentTokenInput, validatePersonName,
 } from "./agent-tokens.mjs";
@@ -105,7 +106,8 @@ import {
   evaluateAgentRequest, validateAgentPolicyInput,
 } from "./agent-policy.mjs";
 import {
-  ensureAgentMessageTables, messageView, validateMessageInput,
+  ensureAgentMessageTables, ensureWelcomeMessage,
+  FIRST_MESSAGE_MAX_PER_HOUR, messageView, validateMessageInput,
   volunteerOptedIn,
 } from "./agent-messages.mjs";
 import {
@@ -200,7 +202,7 @@ import {
   verifyPassword,
 } from "./auth.mjs";
 
-export const VERSION = "1.20.37";
+export const VERSION = "1.20.40";
 export const SERVICE = "synthesis-control";
 
 // Statické HTML administrace (admin ~362 kB) se posílá gzipované,
@@ -1185,6 +1187,57 @@ export function createApp(options = {}) {
       createdAt: row.created_at,
       updatedAt: row.updated_at ?? null,
     };
+  }
+
+  // Uvítací zpráva při vygenerování tokenu (1.20.38,
+  // Jiří 22. 12. 2026 19:31): systém sám založí první
+  // zprávu do schránky nového tokenu podle role. Jedna
+  // na token, idempotentní, audit bez těla i bez hodnoty
+  // tokenu. Rotace = nový token, tedy i nové uvítání.
+  function issueWelcomeMessage(tokenRow, via) {
+    try {
+      const allProjects = tokenRow.project_scope === "all" &&
+        tokenRow.subject_type !== "volunteer";
+      const projectIds = allProjects
+        ? db.prepare("SELECT product_id FROM products ORDER BY product_id")
+          .all().map((r) => r.product_id)
+        : agentTokenProjects(tokenRow);
+      const projectNames = projectIds.map((id) =>
+        getProduct(id)?.name ?? id);
+      const role = agentRoleById(tokenRow.role);
+      const { created, message } = ensureWelcomeMessage(db, {
+        token: tokenRow,
+        roleId: role?.id ?? null,
+        roleLabel: role?.label ?? null,
+        scopes: agentTokenScopes(tokenRow),
+        projectNames,
+        projectId: projectIds[0] ?? null,
+        allProjects,
+        now: nowIso(),
+      });
+      if (created) {
+        audit("agent_welcome_message_created", {
+          productId: message?.product_id ?? null,
+          detail: { actor: "system:synthesis-control", via,
+            tokenId: Number(tokenRow.id),
+            agentName: tokenRow.name,
+            prefix: tokenRow.token_prefix,
+            subjectType: tokenRow.subject_type,
+            role: role?.id ?? null,
+            messageId: message ? Number(message.id) : null },
+        });
+      }
+      return message;
+    } catch {
+      // Uvítání nesmí shodit vydání tokenu; token platí
+      // a chybějící uvítání je vidět v auditu jako selhání.
+      audit("agent_welcome_message_failed", {
+        detail: { actor: "system:synthesis-control", via,
+          tokenId: Number(tokenRow.id),
+          agentName: tokenRow.name },
+      });
+      return null;
+    }
   }
 
   function listFeatures(productId, { acknowledgements = false } = {}) {
@@ -4516,8 +4569,11 @@ export function createApp(options = {}) {
           clientLabel: newRow.client_label || "Muse",
           agentName: selfAgentName },
       });
+      const welcome = issueWelcomeMessage(newRow,
+        isRotate ? "self_service_rotate" : "self_service");
       return sendJson(res, 201, {
         ok: true,
+        welcomeMessageId: welcome ? Number(welcome.id) : null,
         agentToken: agentTokenView(newRow),
         agentTokenValue: created.value,
         warning: "Hodnota tokenu se ukazuje právě jednou a jen vám. Vložte ji jen na zabezpečené stránce Muse při připojení konektoru, nikdy do chatu, Notionu ani Gitu. Administrátor hodnotu nikdy nevidí.",
@@ -5612,7 +5668,19 @@ export function createApp(options = {}) {
           }
           return v;
         };
-        payload = redact(payload);
+        const redactedPayload = redact(payload);
+        // Hodnota nově vydaného/rotovaného tokenu kolegy se
+        // právě jednou vrátí jen Hlavní AI (plný token Sofie),
+        // aby ji okamžitě uložila do trezoru; do idempotence
+        // a auditu jde vždy jen redigovaná verze a opakování
+        // požadavku hodnotu znovu nevrátí (Jiří 22. 12. 2026).
+        const oneTimeTokenValue = fullAdminAgent &&
+          method === "POST" && restSeg[0] === "agent-tokens" &&
+          captured.status >= 200 && captured.status < 300 &&
+          typeof payload.agentTokenValue === "string";
+        if (!oneTimeTokenValue) payload = redactedPayload;
+        else payload = { ...redactedPayload,
+          agentTokenValue: payload.agentTokenValue };
         if (approvalRow && captured.status >= 200 && captured.status < 300) {
           db.prepare(
             "UPDATE agent_approvals SET used_at = ?, status = 'used' WHERE id = ?",
@@ -5625,7 +5693,7 @@ export function createApp(options = {}) {
                 response_json, created_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
           ).run(row.id, idemKey, method, restPath, bodyHash,
-            captured.status, JSON.stringify(payload), nowIso());
+            captured.status, JSON.stringify(redactedPayload), nowIso());
           audit("agent_admin_write", {
             detail: { actor, via: "connector", tokenId: Number(row.id),
               agentName: row.name, prefix: row.token_prefix,
@@ -5940,6 +6008,7 @@ export function createApp(options = {}) {
             rows = db.prepare(
               `SELECT * FROM agent_messages
                 WHERE (recipient_token_id = ?
+                   OR sender_token_id = ?
                    OR recipient_subject_id = ?
                    OR (recipient_subject_id IS NULL
                        AND recipient_role = ?
@@ -5949,7 +6018,7 @@ export function createApp(options = {}) {
                                       AND o.opted_in = 1)))
                   AND status != 'closed' AND expires_at > ?
                 ORDER BY id DESC LIMIT ?`,
-            ).all(row.id, String(row.subject_id),
+            ).all(row.id, row.id, String(row.subject_id),
               volunteer?.role ?? "",
               String(row.subject_id), nowIso(), limit);
             const ts = nowIso();
@@ -5997,12 +6066,116 @@ export function createApp(options = {}) {
           return agentFail(400, "invalid_body");
         }
         if (method === "POST" && seg.length === 3) {
-          // Zakládat smí jen agentní subjekt (Sofie) se scopem
-          // messages:write; dobrovolník odpovídá na vlastní.
-          if (row.subject_type === "volunteer") {
-            return deny(403, "agent_policy_denied", {
-              rule: "volunteer_message_create_forbidden", class: "draft",
-              reason: "Dobrovolník přes konektor zprávy nezakládá, jen odpovídá na vlastní.",
+          // První zpráva od uživatele (1.20.38, Jiří 22. 12.
+          // 2026 19:31): token s messages:write smí založit
+          // nové vlákno jen Sofii (hlavní AI), ne libovolnému
+          // příjemci. Hlavní AI dál zakládá zprávy
+          // dobrovolníkům podle dosavadních pravidel níže.
+          if (!isMainAiToken(row)) {
+            const toRaw = body.to ?? body.recipient ?? null;
+            const wantsMainAi = toRaw == null ||
+              ["sofie", "hlavni-ai", "main-ai", "hlavni_ai"]
+                .includes(String(toRaw).trim().toLowerCase());
+            const otherRecipient = !wantsMainAi ||
+              body.recipientSubjectId != null ||
+              Boolean(body.recipientRole) ||
+              body.recipientTokenId != null ||
+              Boolean(body.connectorName);
+            if (otherRecipient) {
+              return deny(403, "agent_policy_denied", {
+                rule: "first_message_recipient_forbidden",
+                class: "draft",
+                reason: "První zprávu smíte založit jen Sofii (hlavní AI), ne libovolnému příjemci. Odpovídat jde na zprávy ve vaší schránce.",
+              });
+            }
+            const subject = typeof body.subject === "string"
+              ? body.subject.trim() : "";
+            if (!subject || subject.length > 160) {
+              return agentFail(400, "invalid_subject");
+            }
+            const text = typeof body.body === "string"
+              ? body.body.trim() : "";
+            if (!text || text.length >
+                policy.rules.messageMaxLength) {
+              return agentFail(400, "invalid_message_body");
+            }
+            const priority = body.priority ?? "normal";
+            if (!["low", "normal", "high"].includes(priority)) {
+              return agentFail(400, "invalid_priority");
+            }
+            const mine = allowedProjectIds();
+            const productId = typeof body.productId === "string"
+              ? body.productId : (mine[0] ?? SAM_PRODUCT_ID);
+            if (!checkScope("messages:write", productId)) return;
+            if (!getProduct(productId)) {
+              return agentFail(404, "unknown_product");
+            }
+            const mainAi = db.prepare(
+              `SELECT * FROM agent_tokens
+                WHERE subject_type = 'agent'
+                  AND (name = 'sofie' OR role = 'hlavni-ai'
+                       OR scopes_json LIKE '%"admin:write"%')
+                  AND revoked_at IS NULL AND expires_at > ?
+                  AND id != ?
+                ORDER BY CASE WHEN name = 'sofie' THEN 0 ELSE 1 END,
+                  id ASC`,
+            ).all(nowIso(), row.id).find((t) =>
+              t.project_scope === "all" ||
+              agentTokenProjects(t).includes(productId)) ?? null;
+            if (!mainAi) {
+              return agentFail(404, "main_ai_not_found", {
+                message: "Hlavní AI (Sofie) nemá aktivní token pro váš projekt; zprávu nejde doručit, obraťte se na správce.",
+              });
+            }
+            const hourAgo = new Date(
+              Date.now() - 3_600_000).toISOString();
+            const recent = db.prepare(
+              `SELECT COUNT(*) AS n FROM agent_messages
+                WHERE sender_token_id = ? AND kind = 'first'
+                  AND created_at > ?`,
+            ).get(row.id, hourAgo);
+            if (Number(recent?.n ?? 0) >=
+                FIRST_MESSAGE_MAX_PER_HOUR) {
+              return agentFail(429, "message_rate_limited", {
+                message: `Nejvýš ${FIRST_MESSAGE_MAX_PER_HOUR} prvních zpráv Sofii za hodinu; zkuste to později.`,
+              });
+            }
+            touch();
+            const expiresAt = new Date(
+              Date.now() + 14 * 86_400_000).toISOString();
+            const info = db.prepare(
+              `INSERT INTO agent_messages
+                 (sender_token_id, sender_actor, recipient_token_id,
+                  recipient_subject_id, recipient_email,
+                  recipient_role, product_id, subject, body,
+                  priority, status, expires_at, created_at, kind)
+               VALUES (?, ?, ?, NULL, NULL, NULL, ?, ?, ?, ?,
+                 'new', ?, ?, 'first')`,
+            ).run(row.id, actor, mainAi.id, productId, subject,
+              text, priority, expiresAt, nowIso());
+            const created = db.prepare(
+              "SELECT * FROM agent_messages WHERE id = ?",
+            ).get(Number(info.lastInsertRowid));
+            audit("agent_first_message_sent", {
+              productId,
+              detail: { actor, via: "connector",
+                tokenId: Number(row.id), agentName: row.name,
+                prefix: row.token_prefix,
+                role: row.role ?? null,
+                subjectType: row.subject_type,
+                messageId: Number(created.id),
+                recipientTokenId: Number(mainAi.id),
+                recipientConnectorName: mainAi.name,
+                priority, policyVersion: policy.version },
+            });
+            return sendJson(res, 201, {
+              ok: true, requestId, message: messageView(created),
+              sender: { name: row.name,
+                roleLabel: identityRoleLabel(row,
+                  volunteer?.role ?? null) },
+              recipient: { name: mainAi.name,
+                roleLabel: identityRoleLabel(mainAi) },
+              note: "Zpráva je založená Sofii (hlavní AI); odpověď přijde do vaší schránky.",
             });
           }
           const productId = typeof body.productId === "string"
@@ -6217,9 +6390,7 @@ export function createApp(options = {}) {
           // pro cizí Muse, tokenId+prefix rozliší audit.
           // Pole role zůstává zpětně kompatibilní: dobrovolník
           // skutečnou roli, agent null (není dobrovolník).
-          roleLabel: row.subject_type === "volunteer"
-            ? `dobrovolník: ${volunteer?.role ?? "bez role"}`
-            : "agent Sofie",
+          roleLabel: identityRoleLabel(row, volunteer?.role ?? null),
           tokenId: Number(row.id),
           prefix: row.token_prefix,
           clientLabel: row.client_label || "Muse",
@@ -6721,7 +6892,11 @@ export function createApp(options = {}) {
       // z registrace projektu a licence osoby (13:05/13:06).
       // Jen neomezený admin člověk; neveřejné jméno jen tady.
       if (seg[2] === "volunteer-registrations") {
-        if (auth.kind !== "session" || auth.projectScope !== "all") {
+        // Hlavní AI (Sofie, plný token) smí zakládat osoby
+        // kolegů a jejich licence přes API (Jiří 22. 12. 2026
+        // 21:22 „To musíš umět“); jiný agent nikdy.
+        if (!auth.fullAdmin &&
+            (auth.kind !== "session" || auth.projectScope !== "all")) {
           return fail(res, 403, "project_access_denied", {
             message: "Registrace a licence osob spravuje jen neomezený administrátor.",
           });
@@ -6770,7 +6945,7 @@ export function createApp(options = {}) {
             "SELECT * FROM control_volunteers WHERE id = ?",
           ).get(Number(info.lastInsertRowid));
           audit("volunteer_from_project", { detail: {
-            actor: auth.email, volunteerId: Number(row.id),
+            actor: auth.email ?? auth.actor ?? auth.kind, volunteerId: Number(row.id),
             sourceProject: projectId, kind: v.kind } });
           return sendJson(res, 201, { ok: true,
             volunteer: controlVolunteerView(row) });
@@ -6795,16 +6970,16 @@ export function createApp(options = {}) {
               approved_by = ?, approved_at = ?, updated_at = ?
               WHERE id = ?`).run(licenceType,
               newPersonLicenceId(), JSON.stringify(projectIds),
-              auth.email, ts, ts, row.id);
+              auth.email ?? auth.actor ?? auth.kind, ts, ts, row.id);
             audit("volunteer_approved_licence_issued", { detail: {
-              actor: auth.email, volunteerId: Number(row.id),
+              actor: auth.email ?? auth.actor ?? auth.kind, volunteerId: Number(row.id),
               licenceType, projectIds } });
           } else if (seg[4] === "reject") {
             db.prepare(`UPDATE control_volunteers SET
               status = 'rejected', licence_status = 'revoked',
               updated_at = ? WHERE id = ?`).run(ts, row.id);
             audit("volunteer_rejected", { detail: {
-              actor: auth.email, volunteerId: Number(row.id) } });
+              actor: auth.email ?? auth.actor ?? auth.kind, volunteerId: Number(row.id) } });
           } else {
             // Odvolání licence zneplatní token a přístup všude.
             const revoked = db.prepare(`UPDATE agent_tokens
@@ -6814,7 +6989,7 @@ export function createApp(options = {}) {
               status = 'revoked', licence_status = 'revoked',
               updated_at = ? WHERE id = ?`).run(ts, row.id);
             audit("person_licence_revoked", { detail: {
-              actor: auth.email, volunteerId: Number(row.id),
+              actor: auth.email ?? auth.actor ?? auth.kind, volunteerId: Number(row.id),
               revokedTokens: Number(revoked.changes ?? 0) } });
           }
           const updated = db.prepare(
@@ -8632,11 +8807,14 @@ export function createApp(options = {}) {
               projectScope: input.projectScope,
               projectIds: input.projectIds, expiresAt },
           });
+          const welcome = issueWelcomeMessage(row, "admin");
           return sendJson(res, 201, {
-            ok: true, agentToken: agentTokenView(row, Date.now(),
+            ok: true,
+            welcomeMessageId: welcome ? Number(welcome.id) : null,
+            agentToken: agentTokenView(row, Date.now(),
               { includePersonName: true }),
             agentTokenValue: created.value,
-            warning: "Hodnota tokenu se ukazuje právě jednou. Vložte ji jen do bezpečného připojovacího odkazu Muse, nikdy do chatu, Notionu ani Gitu.",
+            warning: "Hodnota tokenu se ukazuje právě jednou. Vložte ji jen do bezpečného připojovacího odkazu Muse, nikdy do chatu, Notionu ani Gitu. Systém tokenu sám založil uvítací zprávu do schránky podle role.",
           });
         }
         // Úprava existujícího tokenu (1.20.31, Jiří
@@ -8807,8 +8985,11 @@ export function createApp(options = {}) {
               name: row.name, subjectId: row.subject_id,
               clientLabel: row.client_label || "Muse" },
           });
+          const welcome = issueWelcomeMessage(fresh, "admin_rotate");
           return sendJson(res, 201, {
-            ok: true, agentToken: agentTokenView(fresh, Date.now(),
+            ok: true,
+            welcomeMessageId: welcome ? Number(welcome.id) : null,
+            agentToken: agentTokenView(fresh, Date.now(),
               { includePersonName: true }),
             agentTokenValue: created.value,
             warning: "Nový token se ukazuje právě jednou. Po přepojení konektoru starý token zneplatněte.",

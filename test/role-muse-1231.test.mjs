@@ -19,12 +19,12 @@ const PW = "testovaci-heslo-role-muse";
 const SAM = "BEZPECNE_SE_SAMEM";
 
 test("role: předvolby, nejmenší přístup, dobrovolník bez admin", () => {
-  assert.equal(VERSION, "1.20.37");
-  assert.equal(MUSE_RULES_VERSION, "2026-12-22.7");
-  assert.equal(CHANGELOG[0].version, "1.20.37");
+  assert.equal(VERSION, "1.20.40");
+  assert.equal(MUSE_RULES_VERSION, "2026-12-22.8");
+  assert.equal(CHANGELOG[0].version, "1.20.40");
   assert.deepEqual(AGENT_ROLES.map((r) => r.id), [
     "dobrovolnik-cteni", "dobrovolnik-podpora", "clen-obsah",
-    "clen-provoz", "spravce-projektu", "hlavni-ai",
+    "clen-provoz", "spravce-projektu", "druha-kolegyne", "hlavni-ai",
   ]);
   for (const role of AGENT_ROLES.filter(
     (r) => r.subjectTypes.includes("volunteer"))) {
@@ -124,7 +124,7 @@ test("role přes API: vydání, seznam, whoami, 403 dobrovolník", async () => {
 
     const list = await call("/v1/admin/agent-tokens", auth);
     assert.equal(list.status, 200);
-    assert.equal(list.json.roles.length, 6);
+    assert.equal(list.json.roles.length, 7);
     assert.equal(list.json.agentTokens[0].role, "clen-obsah");
 
     const me = await call("/v1/agent/me",

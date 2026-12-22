@@ -66,7 +66,7 @@ async function req(base, path, { method = "GET", body, cookie, csrf } = {}) {
 }
 
 test("UI: zaškrtávátka projektů + ALL, všechna práva, kopírování, odlišené části", () => {
-  assert.equal(VERSION, "1.20.37");
+  assert.equal(VERSION, "1.20.40");
   // Vnitřní skript administrace musí jít zparsovat (šablona
   // stránky nesmí do JS řetězců vložit skutečné zalomení).
   const scripts = [...ADMIN_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g)]
@@ -94,15 +94,15 @@ test("UI: zaškrtávátka projektů + ALL, všechna práva, kopírování, odli�
   assert.ok(ADMIN_HTML.includes('document.execCommand("copy")'));
   assert.ok(ADMIN_HTML.includes("Token je zkopírovaný."));
   assert.ok(ADMIN_HTML.includes(
-    "Hodnota tokenu se tady nezobrazuje a nejde zkopírovat"));
+    "hodnota tokenu se tu nikdy nezobrazuje"));
   // Vizuálně odlišené části stránky.
   for (const cls of ["agent-section create", "agent-section list",
     "agent-section onboarding", "agent-section policy"]) {
     assert.ok(ADMIN_HTML.includes(cls), cls);
   }
-  assert.ok(ADMIN_HTML.includes("Vytvoření a úprava tokenu"));
+  assert.ok(ADMIN_HTML.includes("Nový token"));
   assert.ok(ADMIN_HTML.includes("Seznam tokenů"));
-  assert.ok(ADMIN_HTML.includes("Onboarding dobrovolníků"));
+  assert.ok(ADMIN_HTML.includes("Schválení onboardingu dobrovolníků"));
   // Dobrovolník v UI nedostane ALL ani zakázaná práva.
   assert.ok(ADMIN_HTML.includes("VOLUNTEER_FORBIDDEN_SCOPES_UI"));
   assert.ok(ADMIN_HTML.includes("all.disabled = volunteer"));

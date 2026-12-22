@@ -20,9 +20,9 @@ const SAM = "BEZPECNE_SE_SAMEM";
 const PERSON = "Tajná Osoba";
 
 test("jméno konektoru automaticky, neveřejné jméno validace", () => {
-  assert.equal(VERSION, "1.20.37");
-  assert.equal(MUSE_RULES_VERSION, "2026-12-22.7");
-  assert.equal(CHANGELOG[0].version, "1.20.37");
+  assert.equal(VERSION, "1.20.40");
+  assert.equal(MUSE_RULES_VERSION, "2026-12-22.8");
+  assert.equal(CHANGELOG[0].version, "1.20.40");
   assert.equal(generateConnectorName({
     role: "clen-obsah", projectIds: [SAM],
     clientLabel: "Muse", taken: new Set(),
@@ -189,8 +189,13 @@ test("vydání, přejmenování, kolegové a zprávy všem", async () => {
 
     const inbox = await call("/v1/agent/messages",
       { bearer: b.agentTokenValue });
+    // Uvítací zpráva (1.20.38) + zpráva od kolegy.
+    assert.equal(inbox.json.messages.length, 2);
+    assert.ok(inbox.json.messages
+      .some((m) => m.kind === "welcome"));
+    inbox.json.messages = inbox.json.messages
+      .filter((m) => m.subject === "Ahoj");
     assert.equal(inbox.json.messages.length, 1);
-    assert.equal(inbox.json.messages[0].subject, "Ahoj");
     const reply = await call(
       `/v1/agent/messages/${inbox.json.messages[0].id}/reply`, {
         method: "POST", bearer: b.agentTokenValue,

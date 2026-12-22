@@ -256,7 +256,7 @@ test("multi-projekt: přehled projektů, druhý projekt, UI výběr a funkce pod
     // UI: hlavní stránka výběr projektu, sekce Sama jen pro projekt Sama, RBAC poznámka.
     assert.ok(ADMIN_HTML.includes('id="projectCards"'));
     assert.ok(!ADMIN_HTML.includes('id="projectSelect"'));
-    assert.ok(ADMIN_HTML.includes("jednotná administrace všech projektů Synthesis"));
+    assert.ok(ADMIN_HTML.includes("Administrace · 1.20.40"));
     assert.ok(ADMIN_HTML.includes('data-project="sam"'));
     assert.ok(ADMIN_HTML.includes("samProjectActive"));
     assert.ok(ADMIN_HTML.includes("RBAC je výchozí model pro každý projekt"));
@@ -276,8 +276,8 @@ test("UI: globální hledání, rychlé odkazy, stav služeb, účet, export, CS
       "Přepínače funkcí", "Tickety a podněty", "Knihovna médií",
       "Obsah webu a Puck editor", "Změna hesla a moje session",
       'ev.key !== "/"', "openSearchEntry(matches[0])",
-      "Rychlé odkazy", "https://zachranar.tatovacesta.cz/",
-      "Novinky a obsah", "Provoz a stav služeb", 'id="serviceStatus"',
+      "https://zachranar.tatovacesta.cz/",
+      "Pracovní plocha dobrovolníka", 'id="serviceStatus"',
       "Synthesis Control: běží, verze",
       'id="controlAuditExport"', "Exportovat audit do CSV",
       'id="passwordForm"', 'id="currentPassword"', 'id="newPassword"',

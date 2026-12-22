@@ -8,21 +8,20 @@ import { VERSION } from "../src/server.mjs";
 import { CHANGELOG } from "../src/help.mjs";
 
 test("verze 1.20.22", () => {
-  assert.equal(VERSION, "1.20.37");
-  assert.match(ADMIN_HTML, /Administrace · 1\.20\.37/);
-  assert.equal(CHANGELOG[0].version, "1.20.37");
+  assert.equal(VERSION, "1.20.40");
+  assert.match(ADMIN_HTML, /Administrace · 1\.20\.40/);
+  assert.equal(CHANGELOG[0].version, "1.20.40");
 });
 
 test("stihla lista: jeden radek, ikony, drobny text pod ni", () => {
   assert.match(ADMIN_CSS, /\.panel\.adminbar\{background:transparent/);
   assert.match(ADMIN_CSS, /\.adminbar \.accountbar\{background:#1d2327/);
   assert.match(ADMIN_CSS, /\.adminbar \.btnlabel\{display:none\}/);
-  // Napoveda i Obnovit v nabidce uctu
-  assert.match(ADMIN_HTML, /data-account-action="napoveda"/);
-  assert.match(ADMIN_HTML, /data-account-action="obnovit"/);
-  // prepinac projektu, hledani, oznameni, ucet zustavaji
+  // zadne duplicitni menu uctu (Jiri 22. 12. 2026 19:53)
+  assert.doesNotMatch(ADMIN_HTML, /id="accountBtn"/);
+  assert.match(ADMIN_HTML, /id="logout"/);
   for (const id of ["projectSwitcherBtn", "searchToggle",
-    "notificationsBtn", "accountBtn", "helpBtn", "refresh"]) {
+    "notificationsBtn", "helpBtn", "refresh"]) {
     assert.match(ADMIN_HTML, new RegExp('id="' + id + '"'), id);
   }
 });
