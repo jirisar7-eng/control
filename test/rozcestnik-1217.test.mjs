@@ -79,8 +79,8 @@ const slugs = (entries) => entries.map((e) => e.slug);
 test("seed: Tátova cesta a Sam veřejní, Matematika/Minihry skryté", async () => {
   const f = await fixture();
   try {
-    assert.equal(VERSION, "1.20.31");
-    assert.equal(CHANGELOG[0].version, "1.20.31");
+    assert.equal(VERSION, "1.20.32");
+    assert.equal(CHANGELOG[0].version, "1.20.32");
     assert.ok(HELP_TOPICS.some((t) => t.id === "rozcestnik-projektu"));
     assert.ok(ADMIN_HTML.includes('data-section="rozcestnik"'));
     assert.ok(ADMIN_HTML.includes("Rozcestník projektů"));
@@ -377,7 +377,7 @@ test("omezený admin jen čte své; Sofie plný přístup i k rozcestníku", asy
     const tokenRes = await req(f.base, "/v1/admin/agent-tokens", {
       method: "POST", ...f.super,
       body: {
-        name: "sofie", subjectType: "agent",
+        personName: "Testovací Osoba", name: "sofie", subjectType: "agent",
         scopes: ["control:read", "admin:write"], allProjects: true,
       },
     });
