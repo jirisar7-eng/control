@@ -59,8 +59,8 @@ async function makeToken(base, s, scopes, name = "sofie") {
 }
 
 test("verze, režimy a menu", () => {
-  assert.equal(VERSION, "1.20.40");
-  assert.equal(CHANGELOG[0].version, "1.20.40");
+  assert.equal(VERSION, "1.20.41");
+  assert.equal(CHANGELOG[0].version, "1.20.41");
   assert.equal(layoutMode(320), "mobile");
   assert.equal(layoutMode(599), "mobile");
   assert.equal(layoutMode(600), "tablet");
@@ -87,7 +87,7 @@ test("plný API přístup Sofie: legacy admin:write = všechny scopes", async ()
     assert.equal(me.json.adminScopes.length, 6);
     assert.equal(me.json.projectScope, "all");
     // Správa tokenů přes API (dřív hard-deny) teď pro plný přístup jde,
-    // hodnota se právě jednou vrátí jen Hlavní AI (1.20.40).
+    // hodnota se právě jednou vrátí jen Hlavní AI (1.20.41).
     const created = await req(base, "/v1/agent/admin/agent-tokens", {
       method: "POST", bearer: tok.agentTokenValue, headers: idem(),
       body: { personName: "Testovací Osoba", name: "pomocnik-test", subjectType: "agent",
