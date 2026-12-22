@@ -79,8 +79,8 @@ const slugs = (entries) => entries.map((e) => e.slug);
 test("seed: Tátova cesta a Sam veřejní, Matematika/Minihry skryté", async () => {
   const f = await fixture();
   try {
-    assert.equal(VERSION, "1.20.24");
-    assert.equal(CHANGELOG[0].version, "1.20.24");
+    assert.equal(VERSION, "1.20.27");
+    assert.equal(CHANGELOG[0].version, "1.20.27");
     assert.ok(HELP_TOPICS.some((t) => t.id === "rozcestnik-projektu"));
     assert.ok(ADMIN_HTML.includes('data-section="rozcestnik"'));
     assert.ok(ADMIN_HTML.includes("Rozcestník projektů"));
@@ -183,7 +183,7 @@ test("prepared po zapnutí ukazuje Připravujeme, API projektu dál 404", async 
       f.base, "/v1/admin/project-directory/matematika-se-samem", {
         method: "PATCH", ...f.super,
         body: {
-          url: "https://matematika.example.cz/",
+          url: "https://matematika.tatovacesta.cz/",
           visibility: "public",
         },
       });
@@ -230,7 +230,7 @@ test("nový projekt: automatický skrytý návrh, po úpravě veřejný bez rest
       f.base, "/v1/admin/project-directory/novy-projekt-test", {
         method: "PATCH", ...f.super,
         body: {
-          url: "https://novy.example.cz/", visibility: "public",
+          url: "https://novy.tatovacesta.cz/", visibility: "public",
           nameSk: "", descriptionSk: "",
         },
       });
@@ -267,8 +267,11 @@ test("ruční záznam CRUD, validace a audit", async () => {
       [{ slug: "Špatný Slug", nameCs: "X" }, "invalid_directory_slug"],
       [{ slug: "ok-slug", nameCs: "X", url: "http://example.cz/" },
         "invalid_directory_url"],
-      [{ slug: "ok-slug", nameCs: "X", visibility: "public" },
-        "directory_public_requires_url"],
+      // 1.20.25: veřejná karta bez adresy je platná
+      // (připravovaná v launcheru); cizí adresa mimo
+      // allowlist tatovacesta.cz platná není.
+      [{ slug: "ok-slug", nameCs: "X", url: "https://example.cz/",
+         visibility: "public" }, "invalid_directory_url"],
       [{ slug: "ok-slug", nameCs: "X", accent: "red" },
         "invalid_directory_accent"],
       [{ slug: "ok-slug", nameCs: "X", sortOrder: 1.5 },
@@ -291,7 +294,7 @@ test("ruční záznam CRUD, validace a audit", async () => {
       method: "POST", ...f.super,
       body: {
         slug: "rucni-test", nameCs: "Ruční test",
-        url: "https://rucni.example.cz/", visibility: "public",
+        url: "https://rucni.tatovacesta.cz/", visibility: "public",
         category: "Web", icon: "◆", accent: "#123abc", sortOrder: 5,
       },
     });
@@ -360,7 +363,7 @@ test("omezený admin jen čte své; Sofie plný přístup i k rozcestníku", asy
 
     for (const [method, path, body] of [
       ["PATCH", "/v1/admin/project-directory/matematika-se-samem",
-        { visibility: "public", url: "https://x.example.cz/" }],
+        { visibility: "public", url: "https://x.tatovacesta.cz/" }],
       ["POST", "/v1/admin/project-directory",
         { slug: "omezeny-pokus", nameCs: "Pokus" }],
       ["DELETE", "/v1/admin/project-directory/tatova-cesta",
@@ -385,7 +388,7 @@ test("omezený admin jen čte své; Sofie plný přístup i k rozcestníku", asy
       "/v1/agent/admin/project-directory/matematika-se-samem", {
         method: "PATCH", bearer: token,
         headers: { "idempotency-key": "rozcestnik-test-1217" },
-        body: { visibility: "public", url: "https://x.example.cz/" },
+        body: { visibility: "public", url: "https://x.tatovacesta.cz/" },
       });
     assert.equal(agentPatch.status, 200, JSON.stringify(agentPatch.json));
     const entry = f.app.db.prepare(
@@ -416,7 +419,7 @@ test("XSS: admin text se na veřejné stránce escapuje", async () => {
       body: {
         slug: "xss-test", nameCs: payload,
         descriptionCs: '"><img src=x onerror=alert(1)>',
-        url: "https://xss.example.cz/?a=1&b=2",
+        url: "https://xss.tatovacesta.cz/?a=1&b=2",
         visibility: "public", sortOrder: 1,
       },
     });
