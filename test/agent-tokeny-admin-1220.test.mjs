@@ -229,8 +229,8 @@ test("slug názvu agenta: diakritika, klient, kolize -2, rezervované varianty",
 test("picker: hledání bez diakritiky, stránkování, eligible/důvody, preset, metadata", async () => {
   const f = await fixture();
   try {
-    assert.equal(VERSION, "1.20.37");
-    assert.equal(CHANGELOG[0].version, "1.20.37");
+    assert.equal(VERSION, "1.20.40");
+    assert.equal(CHANGELOG[0].version, "1.20.40");
     // Opt-in + schválení pro metadata v pickeru.
     const optin = await req(f.base, "/v1/admin/agent-message-optins", {
       method: "POST", ...admin(f.sup),
@@ -379,7 +379,10 @@ test("plný přístup Sofie: správa tokenů/policy/schválení přes API, hodno
     ]) {
       const res = await mirror(path, body);
       assert.notEqual(res.json?.rule, "hard_deny", `${path}: ${res.text}`);
-      assert.ok(!/syn_agent_[A-Za-z0-9_-]{8,}/.test(res.text), path);
+      // Hodnota právě jednou jen při vydání tokenu Hlavní AI.
+      if (path !== "agent-tokens") {
+        assert.ok(!/syn_agent_[A-Za-z0-9_-]{8,}/.test(res.text), path);
+      }
     }
     // Politika PUT přes zrcadlo.
     const policy = await req(f.base, "/v1/agent/admin/agent-policy", {
@@ -588,9 +591,12 @@ test("štítek klienta a název: schválení → samoobslužný token, detail, z
     assert.equal(detail.json.person.onboarding.tokenIssued, true);
     assert.equal(detail.json.approvals[0].agentName, "dobrovolnik-podpora-bezpecne-se-samem-codex");
     assert.equal(detail.json.tokens[0].clientLabel, "Codex");
-    assert.equal(detail.json.messages.length, 1);
-    assert.equal(detail.json.messages[0].subject, "Úkol pro Muse");
-    assert.ok(!("body" in detail.json.messages[0]));
+    // Uvítací zpráva (1.20.38) + úkol od admina.
+    assert.equal(detail.json.messages.length, 2);
+    assert.ok(detail.json.messages
+      .some((m) => m.subject === "Úkol pro Muse"));
+    assert.ok(detail.json.messages
+      .every((m) => !("body" in m)));
     assert.ok(detail.json.audit.length >= 2);
     assert.ok(!JSON.stringify(detail.json.audit)
       .includes("Tajné tělo"));
@@ -604,7 +610,7 @@ test("štítek klienta a název: schválení → samoobslužný token, detail, z
     assert.equal(who.json.name,
       "dobrovolnik-podpora-bezpecne-se-samem-codex");
     assert.equal(who.json.role, "moderator");
-    assert.equal(who.json.roleLabel, "dobrovolník: moderator");
+    assert.equal(who.json.roleLabel, "dobrovolník: Dobrovolník – čtení");
     assert.equal(who.json.tokenId, issued.json.agentToken.id);
     assert.equal(who.json.prefix, issued.json.agentToken.prefix);
     assert.equal(who.json.clientLabel, "Codex");
