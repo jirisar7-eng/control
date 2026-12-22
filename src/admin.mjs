@@ -1,5 +1,5 @@
 import { HELP_TOPICS, CHANGELOG } from "./help.mjs";
-import { MAIN_MENU, OLD_HASH_MAP } from "./rozvrzeni.mjs";
+import { MAIN_MENU, OLD_HASH_MAP, PROJECT_GROUPS, LEGACY_TAB_MAP } from "./rozvrzeni.mjs";
 
 // Pevné menu 1.20.21: jedno menu všude stejně (Globální +
 // Projekt), hierarchické podmenu záložek. Generuje se ze
@@ -25,6 +25,7 @@ const MENU_HTML =
   MAIN_MENU.map((x) => menuSectionHtml(x, "main")).join("");
 const ROZVRZENI_JSON = JSON.stringify({
   global: MAIN_MENU, project: [], oldHash: OLD_HASH_MAP,
+  projectGroups: PROJECT_GROUPS, legacyTabs: LEGACY_TAB_MAP,
 });
 // Administrace Controlu: přihlašovací stránka + plnohodnotné
 // UI (Jiří 15. 12. 2026) s levou responzivní navigací sekcí
@@ -218,7 +219,7 @@ export const ADMIN_CSS = `
   .navgroup-label{font-size:.78rem;font-weight:750;letter-spacing:.08em;
     text-transform:uppercase;color:var(--sidebar-muted);padding:14px 14px 6px}
   .morenav{margin-top:10px;border-top:1px solid var(--border);padding-top:6px}
-  .sectiontabs{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px;
+  .sectiontabs{display:flex;flex-wrap:wrap;gap:8px;overflow-x:visible;padding:4px 2px 10px;
     scrollbar-width:none;-webkit-overflow-scrolling:touch}
   .sectiontabs::-webkit-scrollbar{display:none}
   .sectiontabs button{flex:none;border-radius:999px;min-height:44px;
@@ -606,11 +607,20 @@ export const ADMIN_CSS = `
   .projectcard .row button:not(.primary){flex:none}
   .attentionbox{border:1px solid var(--warn);background:var(--warn-soft);border-radius:14px;padding:14px 16px;margin:14px 0}
   .attentionbox h3{margin:0 0 8px;color:var(--warn)}
-  .quickactions{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
-  .quickactions button,.quickactions a{min-height:56px;display:flex;align-items:center;justify-content:center;text-align:center;
-    padding:12px;border:1px solid var(--border-strong);border-radius:12px;background:var(--surface);
-    color:var(--text2);font-weight:650;text-decoration:none;box-shadow:var(--shadow)}
-  .quickactions button:hover,.quickactions a:hover{border-color:var(--accent);color:var(--accent2);background:var(--accent-soft)}
+  /* Stránka Projekt: seskupené karty nastavení (1.20.39).
+     Velký dotykový cíl min. 56px, krátký popis na kartě. */
+  .pgroup{margin:20px 0}
+  .pgroup>h3{margin:0 0 2px}
+  .pgroupdesc{margin:0 0 10px}
+  .pgroupgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+  .pcard{min-height:56px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;
+    text-align:left;padding:12px 14px;border:1px solid var(--border-strong);border-radius:12px;background:var(--surface);
+    color:var(--text);text-decoration:none;box-shadow:var(--shadow);cursor:pointer;font:inherit;width:100%}
+  .pcard b{font-size:1rem}
+  .pcard span{font-size:.9rem;line-height:1.35}
+  .pcard:hover{border-color:var(--accent);background:var(--accent-soft)}
+  .pcard.greyed{opacity:.55;cursor:not-allowed}
+  .pcard.greyed:hover{border-color:var(--border-strong);background:var(--surface)}
   details.help{border:1px solid var(--border);border-radius:12px;background:var(--surface2);padding:6px 14px;margin:12px 0}
   details.help summary{min-height:48px;display:flex;align-items:center;font-weight:700;color:var(--text2)}
   details.help .helpbody{padding:0 0 12px;color:var(--text2)}
@@ -914,10 +924,10 @@ export const ADMIN_CSS = `
       box-shadow:0 -18px 44px -12px rgba(0,0,0,.5)}
     .sidebar .catnav{display:flex;flex-direction:column;gap:2px}
     .sidebar .catnav button{text-align:left;min-height:48px}
-    .sectiontabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}
-    .sectiontabs button{white-space:nowrap}
+    .sectiontabs{flex-wrap:wrap;overflow-x:visible;padding-bottom:4px}
+    .sectiontabs button{white-space:normal;text-align:center}
     .bottomnav button{min-height:64px;min-width:44px}
-    .projecttablewrap{display:none}
+    .projecttablewrap{overflow-x:auto}
   }
 
   .adminbar .projectbar{display:none}
@@ -925,7 +935,6 @@ export const ADMIN_CSS = `
   .adminbar .admincontext{display:none}
   .breadcrumb{flex-wrap:wrap}
   .breadcrumb .here{white-space:normal;overflow:visible;text-overflow:clip}
-  #projectsHome .toolbar .field:has(#projectStatusFilter){display:none}
   #projectSwitcherBtn{display:flex;align-items:center;gap:8px;min-height:48px}
   @media (max-width:760px){
     .adminbar .accountbar{flex-wrap:wrap}
@@ -937,7 +946,6 @@ export const ADMIN_CSS = `
     .adminbar #refresh{display:none}
   }
   @media (min-width:761px){
-    .projectgrid.cards-mobile{display:none}
   }
 
   /* Lista 1.20.22 (Jiri 18. 12. 2026 19:08): stihla admin lista
@@ -1099,7 +1107,7 @@ ${THEME_HEAD_SCRIPT}
   <div class="logo" aria-hidden="true">S</div>
   <div>
     <h1>Synthesis Control</h1>
-    <div class="muted">Administrace projektů Synthesis · verze 1.20.37</div>
+    <div class="muted">Administrace projektů Synthesis · verze 1.20.40</div>
   </div>
 </header>
 <section class="panel" aria-label="Přihlášení">
@@ -1305,7 +1313,7 @@ ${THEME_HEAD_SCRIPT}
     <div class="logo" aria-hidden="true">S</div>
     <div>
       <h1>Synthesis Control</h1>
-      <div class="sub">Administrace · 1.20.37</div>
+      <div class="sub">Administrace · 1.20.40</div>
     </div>
     <button type="button" class="menubtn" id="menuBtn" aria-expanded="false" aria-controls="drawer" aria-label="Otevřít menu sekcí">☰</button>
   </div>
@@ -1328,6 +1336,8 @@ ${MENU_HTML}
     <button type="button" id="helpBtn" class="navitem" aria-label="Otevřít nápovědu">Nápověda</button>
     <button type="button" id="refresh" class="navitem">Obnovit stav</button>
     <button type="button" class="navitem themebtn" aria-pressed="false">Tmavý vzhled</button>
+    <span class="navitem" id="accountEmail" aria-label="Přihlášený účet">…</span>
+    <button type="button" id="logout" class="navitem">Odhlásit se</button>
   </nav>
   </div>
 </aside>
@@ -1342,18 +1352,6 @@ ${MENU_HTML}
         <input id="projectSwitcherSearch" type="search" autocomplete="off" placeholder="Název projektu (i bez diakritiky)…">
         <div class="switcherlist" id="projectSwitcherList"></div>
         <p class="muted" style="margin:8px 4px 0;font-size:.86rem">Přepnutí zachová sekci, ve které právě jste.</p>
-      </div>
-    </div>
-    <div class="accountwrap">
-      <button type="button" id="accountBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="accountMenu" aria-label="Nabídka účtu"><span aria-hidden="true">◎</span><span class="btnlabel">Účet</span><b id="accountEmail">…</b><span class="accountcaret" aria-hidden="true">▾</span></button>
-      <div class="accountmenu" id="accountMenu" role="menu" aria-label="Nabídka účtu" hidden>
-        <button type="button" role="menuitem" data-account-action="obnovit">Obnovit potvrzený stav</button>
-        <button type="button" role="menuitem" data-account-action="napoveda">Nápověda</button>
-        <button type="button" role="menuitem" data-account-action="nastaveni">Nastavení</button>
-        <button type="button" role="menuitem" data-account-action="heslo">Změna hesla a moje session</button>
-        <button type="button" role="menuitem" data-account-action="provoz">Provoz</button>
-        <button type="button" role="menuitem" data-account-action="bezpecnost">Bezpečnost</button>
-        <button type="button" role="menuitem" id="logout">Odhlásit se</button>
       </div>
     </div>
   </div>
@@ -1414,14 +1412,16 @@ ${MENU_HTML}
   <ul class="activity" id="recentActivity"></ul>
 </section>
 <section class="panel" id="projectsHome" data-section="projekty" data-ready="1" hidden>
-  <h2>Projekty</h2>
-  <p class="muted">Synthesis Control je jednotná administrace všech projektů Synthesis. Každý projekt se ovládá samostatně. Společné věci jsou v globálním nastavení. <button type="button" class="chip" data-help-topic="zaciname">? Jak to funguje</button> <button type="button" class="chip" data-help-topic="projekty-stavy">? Stavy projektů</button></p>
+  <div class="row" style="justify-content:space-between;align-items:center">
+    <h2 style="margin:0">Projekty</h2>
+    <button type="button" class="primary" id="newProjectToggle" aria-expanded="false">+ Nový projekt</button>
+  </div>
   <p id="projectsState" role="status" style="font-weight:600">Načítám projekty…</p>
   <div class="toolbar" aria-label="Hledání a filtr projektů">
     <div class="field"><label for="projectSearch">Hledat projekt</label>
-    <input id="projectSearch" type="search" placeholder="Název, ID nebo popis…"></div>
+    <input id="projectSearch" type="search" placeholder="Hledat podle názvu…"></div>
     <div class="field"><label for="projectStatusFilter">Stav projektu</label>
-    <select id="projectStatusFilter" class="sr-only" aria-hidden="true" tabindex="-1"><option value="">Všechny stavy</option><option value="active">Aktivní</option><option value="prepared">Připravené — neaktivní</option><option value="archived">Archivované</option><option value="favorite">Oblíbené</option><option value="recent">Nedávno otevřené</option></select>
+    <select id="projectStatusFilter" class="sr-only" aria-hidden="true" tabindex="-1"><option value="">Všechny stavy</option><option value="active">Aktivní</option><option value="prepared">Připravené — neaktivní</option><option value="archived">Archivované</option><option value="favorite">Oblíbené</option><option value="recent">Nedávno otevřené</option><option value="attention">Vyžaduje pozornost</option></select>
     <div class="chiprow" id="projectStatusChips" role="group" aria-label="Filtr stavu projektů">
       <button type="button" class="chip" data-status-chip="" aria-pressed="true">Všechny</button>
       <button type="button" class="chip" data-status-chip="favorite" aria-pressed="false">★ Oblíbené</button>
@@ -1429,16 +1429,16 @@ ${MENU_HTML}
       <button type="button" class="chip" data-status-chip="active" aria-pressed="false">Aktivní</button>
       <button type="button" class="chip" data-status-chip="prepared" aria-pressed="false">Připravené</button>
       <button type="button" class="chip" data-status-chip="archived" aria-pressed="false">Archivované</button>
+      <button type="button" class="chip" data-status-chip="attention" aria-pressed="false">Vyžaduje pozornost</button>
     </div></div>
   </div>
-  <div class="viewchips" id="projectViews" role="group" aria-label="Uložené pohledy projektů">
-    <button type="button" data-project-view="vse" aria-pressed="true">Vše</button>
-    <button type="button" data-project-view="aktivni" aria-pressed="false">Aktivní</button>
-    <button type="button" data-project-view="pripravujeme" aria-pressed="false">Připravujeme</button>
-    <button type="button" data-project-view="pozornost" aria-pressed="false">Vyžaduje pozornost</button>
+  <div class="projectgrid" id="projectCards"></div>
+  <div class="row" style="margin-top:14px">
+    <button type="button" id="projectTableToggle" aria-expanded="false">Tabulka a hromadné akce</button>
   </div>
+  <div id="projectTableWrap" hidden>
   <div class="bulkbar" id="projectBulkBar">
-    <span id="projectBulkState">Hromadné akce: zaškrtněte projekty v tabulce.</span>
+    <span id="projectBulkState">Hromadné akce: zaškrtněte projekty.</span>
     <select id="projectBulkAction" aria-label="Hromadná akce">
       <option value="archivovat">Archivovat vybrané</option>
       <option value="obnovit">Obnovit vybrané</option>
@@ -1452,9 +1452,10 @@ ${MENU_HTML}
     <tbody id="projectTableBody"></tbody>
   </table></div>
   <div class="pagination" id="projectPagination"></div>
-  <div class="projectgrid cards-mobile" id="projectCards"></div>
+  </div>
+  <div id="newProjectWrap" hidden>
   <h3>Nový projekt</h3>
-  <p class="muted">Založí projekt (produkt) v Controlu: hned má licence instalací, přepínače, menu, přesměrování a audit. Zakládá jen neomezený administrátor. Výchozí stav je připravený (veřejně neaktivní, karta rozcestníku skrytá); aktivní zvolte jen pro projekt, který má hned veřejně běžet. Přepínače funkcí jdou zadat jen při založení, proto je vyplňte rovnou (jeden na řádek: klíč | název, případně | citlivá).</p>
+  <p class="muted">Výchozí stav je Připravujeme (veřejně neaktivní). Přepínače funkcí jdou zadat jen při založení, vyplňte je rovnou.</p>
   <form id="newProjectForm" class="subform">
     <div class="formgrid">
       <div class="field">
@@ -1488,12 +1489,17 @@ ${MENU_HTML}
     <div class="row formactions"><button type="submit" class="primary" id="newProjectBtn">Založit projekt</button></div>
   </form>
   <p id="newProjectState" role="status" style="font-weight:600"></p>
+  </div>
 </section>
 
 <section class="panel" id="directoryBox" data-section="rozcestnik" hidden>
-  <h2>Rozcestník projektů <button type="button" class="chip" data-help-topic="rozcestnik-projektu">? Jak přidat projekt bez nasazení</button></h2>
-  <p class="muted">Veřejná stránka <a href="projekty" target="_blank" rel="noopener">/projekty</a> (slovensky <a href="projekty?lang=sk" target="_blank" rel="noopener">/projekty?lang=sk</a>), veřejné API <a href="v1/public/projects" target="_blank" rel="noopener">/v1/public/projects</a>, společná nabídka Služby Synthesis na projektech (<a href="v1/public/projects?view=launcher" target="_blank" rel="noopener">/v1/public/projects?view=launcher</a>) a vložené rozcestníky na jiných webech se plní z tohoto registru. Každý projekt založený v Controlu tu má automaticky skrytý návrh karty; nový projekt se veřejně přidá jen doplněním odkazu a zapnutím viditelnosti tady, bez nového nasazení na VPS a bez úpravy webu.</p>
-  <p class="muted">Viditelnost není aktivace: připravený projekt se po zapnutí ukáže jen jako „Připravujeme“ a jeho přepínače ani licence dál veřejně neexistují. Veřejná karta bez adresy se ukáže jen v nabídce Služby Synthesis jako připravovaná a neklikací; na stránce /projekty a v API bez view se neukáže. Skrytá karta ven nejde nikam. Archivovaný projekt se veřejně neukáže nikdy. Upravovat a publikovat smí jen neomezený administrátor; omezený účet vidí jen záznamy svých projektů a veřejné ruční záznamy.</p>
+  <h2>Veřejný rozcestník</h2>
+  <p class="muted">Karty projektů na veřejném rozcestníku. Viditelnost není aktivace; podrobnosti v nápovědě.</p>
+  <div class="row">
+    <button type="button" class="primary" id="directoryFormToggle" aria-expanded="false">+ Nový záznam</button>
+    <button type="button" id="directoryEmbedToggle" aria-expanded="false">Vkládací úryvek</button>
+    <button type="button" id="storeToggle" aria-expanded="false">Obchod</button>
+  </div>
   <p id="directoryState" role="status" style="font-weight:600">Načítám rozcestník…</p>
   <div class="toolbar" aria-label="Hledání a filtr rozcestníku">
     <div class="field"><label for="directorySearch">Hledat v rozcestníku</label>
@@ -1510,9 +1516,8 @@ ${MENU_HTML}
     </select></div>
   </div>
   <div class="directorygrid" id="directoryList"></div>
-  <div id="directoryEditWrap">
+  <div id="directoryEditWrap" hidden>
   <h3 id="directoryFormTitle">Nový ruční záznam bez projektu</h3>
-  <p class="muted">Ruční záznam je jen karta (typ Tátova cesta na hlavní doméně); přístup na cílový web není potřeba. Záznam propojený na projekt vzniká automaticky a smazat nejde, jen skrýt. Adresa veřejné karty musí být https na tatovacesta.cz nebo její subdoméně; bez adresy je veřejná karta připravovaná jen pro nabídku Služby Synthesis.</p>
   <form id="directoryForm" class="subform">
     <input type="hidden" id="directoryEditingSlug" value="">
     <p class="muted" id="directoryProductInfo" hidden></p>
@@ -1555,48 +1560,35 @@ ${MENU_HTML}
   </form>
   <p id="directoryFormState" role="status" style="font-weight:600"></p>
   </div>
+  <div id="directoryEmbedWrap" hidden>
   <h3>Vložení rozcestníku na jiný web</h3>
-  <p class="muted">Úryvek se na konkrétní web vkládá jednou a musí to udělat někdo, kdo tam má přístup; pak už se seznam na tom webu aktualizuje sám z Controlu. Platí pro hlavní doménu i pro každý další web nebo portál, který se na Control napojí později. Cíl, jazyk, kategorie i adresa API jdou změnit přes data atributy (data-synthesis-projects, data-lang, data-category, data-api).</p>
+  <p class="muted">Úryvek se vkládá jednou, seznam se pak aktualizuje sám z Controlu.</p>
   <div class="field"><label for="directoryEmbedSnippet">Kopírovatelný vkládací úryvek</label>
   <textarea id="directoryEmbedSnippet" class="codebox" rows="3" readonly></textarea></div>
   <div class="row"><button type="button" id="directoryEmbedCopy">Zkopírovat úryvek</button></div>
+  </div>
 </section>
 
 
 <section class="panel" id="storeBox" data-section="rozcestnik" hidden>
   <h2>Obchod (free store)</h2>
-  <p class="muted">Control je jediný zdroj pravdy pro obchod: obchodní profil produktu a záznam vydání tvoří vydávací manifest, ze kterého vlna generuje F-Droid metadata, GitHub Release a upload checklisty Uptodown/APKPure. Nic se tu samo nepublikuje ven. Připravit profil a návrh vydání smí neomezený administrátor nebo plný token Sofie; schválit, označit publikované a stáhnout smí jen člověk-neomezený administrátor přihlášený tady v Controlu — agentní token sám nevydává. Schválení váže přesný versionCode a SHA-256 artefaktu. Veřejně (status, nabídka Služby Synthesis, <a href="v1/public/store" target="_blank" rel="noopener">/v1/public/store</a>) se ukáže jen publikovaná verze a odkazy do obchodů, nikdy SHA ani chyby.</p>
+  <p class="muted">Obchodní profily a vydání; nic se samo nepublikuje ven. Podrobnosti v nápovědě.</p>
   <p id="storeState" role="status" style="font-weight:600">Načítám obchod…</p>
   <div id="storeList"></div>
 </section>
 
 <section class="panel" id="overview" data-section="prehled" hidden>
-  <h2 id="overviewTitle">Nástěnka projektu <button type="button" class="chip" data-help-topic="pozornost-oznameni">? Pozornost a rychlé akce</button></h2>
+  <h2 id="overviewTitle">Projekt</h2>
   <div class="attentionbox" id="overviewAttention" hidden>
     <h3>Vyžaduje pozornost</h3>
     <ul class="tasks" id="overviewAttentionList"></ul>
   </div>
-  <h3>Rychlé akce</h3>
-  <div class="quickactions" id="quickActions" aria-label="Rychlé akce projektu"></div>
-  <h3>Rychlé odkazy</h3>
-  <nav class="quicklinks" id="samQuicklinks" aria-label="Rychlé odkazy projektu Bezpečně se Samem">
-    <a href="https://zachranar.tatovacesta.cz/" target="_blank" rel="noopener">Web Bezpečně se Samem</a>
-    <a href="volunteer">Aplikace — pracovní plocha</a>
-    <a href="#obsah">Obsah a aplikace</a>
-    <a href="#menu">Menu webu</a>
-    <a href="#presmerovani">Přesměrování</a>
-    <a href="volunteer">Novinky a obsah</a>
-    <a href="web-admin">Web — editor a Puck</a>
-    <a href="admin" aria-current="page">Synthesis Control</a>
-    <a href="#web">Přehled webu</a>
-    <a href="#provoz">Provoz a stav služeb</a>
-  </nav>
   <div id="projectSummary"></div>
-  <div class="row" style="margin:10px 0">
-    <button type="button" id="projectDetailBtn">Detail projektu a členství</button>
-  </div>
   <h3>Počty projektu</h3>
   <div class="cards" id="cards"></div>
+  <h3>Nastavení projektu</h3>
+  <p class="muted" style="margin:0 0 4px">Všechno k tomuto projektu na jednom místě, seskupené podle smyslu. Klik na kartu otevře příslušnou část.</p>
+  <div id="projectGroups"></div>
   <div id="samOverviewExtra">
   <h3>Zdraví služeb a verze</h3>
   <div class="health" id="healthCards"></div>
@@ -1621,8 +1613,8 @@ ${MENU_HTML}
 </section>
 
 <section class="panel" id="featuresBox" data-section="prepinace" hidden>
-  <h2>Funkce projektu <button type="button" class="chip" data-help-topic="prepinace">? Přepínače</button></h2>
-  <p class="muted" style="margin:4px 0 0">Rozsah přepínačů je <b>jen tento projekt</b> a všechny jeho instalace — ne globálně, ne jiný projekt a ne jednotlivá licence ani instalace. Aplikace si přepínače obnoví při startu, návratu do popředí a každých 15 minut. Zobrazený stav je potvrzený stav ze serveru; neuložená změna je označená. Citlivá funkce jde změnit jen po potvrzení v dialogu s dopady.</p>
+  <h2>Přepínače funkcí</h2>
+  <p class="muted" style="margin:4px 0 0">Přepínače platí jen pro tento projekt. Podrobnosti v Detailu řádku a nápovědě.</p>
   <p id="featuresSync" role="status" style="margin:6px 0 10px;font-weight:600"></p>
   <div id="features"></div>
   <h3>Audit změn přepínačů</h3>
@@ -1645,7 +1637,7 @@ ${MENU_HTML}
 </dialog>
 
 <section class="panel" id="samLicensesBox" data-section="licence" data-project="sam" hidden>
-  <h2>Licence podle typu užívání — Bezpečně se Samem <button type="button" class="chip" data-help-topic="licence">? Licence</button></h2>
+  <h2>Licence podle typu užívání — Bezpečně se Samem</h2>
   <p class="muted">Domácí licence je okamžitě dostupná při registraci (5 profilů zdarma). Škola, kroužek a jiná organizace až po schválení administrátorem; škola se registruje školním e-mailem na doméně školy a ověření e-mailu je povinné. Vše zdarma, žádný poplatek. Školní licence: více učitelů pod jednou školou (např. 10 učitelů × 30 žáků), limit na učitele/třídu.</p>
   <p id="samLicensesState" role="status" style="font-weight:600"></p>
   <h3>Limity profilů podle typu užívání</h3>
@@ -1682,7 +1674,7 @@ ${MENU_HTML}
 </section>
 
 <section class="panel" id="installationsBox" data-section="licence" hidden>
-  <h2>Licenční klíče (instalace) <button type="button" class="chip" data-help-topic="licence">? Licence</button></h2>
+  <h2>Licenční klíče (instalace)</h2>
   <p class="muted">Aktivní licenční klíče jsou pseudonymní instalace. Neobsahují jméno, adresu, polohu ani údaje dítěte.</p>
   <div class="toolbar">
     <div class="field"><label for="installationSearch">Hledat instalaci</label>
@@ -1701,8 +1693,8 @@ ${MENU_HTML}
 </section>
 
 <section class="panel" id="apiKeysBox" data-section="apiklice" hidden>
-  <h2>Synthesis API klíče projektu <button type="button" class="chip" data-help-topic="api-klice">? Scopes a rotace</button></h2>
-  <p class="muted">Server-to-server identita projektu. Hodnota klíče se ukazuje právě jednou při vytvoření. <button type="button" class="chip" data-help-topic="pripojeni-api-klic">? Připojení krok za krokem</button> <button type="button" class="chip" data-help-topic="capability-openapi">? Capability a OpenAPI</button></p>
+  <h2>Synthesis API klíče projektu</h2>
+  <p class="muted">Server-to-server identita projektu. Hodnota klíče se ukazuje právě jednou při vytvoření.</p>
   <p class="muted">Kontrakt API pro bránu Sofie a projekty: <a href="v1/openapi.json" target="_blank" rel="noopener">OpenAPI /v1/openapi.json</a> (za přihlášením/klíčem, není veřejný). Co projekt umí přes bránu, ukazuje capability manifest v detailu projektu; manifest sám nic nepovoluje.</p>
   <details class="help"><summary>Co je API klíč a kam patří</summary><div class="helpbody">
     <p>Není to licenční klíč instalace ani přihlášení člověka — admin účet a RBAC oprávnění platí zvlášť a klíč projektu člověku práva nedává. V seznamu je jen prefix, scopes a stav; v databázi je jen hash hodnoty.</p>
@@ -1732,18 +1724,23 @@ ${MENU_HTML}
 
 <section class="panel" id="agentTokensBox" data-section="agenttokeny" hidden>
   <h2>Agenti a konektory</h2>
-  <p class="muted"><button type="button" class="chip" data-help-topic="konektor-co-je">? Co konektor je</button> <button type="button" class="chip" data-help-topic="konektor-pripojeni">? Připojení krok za krokem</button> <button type="button" class="chip" data-help-topic="konektor-politika">? Politika a tvrdé zákazy</button> <button type="button" class="chip" data-help-topic="konektor-schranka">? Schránka zpráv</button> <button type="button" class="chip" data-help-topic="role-sofie">? Role Sofie</button></p>
-  <p class="muted">Čtvrtá identita pro AI agenta (Sofii) a dobrovolníky s vlastním Muse. Token není projektový API klíč, licence ani přihlášení člověka. Hodnota se ukazuje právě jednou při vytvoření nebo rotaci a jen tam jde zkopírovat; v databázi je jen hash a v seznamu se hodnota nikdy nezobrazuje. Dobrovolníka vybíráte ze seznamu — ID ani e-mail se ručně nepíšou, e-mail se po výběru doplní sám a je jen ke čtení.</p>
-  <p class="muted">OAuth ani MCP v této verzi nejsou: patří do samostatné větve 1.20.18, která čeká nezávislý bezpečnostní audit a po něm rebase. Tady proto žádné OAuth tlačítko ani granty nenajdete — připojení běží dál přes agentní token.</p>
-
-  <h3>Přehled</h3>
-  <div class="cards" id="agentOverviewCards" aria-live="polite">
+  <p class="muted">Tokeny pro Muse a další agenty. Hodnota tokenu se ukazuje jen jednou při vytvoření; podrobnosti jsou v nápovědě.</p>
+  <div class="row" id="agentStepButtons" role="group" aria-label="Akce agentů a konektorů">
+    <button type="button" class="primary" data-agent-step-btn="create">+ Nový token</button>
+    <button type="button" data-agent-step-btn="registrace">Registrovat osobu</button>
+    <button type="button" data-agent-step-btn="schvaleni">Schválení</button>
+    <button type="button" data-agent-step-btn="schranka">Schránka</button>
+    <button type="button" data-agent-step-btn="politika">Politika a onboarding</button>
+  </div>
+  <div id="agentListWrap">
+  <div class="cards" id="agentOverviewCards" aria-live="polite" style="margin-top:12px">
     <div class="card"><b>…</b><span>Načítám přehled tokenů a schválení…</span></div>
   </div>
+  </div>
 
-  <div class="agent-section onboarding" id="agentOnboardingSection" data-tabpart="lide:agenti">
-    <h3><span class="step" aria-hidden="true">1</span> Onboarding dobrovolníků ke konektoru</h3>
-    <p class="section-lead">Schvaluje jen neomezený administrátor přihlášený e-mailem a heslem. Vyberte dobrovolníka ze seznamu: způsobilost (role, e-smlouva, školení) i preset práv ověří server u backendu Sama. Nezpůsobilí jsou v seznamu označení s důvodem a pro schválení nejdou vybrat. Schválení určuje maximální práva (preset role předzaškrtnutý, zúžení možné, nad preset nejde), projekt jen Bezpečně se Samem, štítek klienta, maximální expiraci tokenu a platnost schválení. Dobrovolník si token vydá sám na stránce Můj Muse konektor; hodnotu vidíte nikdy, jen metadata. Zneplatnění schválení okamžitě zneplatní i jeho samoobslužný token. Vstup pro dobrovolníka i jeho Muse je veřejná stránka /muse (alias /connect).</p>
+<div class="agent-section onboarding" id="agentOnboardingSection" data-agent-step="schvaleni politika" hidden>
+    <h3>Schválení onboardingu dobrovolníků</h3>
+    <p class="section-lead">Schválení dobrovolníka ke konektoru; token si pak vydá sám.</p>
     <form id="agentOnboardingForm" class="subform">
       <div class="vol-picker" id="onboardingPicker">
         <div class="field"><label for="onboardingPickerSearch">Vyberte dobrovolníka ze seznamu</label>
@@ -1775,9 +1772,9 @@ ${MENU_HTML}
     <div id="agentOnboardingList"></div>
   </div>
 
-  <div class="agent-section create" id="agentTokenCreateSection" data-tabpart="lide:agenti">
-    <h3><span class="step" aria-hidden="true">2</span> Vytvoření a úprava tokenu</h3>
-    <p class="section-lead">Vyberte osobu (dobrovolníka ze seznamu, nebo člena týmu jako AI agenta), roli Muse a projekty — práva tokenu se odvodí z role podle nejmenšího přístupu a ukážou se čitelně česky. Ruční doladění scopes je pokročilá volba jen pro neomezeného administrátora. Vytváří, rotuje a zneplatňuje jen neomezený administrátor.</p>
+  <div class="agent-section create" id="agentTokenCreateSection" data-agent-step="create" hidden>
+    <h3>Nový token</h3>
+    <p class="section-lead">Vyberte osobu, roli a projekty; práva se odvodí z role.</p>
     <form id="agentTokenForm" class="subform">
       <div class="formgrid">
         <div class="field"><label for="agentTokenName">Jméno konektoru (vygeneruje se automaticky)</label>
@@ -1833,9 +1830,9 @@ ${MENU_HTML}
     <div id="agentTokenOnce" hidden></div>
   </div>
 
-  <div class="agent-section" id="volunteerRegSection" data-tabpart="lide:agenti">
+  <div class="agent-section" id="volunteerRegSection" data-agent-step="registrace" hidden>
     <h3>Registrace dobrovolníků a licence osob</h3>
-    <p class="section-lead">Dobrovolník se může registrovat přímo v Controlu na <a href="/dobrovolnik-registrace">/dobrovolnik-registrace</a> (jméno, e-mail, souhlas, čeká na schválení), nebo ho správce převezme z existující registrace v projektu (např. Táta má právo) — skutečné jméno se převezme do neveřejného jména, bez dětských dat a bez hesla z projektu. Schválením vznikne dobrovolnická licence, u člena týmu licence člena týmu; odvolání licence zneplatní token a přístup všude. Licence nikdy nedává přístup k datům nad roli.</p>
+    <p class="section-lead">Registrace na /dobrovolnik-registrace, nebo převzetí z registrace projektu níže.</p>
     <form id="volunteerFromProjectForm" class="subform"><div class="formgrid">
       <div class="field"><label for="vfpName">Skutečné jméno osoby z registrace projektu</label>
       <input id="vfpName" type="text" maxlength="80" required></div>
@@ -1850,9 +1847,9 @@ ${MENU_HTML}
     <div id="volunteerRegList"></div>
   </div>
 
-  <div class="agent-section list" id="agentTokenListSection" data-tabpart="lide:agenti">
-    <h3><span class="step" aria-hidden="true">3</span> Seznam tokenů</h3>
-    <p class="section-lead">Jen metadata: prefix, práva, projekty a stav, seskupené podle osoby a klienta. Hodnota tokenu se tady nezobrazuje a nejde zkopírovat — ztracený token rotujte, nebo vytvořte nový a starý zneplatněte. Kliknutím na osobu otevřete její detail.</p>
+  <div class="agent-section list" id="agentTokenListSection">
+    <h3>Seznam tokenů</h3>
+    <p class="section-lead">Seznam tokenů; hodnota tokenu se tu nikdy nezobrazuje.</p>
     <div class="toolbar">
       <div class="field"><label for="agentTokenSearch">Hledat osobu nebo klienta</label>
       <input id="agentTokenSearch" type="search" autocomplete="off" placeholder="Jméno, e-mail, název, klient, prefix…"></div>
@@ -1868,13 +1865,14 @@ ${MENU_HTML}
     <div id="agentTokensList"></div>
   </div>
 
-  <div class="agent-section person" id="agentPersonSection" data-tabpart="lide:agenti" hidden>
-    <h3><span class="step" aria-hidden="true">4</span> Detail osoby</h3>
+  <div class="agent-section person" id="agentPersonSection" hidden>
+    <h3>Detail osoby</h3>
     <div id="agentPersonDetail" aria-live="polite"></div>
   </div>
 
-  <div class="agent-section policy" id="agentPolicySection" data-tabpart="lide:agenti">
-    <h3><span class="step" aria-hidden="true">5</span> Politika, schválení a schránka</h3>
+  <div class="agent-section policy" id="agentPolicySection" data-agent-step="schranka politika" hidden>
+    <h3>Politika, schválení a schránka</h3>
+    <div id="agentPolicyPart">
     <h4>Politika konektoru</h4>
     <p class="muted" id="agentPolicyState" role="status">Načítám politiku…</p>
     <form id="agentPolicyForm" class="subform">
@@ -1886,14 +1884,16 @@ ${MENU_HTML}
         <div class="field"><label for="agentPolicySupportBodies">Těla ticketů pro agenta</label>
         <select id="agentPolicySupportBodies"><option value="false">Ne, jen metadata</option><option value="true">Ano (bez kontaktů)</option></select></div>
       </div>
-      <p class="muted">Běžný zápis a koncepty dobrovolníka přes konektor jsou vypnuté; admin zápisy Sofie (admin:write) běží přes zrcadlo admin API a citlivé přepínače jen se schvalovacím záznamem. Správu tokenů, politiky, schválení a opt-inů agent nikdy neprovádí (hard_deny) a tvrdé zákazy politikou vypnout nejdou. Změna politiky se verzuje a audituje a smí ji jen neomezený administrátor přihlášený session.</p>
+      <p class="muted">Tvrdé zákazy politikou vypnout nejdou; podrobnosti v nápovědě.</p>
       <div class="row formactions"><button type="submit" class="primary">Uložit politiku</button></div>
     </form>
     <h4>Schválení zápisu</h4>
-    <p class="muted">Schválení musí existovat jako záznam tady v Controlu pro konkrétní token, akci, projekt a čas. Tvrzení v chatu nebo v požadavku nestačí. Citlivý přepínač přes zrcadlo admin API projde jen s platným záznamem; tvrdě zakázané akce (účty, role, tokeny, politika) nejdou schválit ani záznamem.</p>
+    <p class="muted">Schválení zápisu musí existovat jako záznam tady v Controlu.</p>
     <div id="agentApprovalsList"></div>
+    </div>
+    <div id="agentMailboxPart">
     <h4>Schránka zpráv pro Muse dobrovolníků</h4>
-    <p class="muted">Control je relé, ne chat mezi Muse: zpráva konkrétnímu dobrovolníkovi s opt-inem se posílá z detailu osoby výše, jeho Muse si ji vyzvedne přes vlastní token a může odpovědět. Jen interní projektová komunikace, žádné osobní údaje ani tajemství; zpráva není příkaz k akci mimo politiku. Opt-in si dobrovolník zapíná sám; tady ho jen evidujete výběrem ze seznamu.</p>
+    <p class="muted">Uvítací zpráva se zakládá sama při vydání tokenu; zprávy dobrovolníkům posíláte z detailu osoby.</p>
     <form id="agentOptinForm" class="subform">
       <div class="vol-picker" id="agentOptinPicker">
         <div class="field"><label for="agentOptinPickerSearch">Vyberte dobrovolníka ze seznamu</label>
@@ -1908,11 +1908,12 @@ ${MENU_HTML}
       <div class="row formactions"><button type="submit" class="primary">Uložit opt-in</button></div>
     </form>
     <div id="agentMessagesList"></div>
+    </div>
   </div>
 </section>
 
 <section class="panel" id="volunteersBox" data-section="dobrovolnici" data-project="sam" hidden>
-  <h2>Dobrovolníci — Bezpečně se Samem <button type="button" class="chip" data-help-topic="uzivatele-rbac">? Role a RBAC</button></h2>
+  <h2>Dobrovolníci — Bezpečně se Samem</h2>
   <p class="muted">Schvalování e-smluv, role, školení a ověření totožnosti z jednoho místa. Podaná e-smlouva čeká na schválení; aktivní je až schválená a teprve pak lze udělit roli. Žádná role neopravňuje ke kontaktu s dítětem.</p>
   <p id="volunteersState" role="status" style="font-weight:600"></p>
   <div id="volunteersCounts" class="cards"></div>
@@ -1945,7 +1946,7 @@ ${MENU_HTML}
 </section>
 
 <section class="panel" id="usersBox" data-section="uzivatele" data-project="sam" hidden>
-  <h2>Uživatelé a účty <button type="button" class="chip" data-help-topic="uzivatele-rbac">? Role a RBAC</button></h2>
+  <h2>Uživatelé a účty</h2>
   <p class="muted">Jen účty v mezích RBAC: e-mail, role, ověření e-mailu, typ užívání a dobrovolnická role. Dětské profily, synchronizovaná data ani hovory tu nejsou a administrátor je přes Control nevidí. Změna role vyžaduje potvrzení; administrátorem může být jen ověřený účet a posledního administrátora nejde snížit.</p>
   <p id="usersState" role="status" style="font-weight:600"></p>
   <form class="toolbar" id="usersFilter">
@@ -1961,7 +1962,7 @@ ${MENU_HTML}
 </section>
 
 <section class="panel" id="ticketsBox" data-section="tickety" data-project="sam" hidden>
-  <h2>Tickety a podněty <button type="button" class="chip" data-help-topic="podpora">? Podpora</button></h2>
+  <h2>Tickety a podněty</h2>
   <p id="ticketsState" role="status" style="font-weight:600"></p>
   <div data-tabpart="podpora:tickety podpora:podnety podpora:sablony">
   <h3>Přehled podpory</h3>
@@ -1982,12 +1983,12 @@ ${MENU_HTML}
   </form>
   <div id="ticketsList"></div>
   </div>
-  <div data-tabpart="podpora:sablony">
+  <div data-tabpart="podpora:sablony podpora:tickety">
   <h3>Šablony odpovědí podpory</h3>
   <p class="muted">Předvyplněné texty odpovědí CZ+SK. Vidí a používá je jen účet s oprávněním odpovídat na tickety (tickets.reply) na ploše Aplikace; zakládat, upravovat a archivovat je smí jen vyšší role — tady administrátor Controlu, na ploše Aplikace administrátor dobrovolníků (tickets.templates.manage). Do šablony nepatří žádné osobní údaje, povolené placeholdery jsou jen {{cislo_ticketu}} a {{nazev_aplikace}}. Šablona nic sama neposílá: odpověď odejde až po potvrzení řešitele jen dospělému odesílateli ticketu přes systém, nikdy dítěti. Mutace se auditují bez obsahu šablony.</p>
   <div id="ticketTemplatesBox"></div>
   </div>
-  <div data-tabpart="podpora:podnety">
+  <div data-tabpart="podpora:podnety podpora:tickety">
   <h3>Podněty rodičů</h3>
   <p class="muted">Veřejně se ukáže jen schválený podnět se souhlasem se zveřejněním, vždy bez kontaktu. Kontakt je vidět jen u čekajících a po rozhodnutí se smaže.</p>
   <form class="toolbar" id="feedbackFilter">
@@ -2002,7 +2003,7 @@ ${MENU_HTML}
 </section>
 
 <section class="panel" id="statsBox" data-section="statistiky" data-project="sam" hidden>
-  <h2>Statistiky <button type="button" class="chip" data-help-topic="statistiky">? Statistiky</button></h2>
+  <h2>Statistiky</h2>
   <p class="muted">Jen anonymní souhrny. Rozpad podle scénáře a zdroje je prahovaný k=5: malé skupiny se slučují do „ostatní“, aby nešlo nepřímo identifikovat návštěvníka. Žádná jména, adresy ani údaje dětí.</p>
   <div class="row"><button type="button" id="statsExport">Exportovat statistiky do CSV</button></div>
   <p class="muted" style="margin:4px 0 0">CSV obsahuje tytéž anonymní souhrny s prahem k=5 (buňky 1–4 jsou v souboru potlačené na „&lt;5“), žádné osobní údaje, dětské profily ani hovory. Export se zapíše do auditu bez obsahu.</p>
@@ -2017,7 +2018,7 @@ ${MENU_HTML}
 
 
 <section class="panel" id="contentBox" data-section="obsah" data-project="sam" hidden>
-  <h2>Obsah a aplikace — Bezpečně se Samem <button type="button" class="chip" data-help-topic="obsah">? Obsah a publikace</button></h2>
+  <h2>Obsah a aplikace — Bezpečně se Samem</h2>
   <p class="muted">Vše pro Sama z jednoho místa: co se obsluhuje přímo v Controlu, co na plochách Aplikace/Web téhož systému (společné účty, role a audit; vyžadují účet Sama s oprávněním) a co zatím z Controlu upravit nejde.</p>
   <p class="muted">Plný přehled a přístup má neomezený administrátor (všechny projekty); omezený účet jen přidělené projekty, server to vynucuje. Každá mutace se audituje. Brány pro děti se nemění: freeCall i safetyExit zůstávají výchozí vypnuté a citlivé, žádný soukromý kontakt s dítětem, profily/hovory/trezor v Controlu nejsou.</p>
 
@@ -2077,7 +2078,7 @@ ${MENU_HTML}
 </section>
 
 <section class="panel" id="menuBox" data-section="menu" hidden>
-  <h2>Menu webu <button type="button" class="chip" data-help-topic="obsah">? Menu a publikace</button></h2>
+  <h2>Menu webu</h2>
   <p class="muted">Menu vybraného projektu v Controlu (klíč + jazyk, strom do hloubky 4). Každá změna se audituje; web si menu načte přes veřejné API projektu, vykreslení zajišťuje web. Prvky stránek upravuje editor webu (odkaz dole).</p>
   <p class="muted">Projekt: <b id="menuProjectLabel">Bezpečně se Samem</b> (vybraný projekt).</p>
   <p id="menuState" role="status" style="font-weight:600"></p>
@@ -2123,7 +2124,7 @@ ${MENU_HTML}
 </section>
 
 <section class="panel" id="redirectsBox" data-section="presmerovani" hidden>
-  <h2>Přesměrování <button type="button" class="chip" data-help-topic="obsah">? Přesměrování</button></h2>
+  <h2>Přesměrování</h2>
   <p class="muted">Přesměrování vybraného projektu v Controlu. Každá změna se audituje, server odmítne duplicity a smyčky; web si pravidlo ověří přes veřejné API projektu, vynucení na adrese zajišťuje web/server projektu.</p>
   <p class="muted">Projekt: <b id="redirectProjectLabel">Bezpečně se Samem</b> (vybraný projekt).</p>
   <p id="redirectState" role="status" style="font-weight:600"></p>
@@ -2179,8 +2180,8 @@ ${MENU_HTML}
 </section>
 
 <section class="panel" id="operationsBox" data-section="provoz" hidden>
-  <h2>Provoz a stav služeb <button type="button" class="chip" data-help-topic="provoz">? Provoz</button></h2>
-  <p class="muted">Jednotný provozní přehled Synthesis: stav a verze služeb z týchž kontrol jako veřejná stránka <a href="https://status.tatovacesta.cz" target="_blank" rel="noopener">status.tatovacesta.cz</a>, s časem kontroly. Ukazuje se jen stav, verze a čas — žádná tajemství, žádné údaje o serveru a žádná osobní ani dětská data.</p>
+  <h2>Stav</h2>
+  <p class="muted">Stav a verze služeb, každá jednou. Podrobnosti jsou v nápovědě.</p>
   <p id="operationsState" role="status" style="font-weight:600">Načítám stav služeb…</p>
   <div class="opsummary" id="operationsSummary" hidden></div>
   <div class="svcgrid" id="serviceCards"></div>
@@ -2188,28 +2189,37 @@ ${MENU_HTML}
     <button type="button" class="primary" id="operationsRefresh">Zkontrolovat znovu</button>
     <a class="btnlink" href="https://status.tatovacesta.cz" target="_blank" rel="noopener">Veřejná stránka stavu služeb</a>
   </div>
-  <h3>Lehká diagnostika</h3>
-  <p class="muted">Verze, zdraví a poslední chyby jen jako druh události a čas, bez aktérů, kontaktů a obsahu. Hluboká diagnostika se tu nedělá.</p>
+  <div class="pgroupgrid" style="margin-top:14px">
+    <button type="button" class="pcard" id="gatewayToggle" aria-expanded="false">
+      <b>Brána projektů</b>
+      <span class="muted">Přímé napojení projektů přes Control. Klik rozbalí přehled brány.</span>
+    </button>
+    <button type="button" class="pcard" id="diagnosticsToggle" aria-expanded="false">
+      <b>Diagnostika a bezpečnostní souhrn</b>
+      <span class="muted">Verze, zdraví, poslední chyby a citlivé přepínače. Klik rozbalí.</span>
+    </button>
+  </div>
+  <div id="diagnosticsWrap" hidden>
+  <h3>Diagnostika</h3>
   <div id="diagnosticsBox"></div>
   <h3>Bezpečnostní souhrn</h3>
   <div id="operationsSecurity"></div>
   <div class="row" style="margin-top:12px">
-    <button type="button" data-goto-global="bezpecnost">Bezpečnostní přehled citlivých přepínačů a audit</button>
+    <button type="button" data-goto-global="bezpecnost">Bezpečnost a audit</button>
+  </div>
   </div>
 </section>
 
 <section class="panel" id="gatewayBox" data-section="brana" hidden>
-  <h2>Brána projektů (etapa 2) <button type="button" class="chip" data-help-topic="brana-projektu">? Brána projektů</button></h2>
-  <p class="muted">Provozní centrum čtecí brány: Control je jediná brána, projekty se napojují přes API a Sofie mluví jen s Controlem; VPS zůstává jen na nasazení schválených verzí. Tenhle první balíček etapy 2 je jen čtení a zjišťování — brána sama nic nezapisuje, neaktivuje, nepublikuje ani nenasazuje. Žádná dětská data ani tajemství.</p>
+  <h2>Brána projektů</h2>
+  <p class="muted">Připojení projektů přes Control, jen čtení. Podrobnosti v detailu projektu a nápovědě.</p>
   <p id="gatewayState" role="status" style="font-weight:600">Načítám bránu projektů…</p>
   <div class="opsummary" id="gatewaySummary" hidden></div>
-  <h3>Projekty a capability</h3>
-  <p class="muted">Jen projekty podle vašeho oprávnění. Připravujeme znamená registrovaný, ale veřejně neaktivní projekt; skrytá karta se veřejně neukazuje a viditelnost není aktivace.</p>
+  <h3>Projekty</h3>
   <div id="gatewayProjects"></div>
-  <h3>Stav služeb ekosystému</h3>
-  <div class="svcgrid" id="gatewayServices"></div>
-  <h3>Co brána umí a neumí</h3>
-  <div id="gatewayCanCannot"></div>
+  <p class="muted" id="gatewayHealthLine"></p>
+  <div class="row"><button type="button" id="gatewayCanToggle" aria-expanded="false">Co brána umí a neumí</button></div>
+  <div id="gatewayCanCannot" hidden></div>
   <div class="row">
     <button type="button" class="primary" id="gatewayRefresh">Načíst znovu</button>
     <button type="button" data-goto-global="provoz">Stav služeb a diagnostika</button>
@@ -2217,7 +2227,7 @@ ${MENU_HTML}
 </section>
 
 <section class="panel" id="webBox" data-section="web" data-project="sam" hidden>
-  <h2>Přehled webu — Bezpečně se Samem <button type="button" class="chip" data-help-topic="obsah">? Web a publikace</button></h2>
+  <h2>Přehled webu — Bezpečně se Samem</h2>
   <p class="muted">Přehled webu místo pouhého rozcestníku: seznam stránek CZ/SK, jejich prvky, koncepty, právní stránky a SEO. Každá stránka a každý prvek se upravuje v editoru webu (koncept → schválení jiným editorem → publikace, historie revizí); tady se nic přímo nepublikuje. Právní texty smí měnit a publikovat jen administrátor s výslovným potvrzením a aktuální verzí podmínek — čtyřoči se neobcházejí.</p>
   <p id="webState" role="status" style="font-weight:600">Načítám přehled webu…</p>
   <div class="cards" id="webCards"></div>
@@ -2247,15 +2257,13 @@ ${MENU_HTML}
 </section>
 
 <section class="panel" id="securityBox" data-section="bezpecnost" hidden>
-  <h2>Provoz a audit <button type="button" class="chip" data-help-topic="bezpecnost-identity">? Čtyři identity</button> <button type="button" class="chip" data-help-topic="audit">? Audit</button></h2>
-  <p class="muted">Každá mutace v Controlu i na backendu se audituje (kdo, co, nad čím) bez obsahu zpráv, kontaktů a tajemství. Dobrovolník vidí jen svou práci podle oprávnění a žádná role neopravňuje ke kontaktu s dítětem; dětské profily, hovory, sync ani trezor v Controlu nejsou.</p>
+  <h2>Bezpečnost a audit</h2>
   <div data-tabpart="provoz:bezpecnost">
   <h3>Bezpečnostní přehled citlivých přepínačů</h3>
-  <p class="muted">Potvrzený stav ze serveru pro projekty, na které máte oprávnění: zapnuto/vypnuto, výchozí stav a upozornění, když je citlivá funkce nad výchozím nastavením. Změna jde jen v Licence a klíče › Přepínače funkcí vybraného projektu po potvrzení s dopady; freeCall, safetyExit ani převod profilů se tímto přehledem nezapínají a verdikt BLOCKED pro veřejnou betu trvá.</p>
   <div id="sensitiveSummary"></div>
   <div id="sensitiveFeatures"></div>
   </div>
-  <div data-tabpart="provoz:audit">
+  <div data-tabpart="provoz:audit provoz:bezpecnost">
   <h3>Audit Controlu</h3>
   <form class="toolbar" id="controlAuditFilter">
     <div class="field"><label for="controlAuditAction">Akce obsahuje</label>
@@ -2265,7 +2273,6 @@ ${MENU_HTML}
     <button type="submit" class="primary">Filtrovat</button>
     <button type="button" id="controlAuditExport">Exportovat audit do CSV</button>
   </form>
-  <p class="muted" style="margin:4px 0 0">CSV respektuje aktivní filtr akce a hledání (nejvýš 1000 záznamů), je bez tajemství a chráněné proti spuštění vzorců v tabulkovém procesoru. Export se zapíše do auditu.</p>
   <ul class="audit" id="controlAuditList"></ul>
   <div id="backendAuditWrap" hidden>
   <h3>Audit backendu Bezpečně se Samem</h3>
@@ -2283,10 +2290,11 @@ ${MENU_HTML}
 </section>
 
 <section class="panel" id="settingsBox" data-section="nastaveni" hidden>
-  <h2>Nastavení <button type="button" class="chip" data-help-topic="nastaveni-systemu">? Pozvánky a retence</button> <button type="button" class="chip" data-help-topic="ucet-session">? Můj účet</button></h2>
+  <h2>Nastavení</h2>
+  <p class="muted">Systém, backend, admin účty a můj účet jako kroky níže.</p>
   <p class="muted">Globální nastavení pro všechny projekty: admin účty, pozvánky, oprávnění k projektům a váš účet. Nový projekt se zakládá v sekci Projekty. Nastavení backendu Bezpečně se Samem je v Licence a klíče › Nastavení backendu projektu Bezpečně se Samem.</p>
   <div id="samSettingsWrap" data-tabpart="provoz:backend provoz:nastaveni" hidden>
-  <div data-tabpart="provoz:backend">
+  <div data-tabpart="provoz:backend provoz:nastaveni">
   <h3>Nastavení backendu Bezpečně se Samem</h3>
   <p class="muted">Stav konfigurace jen jako „nastaveno / nenastaveno“ — hodnoty tajemství se nikdy nezobrazují. Přepínače funkcí se mění v Licence a klíče › Přepínače funkcí, limity profilů v Licence a klíče › Licence.</p>
   <p id="settingsState" role="status" style="font-weight:600"></p>
@@ -2356,8 +2364,8 @@ ${MENU_HTML}
   <h4>Čekající a minulé pozvánky</h4>
   <div id="invitesList"></div>
   </div>
-  <div data-tabpart="provoz:muj-ucet">
-  <h3>Účet administrátora</h3>
+  <div data-tabpart="provoz:muj-ucet provoz:nastaveni">
+  <h3>Můj účet</h3>
   <p class="muted">Změna hesla a session vašeho účtu Controlu. Heslo se nikam neukládá v čitelné podobě a do auditu se zapisuje jen to, že ke změně došlo. Po změně hesla se ostatní session odhlásí.</p>
   <p id="accountState" role="status" style="font-weight:600"></p>
   <form id="passwordForm">
@@ -2403,7 +2411,8 @@ ${MENU_HTML}
       <select id="densityPref"><option value="comfortable">Pohodlná</option><option value="compact">Kompaktní</option></select></div>
     </div>
     <h3>Co je nového</h3>
-    <div id="changelogBox"></div>
+    <div class="row"><button type="button" id="changelogToggle" aria-expanded="false">Zobrazit přehled změn verzí</button></div>
+    <div id="changelogBox" hidden></div>
   </div>
   <article class="helptopic" id="helpTopic" hidden>
     <div class="row"><button type="button" id="helpBack">← Všechna témata</button></div>
@@ -2525,9 +2534,7 @@ function renderProjectSummary() {
   if (!prod) return;
   if (prod.description) box.appendChild(el("p", prod.description, "muted"));
   box.appendChild(el("p",
-    "Stav projektu: " + (prod.status === "archived" ? "archivovaný" : prod.status === "prepared" ? "připravený — veřejně neaktivní" : "aktivní") +
-    " · ID " + prod.productId +
-    (prod.updatedAt ? " · naposledy upraven " + fmtDate(prod.updatedAt) : ""),
+    "Stav: " + (prod.status === "archived" ? "Archivovaný" : prod.status === "prepared" ? "Připravujeme" : "Aktivní"),
     "muted"));
 }
 function renderOverview(o) {
@@ -2537,16 +2544,21 @@ function renderOverview(o) {
   })[0] || {};
   var cards = document.getElementById("cards");
   cards.textContent = "";
-  [["Instalací celkem", mine.installationsTotal],
+  var countPairs = [["Instalací celkem", mine.installationsTotal],
    ["Aktivních za 30 dní", mine.installationsActive30d],
-   ["Zneplatněných", mine.revoked]].forEach(function (pair) {
+   ["Zneplatněných", mine.revoked]]
+    .filter(function (pair) { return Number(pair[1]) > 0; });
+  if (!countPairs.length) {
+    cards.appendChild(el("p", "Zatím žádné instalace.", "muted"));
+  }
+  countPairs.forEach(function (pair) {
     var card = el("div", null, "card");
     card.appendChild(el("b", String(pair[1] == null ? "—" : pair[1])));
     card.appendChild(el("span", pair[0]));
     cards.appendChild(card);
   });
   renderProjectSummary();
-  renderQuickActions();
+  renderProjectGroups();
   renderOverviewAttention();
   document.getElementById("overview").dataset.ready = "1"; showCategory(currentCategory, true);
 }
@@ -2585,6 +2597,14 @@ function renderProjectTable(visible, statsById) {
   body.textContent = ""; pager.textContent = "";
   var perPage = 10;
   var pages = Math.max(1, Math.ceil(visible.length / perPage));
+  var tableWrap = document.getElementById("projectTableWrap");
+  var tableToggle = document.getElementById("projectTableToggle");
+  if (tableWrap && products.length > 12 && tableWrap.hidden &&
+      !(tableToggle && tableToggle.dataset.userClosed)) {
+    tableWrap.hidden = false;
+    if (tableToggle) tableToggle.setAttribute("aria-expanded", "true");
+  }
+  pager.hidden = pages <= 1;
   if (projectPage > pages) projectPage = pages;
   var slice = visible.slice((projectPage - 1) * perPage, projectPage * perPage);
   slice.forEach(function (prod) {
@@ -2647,7 +2667,7 @@ function renderBulkState() {
     state.textContent = ownScope !== "all"
       ? "Hromadné akce smí jen neomezený administrátor; váš účet je omezený, proto jsou vypnuté."
       : count ? "Vybráno projektů: " + count + "."
-      : "Hromadné akce: zaškrtněte projekty v tabulce.";
+      : "Hromadné akce: zaškrtněte projekty.";
   }
   if (btn) {
     btn.disabled = ownScope !== "all" || !count;
@@ -2663,7 +2683,7 @@ function renderProjectCards() {
   var byProduct = (controlOverview && controlOverview.overview &&
     controlOverview.overview.byProduct) || [];
   if (!products.length) {
-    state.textContent = "Zatím žádný projekt, na který byste měli oprávnění. Nový projekt založí neomezený administrátor formulářem níže; pozvaný účet bez projektu žádný projekt nevidí, dokud mu ho správce nepřidá.";
+    state.textContent = "Zatím žádný projekt. Nový založí neomezený administrátor tlačítkem + Nový projekt.";
     state.className = "warn";
     renderProjectTable([], {});
     return;
@@ -2671,13 +2691,14 @@ function renderProjectCards() {
   var searchEl = document.getElementById("projectSearch");
   var statusEl = document.getElementById("projectStatusFilter");
   var attentionIds = projectAttentionIds();
+  var statusValue = statusEl ? statusEl.value : "";
   var visible = products.filter(function (prod) {
-    if (!projectMatchesFilter(prod,
-      searchEl ? searchEl.value : "", statusEl ? statusEl.value : "")) return false;
-    if (projectView === "aktivni") return !prod.status || prod.status === "active";
-    if (projectView === "pripravujeme") return prod.status === "prepared";
-    if (projectView === "pozornost") return Boolean(attentionIds[prod.productId]);
-    return true;
+    if (statusValue === "attention") {
+      if (!attentionIds[prod.productId]) return false;
+      return projectMatchesFilter(prod, searchEl ? searchEl.value : "", "");
+    }
+    return projectMatchesFilter(prod,
+      searchEl ? searchEl.value : "", statusValue);
   });
   var favs = favoriteProjects(); var recent = recentProjects();
   // Desítky projektů: statistiky a oblíbené přes Map/Set místo
@@ -2696,11 +2717,8 @@ function renderProjectCards() {
     return String(a.name).localeCompare(String(b.name), "cs");
   });
   state.textContent = visible.length === products.length
-    ? (products.length === 1
-      ? "Jeden projekt. Otevřete ho tlačítkem na kartě."
-      : "Projektů: " + products.length + ". Každý se ovládá samostatně.")
-    : "Zobrazeno " + visible.length + " z " + products.length +
-      " projektů podle hledání a filtru stavu.";
+    ? "Projektů: " + products.length + "."
+    : "Zobrazeno " + visible.length + " z " + products.length + ".";
   state.className = "muted";
   if (!visible.length) {
     box.appendChild(el("p",
@@ -2719,7 +2737,7 @@ function renderProjectCards() {
     var head = el("div", null, "phead");
     var title = el("h3", prod.name + " ");
     title.appendChild(el("span",
-      archived ? "archivovaný" : prepared ? "připravený — neaktivní" : "aktivní",
+      archived ? "Archivovaný" : prepared ? "Připravujeme" : "Aktivní",
       "badge " + (archived ? "archived" : prepared ? "prepared" : "active")));
     head.appendChild(title);
     var isFav = Boolean(favSet[prod.productId]);
@@ -2729,37 +2747,34 @@ function renderProjectCards() {
     fav.addEventListener("click", function () { toggleFavorite(prod.productId); });
     head.appendChild(fav);
     card.appendChild(head);
-    card.appendChild(el("div", prod.productId, "pid"));
-    if (prod.description) card.appendChild(el("div", prod.description, "pdesc"));
+    // 1.20.39: na kartě jen název, stav prostě česky, počet
+    // zapnutých přepínačů a pozornost. ID, popis, instalace
+    // a připojení jsou v detailu uvnitř stránky Projekt.
     card.appendChild(el("div",
-      "Instalací " + (stats.installationsTotal == null ? "—" : stats.installationsTotal) +
-      " · aktivních 30 dní " + (stats.installationsActive30d == null ? "—" : stats.installationsActive30d) +
-      " · funkcí " + on + "/" + (prod.features || []).length,
-      "pstats"));
-    var conn = connectionState(stats);
-    var connRow = el("div");
-    connRow.appendChild(el("span", conn.label, conn.cls));
-    if (stats.apiKeysUnused) connRow.appendChild(el("span",
-      " " + stats.apiKeysUnused + "× klíč bez použití přes 30 dní", "badge prepared"));
-    card.appendChild(connRow);
+      "Zapnutých funkcí " + on + " z " + (prod.features || []).length, "pstats"));
+    if (attentionIds[prod.productId]) card.appendChild(el("div",
+      "Vyžaduje pozornost", "badge prepared"));
     if (archived) card.appendChild(el("div",
-      "Nelze otevřít ani měnit. Obnovení je v detailu.", "muted"));
-    if (prepared) card.appendChild(el("div",
-      "Projekt veřejně je neaktivní do výslovné aktivace v detailu.", "muted"));
+      "Archivovaný projekt nejde otevřít; obnovení je v detailu.", "muted"));
     var row = el("div", null, "row");
     var btn = el("button",
-      archived ? "Archivovaný — nelze otevřít" : "Otevřít projekt", "primary");
+      archived ? "Detail a obnovení" : "Otevřít", "primary");
     btn.type = "button";
-    btn.disabled = archived;
     btn.setAttribute("aria-label", archived
-      ? "Projekt " + prod.name + " je archivovaný a nelze ho otevřít"
+      ? "Detail archivovaného projektu " + prod.name
       : "Otevřít projekt " + prod.name);
-    btn.addEventListener("click", function () { openProject(prod.productId); });
+    btn.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      if (archived) openProjectDetail(prod);
+      else openProject(prod.productId);
+    });
     row.appendChild(btn);
-    row.appendChild(detailButton("Detail a členství", function () {
-      openProjectDetail(prod);
-    }));
     card.appendChild(row);
+    card.addEventListener("click", function (ev) {
+      if (ev.target.closest("button")) return;
+      if (archived) openProjectDetail(prod);
+      else openProject(prod.productId);
+    });
     fragment.appendChild(card);
   });
   box.appendChild(fragment);
@@ -2948,18 +2963,20 @@ function renderFeatures() {
         var grow = el("div", null, "grow");
         var name = el("div", null, "name");
         name.appendChild(document.createTextNode(f.name + " "));
-        if (f.sensitive) name.appendChild(el("span", "citlivá", "badge sensitive"));
+        // Štítek citlivá jen u skutečně citlivých (bezpečnost
+        // dětí, synchronizace, trezor, volání, účty); běžné a
+        // nepostavené světy/hry bez štítku. Příznak v datech
+        // se nemění, potvrzení změny dál platí podle něj.
+        var trulySensitive = f.sensitive &&
+          !/^(world|game_|age_)/.test(f.key || "");
+        if (trulySensitive) name.appendChild(el("span", "citlivá", "badge sensitive"));
         if (pend) name.appendChild(el("span", " neuložená změna", "badge pending"));
         grow.appendChild(name);
-        if (f.description) grow.appendChild(el("div", f.description, "desc"));
-        grow.appendChild(el("div",
-          "Rozsah: jen tento projekt" +
-          (f.sensitive ? " · změna jen po potvrzení s dopady" : ""), "desc"));
-        grow.appendChild(el("div",
-          "Potvrzený stav: " + (f.enabled ? "zapnuto" : "vypnuto") +
-          " · verze " + (f.version == null ? "—" : f.version) +
-          (f.updatedAt ? " · poslední změna " + fmtDate(f.updatedAt) : ""),
-          "desc"));
+        if (f.description) {
+          var firstSentence = String(f.description).replace(/^Citlivé:\s*/,"").split(/(?<=[.!?])\s+/)[0];
+          grow.appendChild(el("div", firstSentence, "desc"));
+        }
+        // Rozsah, verze a dopady jsou v Detailu řádku.
         var state = el("span",
           pend ? "Ukládám…" : (shown ? "Zapnuto" : "Vypnuto"),
           "state " + (shown ? "on" : "off"));
@@ -3442,7 +3459,11 @@ function openProjectDetail(prod) {
       ["Funkce zapnuté", (prod.features || []).filter(function (f) {
         return f.enabled;
       }).length + " z " + (prod.features || []).length],
-      ["Instalací celkem", prod.installationsTotal == null ? "—" : prod.installationsTotal]
+      ["Instalací celkem", prod.installationsTotal == null ? "—" : prod.installationsTotal],
+      ["Připojení", connectionState(((controlOverview && controlOverview.overview &&
+        controlOverview.overview.byProduct) || []).filter(function (r) {
+          return r.productId === prod.productId;
+        })[0] || {}).label]
     ],
     actions: actions,
     extra: function (box) {
@@ -4034,6 +4055,8 @@ var viewMode = "home";
 var currentSection = "prehled";
 var currentTab = "";
 var currentCategory = "projekty";
+var gatewayOpen = false;
+var storeOpen = false;
 function samProjectActive() { return currentProject === SAM_PROJECT; }
 function projectName(productId) {
   var p = products.filter(function (x) { return x.productId === productId; })[0];
@@ -4068,29 +4091,21 @@ function panelsFor(sectionId, tabId) {
     "projekty/projekt": ["overview"],
     "projekty/prepinace": ["featuresBox"],
     "projekty/statistiky": ["statsBox"],
-    "projekty/rozcestnik": ["directoryBox", "storeBox"],
+    "projekty/rozcestnik": ["directoryBox"],
     "lide/dobrovolnici": ["volunteersBox"],
     "lide/uzivatele": ["usersBox"],
     "lide/agenti": ["agentTokensBox"],
-    "lide/licence": ["synthesisLicencesBox", "samLicensesBox"],
-    "lide/instalace": ["installationsBox"],
+    "lide/licence": ["synthesisLicencesBox", "samLicensesBox", "installationsBox"],
     "lide/api-klice": ["apiKeysBox"],
     "lide/admin-ucty": ["settingsBox"],
     "obsah/stranky": ["webBox"],
     "obsah/aplikace": ["contentBox"],
     "obsah/menu": ["menuBox"],
     "obsah/presmerovani": ["redirectsBox"],
-    "obsah/media": ["contentBox"],
     "podpora/tickety": ["ticketsBox"],
-    "podpora/podnety": ["ticketsBox"],
-    "podpora/sablony": ["ticketsBox"],
     "provoz/stav": ["operationsBox"],
-    "provoz/brana-projektu": ["gatewayBox"],
     "provoz/bezpecnost": ["securityBox"],
-    "provoz/audit": ["securityBox"],
     "provoz/nastaveni": ["settingsBox"],
-    "provoz/backend": ["settingsBox"],
-    "provoz/muj-ucet": ["settingsBox"],
     "provoz/napoveda": ["helpBox"]
   };
   var t = menuTab(sectionId, tabId);
@@ -4106,6 +4121,8 @@ function resolveTarget(name, tabArg) {
   // Nový tvar sekce/záložka, nová sekce, nebo stará kategorie.
   if (!name) return { section: "prehled", tab: "" };
   if (String(name).indexOf("/") > 0) {
+    var legacy = (ROZVRZENI.legacyTabs || {})[name];
+    if (legacy) return { section: legacy.section, tab: legacy.tab };
     var parts = String(name).split("/");
     return { section: parts[0], tab: parts[1] || defaultTabOf(parts[0]) };
   }
@@ -4115,7 +4132,7 @@ function resolveTarget(name, tabArg) {
   if (menuSection(name)) {
     return { section: name, tab: tabArg || defaultTabOf(name) };
   }
-  if (name === "heslo") return { section: "provoz", tab: "muj-ucet" };
+  if (name === "heslo") return { section: "provoz", tab: "nastaveni" };
   return { section: "prehled", tab: "" };
 }
 function attentionTotal() {
@@ -4159,12 +4176,16 @@ document.querySelectorAll("[data-section-link]").forEach(function (b) {
     if (active) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
     if (!isTab) b.setAttribute("aria-expanded", sec === currentSection ? "true" : "false");
-    var grey = false;
-    if (isTab) {
-      var t = menuTab(sec, b.dataset.tabLink);
-      grey = Boolean(t && t.samOnly && inProject && !samProjectActive());
+    if (!isTab) {
+      var secDef2 = menuSection(sec);
+      var hasVisible = !secDef2 || secDef2.tabs.length === 0 ||
+        secDef2.tabs.some(function (t) {
+          return !(t.perm && ownScope !== "all") &&
+            !(t.samOnly && !samProjectActive());
+        });
+      var group = b.closest(".navgroup");
+      if (group) group.hidden = !hasVisible;
     }
-    b.classList.toggle("greyed", grey);
   });
   document.querySelectorAll("[data-submenu]").forEach(function (n) {
     n.hidden = n.dataset.submenu !== currentSection;
@@ -4205,10 +4226,9 @@ document.querySelectorAll("[data-section-link]").forEach(function (b) {
   }
   var samExtra = document.getElementById("samOverviewExtra");
   if (samExtra) samExtra.hidden = !samProjectActive();
-  var samLinks = document.getElementById("samQuicklinks");
-  if (samLinks) samLinks.hidden = !samProjectActive();
+  renderProjectGroups();
   var backendAudit = document.getElementById("backendAuditWrap");
-  if (backendAudit) backendAudit.hidden = !samProjectActive() || currentTab !== "audit";
+  if (backendAudit) backendAudit.hidden = !samProjectActive() || currentTab !== "bezpecnost";
   ["menuProjectLabel", "redirectProjectLabel"].forEach(function (id) {
     var n = document.getElementById(id);
     if (n) n.textContent = currentProject ? pname : "—";
@@ -4224,18 +4244,20 @@ function renderSectionTabs() {
   if (!bar) return;
   var sec = menuSection(currentSection);
   bar.textContent = "";
-  if (!sec || sec.tabs.length < 2) { bar.hidden = true; return; }
+  var visibleTabs = sec ? sec.tabs.filter(function (t) {
+    return !(t.perm && ownScope !== "all") &&
+      !(t.samOnly && !samProjectActive());
+  }) : [];
+  if (!sec || visibleTabs.length < 2) { bar.hidden = true; return; }
   bar.hidden = false;
   sec.tabs.forEach(function (t) {
     if (t.perm && ownScope !== "all") return;
-    var b = el("button", t.planned ? t.label + " · připravujeme" : t.label);
+    // 1.20.39: část, kterou projekt nemá, se neukazuje vůbec.
+    if (t.samOnly && !samProjectActive()) return;
+    var b = el("button", t.planned && t.label.indexOf("Připravujeme") < 0 ? t.label + " · připravujeme" : t.label);
     b.type = "button";
     b.dataset.tab = t.id;
     if (t.id === currentTab) b.setAttribute("aria-current", "page");
-    if (tabIsUnavailable(currentSection, t.id) && currentProject) {
-      b.classList.add("greyed");
-      b.title = "Tuhle část má jen projekt Bezpečně se Samem.";
-    }
     b.addEventListener("click", function () {
       showCategory(currentSection, false, t.id);
       window.scrollTo(0, 0);
@@ -4273,6 +4295,7 @@ function renderRecentProjects() {
   });
 }
 function showCategory(name, keepHash, tabArg) {
+  if (name === "provoz/brana-projektu" || name === "brana") gatewayOpen = true;
   // Opakované vykreslení po načtení dat drží sekci i záložku.
   if (keepHash && name === currentCategory && currentSection) {
     name = currentSection; tabArg = currentTab;
@@ -4297,7 +4320,18 @@ function showCategory(name, keepHash, tabArg) {
   }
   var tabDef = menuTab(section, tab);
   var needsProject = Boolean(tabDef && (tabDef.project || tabDef.samOnly));
-  var unavailable = (needsProject && !currentProject) || tabIsUnavailable(section, tab);
+  // 1.20.39: část, kterou projekt nemá, se neukazuje vůbec
+  // ani jako vysvětlující panel — odkaz vede na stránku
+  // Projekt (bez vybraného projektu na seznam projektů).
+  if (tabIsUnavailable(section, tab) && currentProject) {
+    showCategory("projekty", false, "projekt");
+    return;
+  }
+  if (needsProject && !currentProject) {
+    showCategory("projekty", false, "seznam");
+    return;
+  }
+  var unavailable = false;
   var panels = panelsFor(section, tab);
   if (tabDef && tabDef.planned) {
     var pt = document.getElementById("plannedTitle");
@@ -4309,13 +4343,22 @@ function showCategory(name, keepHash, tabArg) {
     sec.hidden = Boolean(detailState) || unavailable ||
       panels.indexOf(sec.id) < 0 || !sec.dataset.ready;
   });
+  // Brána projektů je krok uvnitř Provoz › Stav (1.20.39).
+  var gwBox = document.getElementById("gatewayBox");
+  if (gwBox) gwBox.hidden = !(gatewayOpen && section === "provoz" &&
+    tab === "stav" && !detailState);
+  if (section !== "provoz" || tab !== "stav") gatewayOpen = false;
+  var storeBoxEl = document.getElementById("storeBox");
+  if (storeBoxEl) storeBoxEl.hidden = !(storeOpen &&
+    section === "projekty" && tab === "rozcestnik" && !detailState);
+  if (section !== "projekty" || tab !== "rozcestnik") storeOpen = false;
   // Části panelů podle záložky (jedno téma na obrazovku).
   var partKey = section + ":" + tab;
   document.querySelectorAll("[data-tabpart]").forEach(function (n) {
     var parts = n.dataset.tabpart.split(/\s+/);
     if (parts.indexOf(partKey) >= 0) {
       if (n.id !== "agentPersonSection" && n.id !== "samSettingsWrap") n.hidden = false;
-      if (n.id === "samSettingsWrap") n.hidden = false;
+      if (n.id === "samSettingsWrap") n.hidden = !samProjectActive();
     } else {
       n.hidden = true;
     }
@@ -4459,6 +4502,85 @@ if (unavailableGo) unavailableGo.addEventListener("click", function () {
   if (currentProject) showCategory("projekty", false, "projekt");
   else showCategory("projekty", false, "seznam");
   window.scrollTo(0, 0);
+});
+// Rozbalovací kroky (1.20.39): formuláře a podrobnosti až
+// po kliku, ne vše najednou na dlouhé stránce.
+function wireToggle(btnId, wrapId, onToggle) {
+  var btn = document.getElementById(btnId);
+  var wrap = document.getElementById(wrapId);
+  if (!btn || !wrap) return;
+  btn.addEventListener("click", function () {
+    var open = wrap.hidden;
+    wrap.hidden = !open;
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (onToggle) onToggle(open);
+  });
+}
+wireToggle("diagnosticsToggle", "diagnosticsWrap");
+wireToggle("changelogToggle", "changelogBox");
+wireToggle("gatewayCanToggle", "gatewayCanCannot");
+wireToggle("directoryFormToggle", "directoryEditWrap");
+wireToggle("directoryEmbedToggle", "directoryEmbedWrap");
+var storeToggleBtn = document.getElementById("storeToggle");
+if (storeToggleBtn) storeToggleBtn.addEventListener("click", function () {
+  storeOpen = !storeOpen;
+  storeToggleBtn.setAttribute("aria-expanded", storeOpen ? "true" : "false");
+  showCategory("projekty", false, "rozcestnik");
+  if (storeOpen) {
+    var sb = document.getElementById("storeBox");
+    if (sb) sb.scrollIntoView();
+  }
+});
+// Agenti a konektory jako kroky (1.20.39): nahoře seznam
+// tokenů, každá akce vlastní obrazovka po kliku, zpět
+// tlačítkem na seznam. Formuláře nejsou vidět najednou.
+function showAgentStep(step) {
+  var listWrap = document.getElementById("agentListWrap");
+  var listSection = document.getElementById("agentTokenListSection");
+  document.querySelectorAll("[data-agent-step]").forEach(function (sec) {
+    sec.hidden = !step ||
+      sec.dataset.agentStep.split(/\s+/).indexOf(step) < 0;
+  });
+  var policyPart = document.getElementById("agentPolicyPart");
+  if (policyPart) policyPart.hidden = step === "schranka";
+  if (listWrap) listWrap.hidden = Boolean(step);
+  if (listSection) listSection.hidden = Boolean(step);
+  document.querySelectorAll("[data-agent-step-btn]").forEach(function (b) {
+    b.setAttribute("aria-pressed",
+      b.dataset.agentStepBtn === step ? "true" : "false");
+  });
+  if (step) window.scrollTo(0, 0);
+}
+document.querySelectorAll("[data-agent-step-btn]").forEach(function (b) {
+  b.addEventListener("click", function () {
+    showAgentStep(b.dataset.agentStepBtn);
+  });
+});
+document.querySelectorAll("[data-agent-step]").forEach(function (sec) {
+  var back = el("button", "← Zpět na seznam tokenů");
+  back.type = "button";
+  back.addEventListener("click", function () { showAgentStep(""); });
+  sec.insertBefore(back, sec.firstChild);
+});
+wireToggle("newProjectToggle", "newProjectWrap", function (open) {
+  if (open) {
+    var f = document.getElementById("newProjectId");
+    if (f) setTimeout(function () { f.focus(); }, 60);
+  }
+});
+wireToggle("projectTableToggle", "projectTableWrap", function (open) {
+  var t = document.getElementById("projectTableToggle");
+  if (t) t.dataset.userClosed = open ? "" : "1";
+});
+var gatewayToggleBtn = document.getElementById("gatewayToggle");
+if (gatewayToggleBtn) gatewayToggleBtn.addEventListener("click", function () {
+  gatewayOpen = !gatewayOpen;
+  gatewayToggleBtn.setAttribute("aria-expanded", gatewayOpen ? "true" : "false");
+  showCategory("provoz", false, "stav");
+  if (gatewayOpen) {
+    var gw = document.getElementById("gatewayBox");
+    if (gw) gw.scrollIntoView();
+  }
 });
 document.querySelectorAll("[data-goto-global]").forEach(function (b) {
   b.addEventListener("click", function () {
@@ -5191,8 +5313,48 @@ var AUDIT_ACTION_LABELS = {
   redirect_deleted: "Smazání přesměrování",
   directory_entry_created: "Vytvoření karty rozcestníku",
   directory_entry_updated: "Úprava karty rozcestníku",
-  directory_entry_deleted: "Smazání karty rozcestníku"
+  directory_entry_deleted: "Smazání karty rozcestníku",
+  agent_admin_write: "Zápis agenta přes admin API",
+  agent_token_created: "Vytvoření agentního tokenu",
+  agent_token_updated: "Úprava agentního tokenu",
+  agent_token_revoked: "Zneplatnění agentního tokenu",
+  agent_token_rotated: "Rotace agentního tokenu",
+  agent_token_renamed: "Přejmenování agentního tokenu",
+  agent_tokens_emergency_revoke_all: "Nouzové zneplatnění všech agentních tokenů",
+  agent_onboarding_approved: "Schválení onboardingu dobrovolníka",
+  agent_onboarding_revoked: "Zneplatnění schválení onboardingu",
+  agent_onboarding_token_issued: "Vydání tokenu dobrovolníkovi",
+  agent_onboarding_token_revoked: "Zneplatnění tokenu dobrovolníka",
+  agent_onboarding_token_rotated: "Rotace tokenu dobrovolníka",
+  agent_approval_issued: "Vydání schválení zápisu agenta",
+  agent_approval_revoked: "Zrušení schválení zápisu agenta",
+  agent_policy_updated: "Úprava politiky konektoru",
+  agent_message_sent: "Odeslání zprávy agentovi",
+  agent_first_message_sent: "První zpráva od uživatele Sofii",
+  agent_welcome_message_created: "Uvítací zpráva k tokenu",
+  agent_colleague_message_sent: "Zpráva kolegovi",
+  agent_message_answered: "Odpověď na zprávu",
+  agent_message_closed: "Uzavření zprávy",
+  agent_message_optin_updated: "Změna opt-inu schránky",
+  agent_request_denied: "Odmítnutý požadavek agenta",
+  agent_scope_denied: "Odmítnutí pro chybějící právo agenta",
+  agent_policy_denied: "Odmítnutí podle politiky konektoru",
+  agent_token_denied: "Odmítnutí neplatného tokenu",
+  agent_audit_read: "Čtení auditu agentem",
+  agent_content_read: "Čtení obsahu agentem",
+  agent_support_read: "Čtení podpory agentem",
+  agent_licences_read: "Čtení licencí agentem",
+  agent_capabilities_read: "Čtení capability agentem",
+  accounts_merged: "Sloučení účtů",
+  accounts_merge_reverted: "Vrácení sloučení účtů",
+  alias_requested: "Žádost o alias",
+  alias_revoked: "Zrušení aliasu"
 };
+function auditActionLabel(action) {
+  if (AUDIT_ACTION_LABELS[action]) return AUDIT_ACTION_LABELS[action];
+  // Neznámý technický kód česky aspoň rozložit, kód je v detailu.
+  return String(action || "záznam").replace(/_/g, " ");
+}
 function samAccessible() {
   return products.some(function (p) {
     return p.productId === SAM_PROJECT && p.status !== "archived";
@@ -5924,7 +6086,23 @@ function renderOperations() {
   var globalSvc = document.getElementById("globalServiceState");
   if (globalSvc) globalSvc.textContent = d.summary.text +
     " Poslední kontrola: " + fmtDate(d.checkedAt) + ".";
+  // 1.20.39: web, aplikace a backend Sama sdílejí verzi —
+  // jedna řádka místo tří duplicit, odkazy zůstanou všechny.
+  var svcRows = [];
   (d.services || []).forEach(function (svc) {
+    var mergeable = ["web", "app", "api"].indexOf(svc.id) >= 0;
+    var existing = mergeable && svcRows.filter(function (r) {
+      return r.merged && r.version === svc.version && r.state === svc.state;
+    })[0];
+    if (existing) {
+      existing.parts.push(svc);
+      existing.name = "Bezpečně se Samem (web, aplikace, backend)";
+      return;
+    }
+    var rowSvc = Object.assign({}, svc, { parts: [svc], merged: mergeable });
+    svcRows.push(rowSvc);
+  });
+  svcRows.forEach(function (svc) {
     var card = el("div", null, "svc " + svc.state);
     var head = el("div", null, "svc-head");
     var sdot = el("span", null, "dot " + svc.state);
@@ -5939,10 +6117,12 @@ function renderOperations() {
       " · kontrola " + fmtDate(svc.checkedAt || d.checkedAt), "meta"));
     if (svc.detail) card.appendChild(el("div", svc.detail, "meta"));
     var row = el("div", null, "row");
-    var a = el("a", svc.linkLabel || "Otevřít", "btnlink");
-    a.href = svc.link; a.target = "_blank"; a.rel = "noopener";
-    a.setAttribute("aria-label", "Otevřít " + svc.name);
-    row.appendChild(a);
+    svc.parts.forEach(function (part) {
+      var a = el("a", part.linkLabel || "Otevřít", "btnlink");
+      a.href = part.link; a.target = "_blank"; a.rel = "noopener";
+      a.setAttribute("aria-label", "Otevřít " + part.name);
+      row.appendChild(a);
+    });
     card.appendChild(row);
     cards.appendChild(card);
   });
@@ -6049,10 +6229,9 @@ function renderGateway() {
   var state = document.getElementById("gatewayState");
   var summary = document.getElementById("gatewaySummary");
   var projectsBox = document.getElementById("gatewayProjects");
-  var servicesBox = document.getElementById("gatewayServices");
   var canBox = document.getElementById("gatewayCanCannot");
   if (!projectsBox) return;
-  projectsBox.textContent = ""; servicesBox.textContent = "";
+  projectsBox.textContent = "";
   canBox.textContent = "";
   if (!gatewayData) {
     summary.hidden = true;
@@ -6062,10 +6241,7 @@ function renderGateway() {
   }
   var d = gatewayData;
   var g = d.gateway || {};
-  state.textContent = "Control " + (d.version || "—") +
-    " · pravidla " + (g.rulesVersion || "—") +
-    " · načteno " + fmtDate(d.serverTime) +
-    ". Jen čtení (scope control:read), audit s korelačním ID.";
+  state.textContent = "Načteno " + fmtDate(d.serverTime) + ".";
   state.className = "ok";
   var reg = d.registry || {};
   var byStatus = reg.byStatus || {};
@@ -6080,64 +6256,67 @@ function renderGateway() {
     ((d.health && d.health.summary && d.health.summary.text) || "")));
   (d.projects || []).forEach(function (p) {
     var card = el("div", null, "item-card");
+    var cap = p.capabilities || {};
+    var ops = cap.operations || {};
+    var connected = p.status === "active" &&
+      ((ops.available || 0) > 0 || Boolean(p.directory && p.directory.url));
+    var connLabel = p.status === "prepared" ? "Připravujeme"
+      : p.status === "archived" ? "Archivovaný"
+      : connected ? "Připojený" : "Nepřipojený";
     var head = el("div");
     head.appendChild(el("b", p.name + " "));
-    head.appendChild(el("span", p.statusLabel || p.status, "badge"));
-    head.appendChild(el("span",
-      p.directory && p.directory.visibility === "public"
-        ? " karta veřejná" : " karta skrytá", "badge"));
+    head.appendChild(el("span", connLabel,
+      "badge" + (connected ? " active" : " pending")));
     card.appendChild(head);
-    card.appendChild(el("div", p.productId +
-      (p.publicActive ? " · veřejně aktivní"
-        : " · veřejně neaktivní"), "meta"));
-    if (p.description) card.appendChild(el("p", p.description, "muted"));
-    var cap = p.capabilities || {};
-    card.appendChild(el("div",
+    var detail = el("div");
+    detail.hidden = true;
+    detail.appendChild(el("div", p.productId +
+      (p.publicActive ? " · veřejně aktivní" : " · veřejně neaktivní") +
+      (p.directory && p.directory.visibility === "public"
+        ? " · karta veřejná" : " · karta skrytá"), "meta"));
+    if (p.description) detail.appendChild(el("p", p.description, "muted"));
+    detail.appendChild(el("div",
       "Capability operace: " + gatewayCountsText(cap.operations) +
-      " · datové třídy: " + gatewayCountsText(cap.dataClasses),
-      "meta"));
+      " · datové třídy: " + gatewayCountsText(cap.dataClasses), "meta"));
     var accepts = cap.accepts || {};
     var acceptLabels = { licences: "licence",
       featureFlags: "přepínače", identity: "Synthesis ID",
       content: "obsah", support: "podpora" };
-    card.appendChild(el("div", "Přijímá: " +
+    detail.appendChild(el("div", "Přijímá: " +
       Object.keys(acceptLabels).map(function (k) {
         return acceptLabels[k] + " " + (accepts[k] ? "ano" : "ne");
       }).join(" · "), "meta"));
     if (p.directory && p.directory.note) {
-      card.appendChild(el("div", p.directory.note, "meta"));
+      detail.appendChild(el("div", p.directory.note, "meta"));
     }
     if (p.directory && p.directory.url) {
       var row = el("div", null, "row");
       var a = el("a", p.directory.url, "btnlink");
-      a.href = p.directory.url; a.target = "_blank";
-      a.rel = "noopener";
+      a.href = p.directory.url; a.target = "_blank"; a.rel = "noopener";
       row.appendChild(a);
-      card.appendChild(row);
+      detail.appendChild(row);
     }
+    var detailBtn = el("button", "Detail připojení");
+    detailBtn.type = "button";
+    detailBtn.setAttribute("aria-expanded", "false");
+    detailBtn.addEventListener("click", function () {
+      detail.hidden = !detail.hidden;
+      detailBtn.setAttribute("aria-expanded", detail.hidden ? "false" : "true");
+    });
+    card.appendChild(detailBtn);
+    card.appendChild(detail);
     projectsBox.appendChild(card);
   });
   if (!(d.projects || []).length) {
     projectsBox.appendChild(el("p",
       "Žádný projekt v rozsahu vašeho oprávnění.", "muted"));
   }
-  ((d.health && d.health.services) || []).forEach(function (svc) {
-    var card = el("div", null, "svc " + svc.state);
-    var head = el("div", null, "svc-head");
-    var dot = el("span", null, "dot " + svc.state);
-    dot.setAttribute("aria-hidden", "true");
-    head.appendChild(dot);
-    head.appendChild(el("b", svc.name));
-    head.appendChild(el("span",
-      OPERATIONS_STATE[svc.state] || svc.state,
-      "svcstate " + svc.state));
-    card.appendChild(head);
-    card.appendChild(el("div",
-      (svc.version ? "verze " + svc.version : "verze neuvedena") +
-      " · kontrola " + fmtDate(svc.checkedAt), "meta"));
-    if (svc.detail) card.appendChild(el("div", svc.detail, "meta"));
-    servicesBox.appendChild(card);
-  });
+  var healthLine = document.getElementById("gatewayHealthLine");
+  if (healthLine) {
+    healthLine.textContent = "Zdraví služeb: " +
+      ((d.health && d.health.summary && d.health.summary.text) ||
+        "neověřeno") + " Podrobnosti nahoře ve Stavu.";
+  }
   function listInto(title, items) {
     canBox.appendChild(el("h4", title));
     var ul = el("ul");
@@ -6539,13 +6718,36 @@ function loadControlAudit() {
     var list = document.getElementById("controlAuditList");
     list.textContent = "";
     if (!data.audit.length) list.appendChild(el("li", "Žádné záznamy neodpovídají filtru.", "muted"));
+    // Duplicitní agent_admin_write ke každé akci sloučit do
+    // jednoho záznamu v zobrazení (data se nemažou): seskupit
+    // podle času, aktéra a cíle, počet ukázat.
+    var grouped = [];
+    var seenWrite = {};
     data.audit.forEach(function (a) {
+      if (a.action === "agent_admin_write") {
+        var d0 = a.detail || {};
+        var key = [a.createdAt, d0.actor || "", d0.target || "",
+          a.productId || ""].join("|");
+        if (seenWrite[key]) { seenWrite[key].count++; return; }
+        var entry = { a: a, count: 1 };
+        seenWrite[key] = entry;
+        grouped.push(entry);
+        return;
+      }
+      grouped.push({ a: a, count: 1 });
+    });
+    grouped.forEach(function (entry) {
+      var a = entry.a;
       var d = a.detail || {};
-      list.appendChild(el("li", fmtDate(a.createdAt) + " · " + a.action +
-        (a.productId ? " · " + a.productId : "") +
+      var li = el("li", fmtDate(a.createdAt) + " · " +
+        auditActionLabel(a.action) +
+        (entry.count > 1 ? " (×" + entry.count + " sloučeno)" : "") +
+        (a.productId ? " · " + projectName(a.productId) : "") +
         (a.featureKey ? " · " + a.featureKey : "") +
         (d.actor ? " · " + d.actor : "") +
-        (d.target ? " · " + d.target : "")));
+        (d.target ? " · " + d.target : ""));
+      li.title = "Technický kód akce: " + a.action;
+      list.appendChild(li);
     });
     markReady("securityBox");
   }).catch(function (e) {
@@ -6566,7 +6768,7 @@ function loadBackendAudit() {
     list.textContent = "";
     if (!data.audit.length) list.appendChild(el("li", "Žádné záznamy neodpovídají filtru.", "muted"));
     data.audit.forEach(function (a) {
-      list.appendChild(el("li", fmtDate(a.createdAt) + " · " + a.actor + " · " + a.action +
+      list.appendChild(el("li", fmtDate(a.createdAt) + " · " + a.actor + " · " + auditActionLabel(a.action) +
         (a.target ? " · " + a.target : "") + (a.detail ? " · " + a.detail : "")));
     });
     document.getElementById("backendAuditState").textContent = "";
@@ -6884,6 +7086,10 @@ var AGENT_ROLES_UI = [
     subjectTypes: ["agent"],
     description: "Správa vybraných projektů včetně přepínačů a licencí; citlivé přepínače jen se schvalovacím záznamem.",
     scopes: ["control:read", "licences:read", "support:read", "content:read", "audit:read", "help:read", "messages:read", "messages:write", "projects:write", "features:write", "content:write", "licences:write", "support:write"] },
+  { id: "druha-kolegyne", label: "Druhá kolegyně",
+    subjectTypes: ["agent"], allProjects: true,
+    description: "Čtení všeho včetně auditu a licencí, zápis jen obsahu, podpory a zpráv; nikdy přepínače, licence, projekty ani admin zápis.",
+    scopes: ["control:read", "licences:read", "support:read", "content:read", "audit:read", "help:read", "messages:read", "messages:write", "content:write", "support:write"] },
   { id: "hlavni-ai", label: "Hlavní AI (plný přístup)",
     subjectTypes: ["agent"], allProjects: true,
     description: "Plný přístup ke všem projektům včetně budoucích; citlivé přepínače jen se schvalovacím záznamem.",
@@ -6937,6 +7143,7 @@ function applyAgentRole() {
 }
 var editingAgentTokenId = null;
 function startEditAgentToken(t) {
+  showAgentStep("create");
   editingAgentTokenId = t.id;
   var subject = document.getElementById("agentTokenSubject");
   subject.value = t.subjectType === "volunteer" ? "volunteer" : "agent";
@@ -7602,16 +7809,14 @@ function tokenExpiryNote(t) {
 }
 function agentTokenCard(t, state) {
   var card = el("div", null, "item-card");
-  var title = el("b", t.name + " · " + t.prefix + "… ");
+  var title = el("b", t.name + " ");
   title.appendChild(el("span", agentStatusLabel(t.status),
     "badge" + (t.status === "active" ? " active" : " pending")));
   card.appendChild(title);
   card.appendChild(el("div",
-    "Klient: " + (t.clientLabel || "Muse") + " · subjekt: " +
-    (t.subjectType === "volunteer"
-      ? "dobrovolník " + (t.subjectEmail || t.subjectId) +
-        (t.selfService ? " (samoobslužný)" : "")
-      : "AI agent (Sofie)"), "meta-line"));
+    "Klient: " + (t.clientLabel || "Muse") + " · " +
+    (t.subjectType === "volunteer" ? "dobrovolník" : "AI agent"),
+    "meta-line"));
   card.appendChild(el("div",
     "Projekty: " + (t.projectScope === "all"
       ? "všechny projekty (ALL)"
@@ -7619,11 +7824,8 @@ function agentTokenCard(t, state) {
   card.appendChild(el("div",
     "Role: " + (t.roleLabel || "bez role (starší token)"),
     "meta-line"));
-  card.appendChild(el("div",
-    "Neveřejné jméno osoby: " + (t.personName || "— (starší token)"),
-    "meta-line"));
-  card.appendChild(el("div", "Práva: " + t.scopes.join(", "),
-    "meta-line"));
+  // Práva (scopes) a technické údaje jsou v úpravě tokenu,
+  // ne na kartě seznamu (1.20.39).
   var dates = el("div",
     "Vytvořen " + fmtDate(t.createdAt) + " (" +
     (t.createdBy || "—") + ") · expirace " + fmtDate(t.expiresAt) +
@@ -8145,10 +8347,16 @@ function loadAgentTokens() {
       return;
     }
     data.messages.forEach(function (m) {
+      var kindLabel = m.kind === "welcome" ? "uvítací zpráva"
+        : m.kind === "first" ? "první zpráva Sofii" : "zpráva";
       box3.appendChild(el("div",
-        "#" + m.id + " · " + m.subject + " · " + m.status +
+        "#" + m.id + " · " + kindLabel + " · " + m.subject +
+        " · " + m.status +
+        " · od " + (m.senderActor || "—") +
         " · pro " + (m.recipientEmail || m.recipientSubjectId ||
-          m.recipientRole || "—") + " · priorita " + m.priority +
+          m.recipientRole ||
+          (m.recipientTokenId ? "token " + m.recipientTokenId : "—")) +
+        " · priorita " + m.priority +
         " · do " + fmtDate(m.expiresAt), "item-card"));
     });
   }).catch(function () { /* viz výše */ });
@@ -8540,7 +8748,27 @@ function renderDirectory() {
     box.appendChild(el("p", "Žádný záznam neodpovídá hledání a filtru.", "muted"));
     return;
   }
+  // Duplicitní karty (např. Táta má právo veřejná i skrytá
+  // a Tátova cesta) zobrazit sloučeně jako jednu kartu;
+  // data se nemažou, každý záznam jde upravit zvlášť.
+  var groups = [];
+  var groupByKey = {};
   visible.forEach(function (entry) {
+    var norm = String(entry.nameCs || "").toLowerCase()
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+    if (norm === "tatova cesta") norm = "tata ma pravo";
+    var key = entry.productId ? "p:" + entry.productId : "n:" + norm;
+    if (norm === "tata ma pravo") key = "n:tata ma pravo";
+    if (!groupByKey[key]) {
+      groupByKey[key] = { entries: [] };
+      groups.push(groupByKey[key]);
+    }
+    groupByKey[key].entries.push(entry);
+  });
+  groups.forEach(function (group) {
+    var entry = group.entries.filter(function (e) {
+      return e.visibility === "public";
+    })[0] || group.entries[0];
     var card = el("article", null, "directorycard");
     if (/^#[0-9a-fA-F]{6}$/.test(entry.accent || "")) {
       card.style.setProperty("--dir-accent", entry.accent);
@@ -8565,15 +8793,33 @@ function renderDirectory() {
       card.appendChild(el("p", entry.descriptionCs, "dirdesc"));
     }
     card.appendChild(el("p",
-      directoryStatusLabel(entry) + " · slug " + entry.slug +
+      directoryStatusLabel(entry) +
       " · skupina " + directorySkupinaLabel(entry.skupina) +
-      " · pořadí " + entry.sortOrder +
-      (entry.category ? " · " + entry.category : "") +
-      (entry.url ? " · " + entry.url
-        : " · bez odkazu (připravujeme jen v nabídce Služby)") +
-      (entry.healthUrl ? " · health " + entry.healthUrl : "") +
-      (entry.versionUrl ? " · version " + entry.versionUrl : ""),
+      (group.entries.length > 1
+        ? " · " + group.entries.length + " záznamy sloučené do jedné karty"
+        : ""),
       "dirmeta"));
+    var detailBox = el("div", null, "dirmeta");
+    detailBox.hidden = true;
+    group.entries.forEach(function (e) {
+      detailBox.appendChild(el("p",
+        e.nameCs + " · " + (e.visibility === "public" ? "veřejná" : "skrytá") +
+        " · slug " + e.slug + " · pořadí " + e.sortOrder +
+        (e.category ? " · " + e.category : "") +
+        (e.url ? " · " + e.url : " · bez odkazu") +
+        (e.healthUrl ? " · health " + e.healthUrl : "") +
+        (e.versionUrl ? " · version " + e.versionUrl : ""), "dirmeta"));
+    });
+    var detailBtn = el("button", "Detail karty");
+    detailBtn.type = "button";
+    detailBtn.setAttribute("aria-expanded", "false");
+    detailBtn.addEventListener("click", function () {
+      detailBox.hidden = !detailBox.hidden;
+      detailBtn.setAttribute("aria-expanded",
+        detailBox.hidden ? "false" : "true");
+    });
+    card.appendChild(detailBtn);
+    card.appendChild(detailBox);
     if (entry.productStatus === "archived" &&
         entry.visibility === "public") {
       card.appendChild(el("p",
@@ -8582,13 +8828,18 @@ function renderDirectory() {
     }
     if (directoryCanEdit) {
       var row = el("div", null, "row");
-      var editBtn = el("button", "Upravit kartu");
-      editBtn.type = "button";
-      editBtn.addEventListener("click", function () {
-        fillDirectoryForm(entry);
+      group.entries.forEach(function (e) {
+        var editBtn = el("button", group.entries.length > 1
+          ? "Upravit: " + e.nameCs + " (" +
+            (e.visibility === "public" ? "veřejná" : "skrytá") + ")"
+          : "Upravit kartu");
+        editBtn.type = "button";
+        editBtn.addEventListener("click", function () {
+          fillDirectoryForm(e);
+        });
+        row.appendChild(editBtn);
       });
-      row.appendChild(editBtn);
-      if (!entry.productId) {
+      if (!entry.productId && group.entries.length === 1) {
         var delBtn = el("button", "Smazat ruční záznam", "danger");
         delBtn.type = "button";
         delBtn.addEventListener("click", function () {
@@ -8645,6 +8896,8 @@ function fillDirectoryForm(entry) {
     entry.descriptionCs || "";
   document.getElementById("directoryDescriptionSk").value =
     entry.descriptionSk || "";
+  var wrap = document.getElementById("directoryEditWrap");
+  if (wrap) wrap.hidden = false;
   document.getElementById("directoryForm").scrollIntoView();
 }
 function resetDirectoryForm() {
@@ -8975,39 +9228,6 @@ function load() {
   });
 }
 
-function setAccountMenu(open) {
-  var menu = document.getElementById("accountMenu");
-  var btn = document.getElementById("accountBtn");
-  if (menu) menu.hidden = !open;
-  if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
-}
-document.getElementById("accountBtn").addEventListener("click", function () {
-  var menu = document.getElementById("accountMenu");
-  setAccountMenu(Boolean(menu && menu.hidden));
-});
-document.addEventListener("click", function (ev) {
-  var wrap = document.querySelector(".accountwrap");
-  if (wrap && !wrap.contains(ev.target)) setAccountMenu(false);
-});
-document.addEventListener("keydown", function (ev) {
-  if (ev.key === "Escape") setAccountMenu(false);
-});
-document.querySelectorAll("[data-account-action]").forEach(function (b) {
-  b.addEventListener("click", function () {
-    setAccountMenu(false);
-    if (b.dataset.accountAction === "obnovit") {
-      document.getElementById("refresh").click(); return;
-    }
-    if (b.dataset.accountAction === "heslo") {
-      showCategory("provoz", false, "muj-ucet");
-      var field = document.getElementById("currentPassword");
-      if (field) { field.scrollIntoView(); field.focus(); }
-      return;
-    }
-    showCategory(b.dataset.accountAction);
-    window.scrollTo(0, 0);
-  });
-});
 document.getElementById("notificationsBtn").addEventListener("click", function () {
   var scroll = function () {
     var title = document.getElementById("notificationsTitle");
@@ -9881,37 +10101,84 @@ function applyPrefs() {
   var t = document.getElementById("themePref"); if (t) t.value = theme;
   var d = document.getElementById("densityPref"); if (d) d.value = density;
 }
-function renderQuickActions() {
-  var box = document.getElementById("quickActions");
+// Stránka Projekt (1.20.39): seskupené karty nastavení
+// podle dat PROJECT_GROUPS z rozvrzeni.mjs. Karta vede na
+// existující sekci/záložku přes showCategory; samOnly část
+// je u jiného projektu šedá s poznámkou a bez kliku,
+// externí Sam odkazy se u jiného projektu neukážou vůbec.
+function renderProjectGroups() {
+  var box = document.getElementById("projectGroups");
   if (!box) return;
   box.textContent = "";
-  var actions = samProjectActive()
-    ? [["Funkce a přepínače", "prepinace"], ["Tickety a podněty", "tickety"],
-       ["Obsah a aplikace", "obsah"], ["Nový API klíč", "apiklice"],
-       ["Bezpečnost a audit", "bezpecnost"]]
-    : [["Funkce a přepínače", "prepinace"], ["Licence a instalace", "licence"],
-       ["Nový API klíč", "apiklice"], ["Menu webu", "menu"],
-       ["Bezpečnost a audit", "bezpecnost"]];
-  actions.forEach(function (a) {
-    var b = el("button", a[0]); b.type = "button";
-    b.addEventListener("click", function () {
-      showCategory(a[1]); window.scrollTo(0, 0);
-      if (a[1] === "apiklice") {
-        var f = document.getElementById("apiKeyName");
-        if (f) setTimeout(function () { f.focus(); }, 80);
+  (ROZVRZENI.projectGroups || []).forEach(function (g) {
+    var sec = el("section", null, "pgroup");
+    sec.setAttribute("aria-label", g.label);
+    sec.appendChild(el("h3", g.label));
+    if (g.description) sec.appendChild(el("p", g.description, "muted pgroupdesc"));
+    var grid = el("div", null, "pgroupgrid");
+    g.items.forEach(function (it) {
+      if (it.perm && ownScope !== "all") return;
+      // 1.20.39: co projekt nemá, se neukazuje vůbec.
+      if (it.samOnly && !samProjectActive()) return;
+      var unavailable = false;
+      var card;
+      if (it.href) {
+        card = el("a");
+        card.href = it.href;
+        if (/^https:/.test(it.href)) { card.target = "_blank"; card.rel = "noopener"; }
+      } else {
+        card = el("button");
+        card.type = "button";
       }
+      card.className = "pcard" + (unavailable ? " greyed" : "");
+      card.appendChild(el("b", it.label + (it.planned && it.label.indexOf("připravujeme") < 0 && it.label.indexOf("Připravujeme") < 0 ? " · připravujeme" : "")));
+      card.appendChild(el("span",
+        (unavailable ? "Jen pro Bezpečně se Samem. " : "") + it.description, "muted"));
+      if (unavailable) {
+        card.disabled = true;
+        card.title = "Tuhle část má jen projekt Bezpečně se Samem.";
+      } else if (!it.href) {
+        card.addEventListener("click", function () {
+          if (it.action === "detail") {
+            var prod = products.filter(function (x) {
+              return x.productId === currentProject;
+            })[0];
+            if (prod) openProjectDetail(prod);
+            return;
+          }
+          if (it.action === "new-project") {
+            showCategory("projekty", false, "seznam");
+            setTimeout(function () {
+              var t = document.getElementById("newProjectToggle");
+              if (t && t.getAttribute("aria-expanded") !== "true") t.click();
+              var f = document.getElementById("newProjectId");
+              if (f) { f.scrollIntoView(); f.focus(); }
+            }, 120);
+            return;
+          }
+          if (it.action === "gateway") {
+            gatewayOpen = true;
+            showCategory("provoz", false, "stav");
+            window.scrollTo(0, 0);
+            return;
+          }
+          if (it.action === "new-api-key") {
+            showCategory("lide", false, "api-klice");
+            window.scrollTo(0, 0);
+            var kf = document.getElementById("apiKeyName");
+            if (kf) setTimeout(function () { kf.focus(); }, 80);
+            return;
+          }
+          showCategory(it.section, false, it.tab);
+          window.scrollTo(0, 0);
+        });
+      }
+      grid.appendChild(card);
     });
-    box.appendChild(b);
+    if (!grid.children.length) return;
+    sec.appendChild(grid);
+    box.appendChild(sec);
   });
-  var home = el("button", "Nový projekt"); home.type = "button";
-  home.addEventListener("click", function () {
-    showCategory("projekty", false, "seznam");
-    setTimeout(function () {
-      var f = document.getElementById("newProjectId");
-      if (f) { f.scrollIntoView(); f.focus(); }
-    }, 120);
-  });
-  box.appendChild(home);
 }
 function renderOverviewAttention() {
   var box = document.getElementById("overviewAttention");
@@ -10646,7 +10913,8 @@ document.getElementById("inviteCopyBtn").addEventListener("click", function () {
     setInviteState("Odkaz je označený, zkopírujte ho ručně.", "warn");
   }
 });
-document.getElementById("projectDetailBtn").addEventListener("click", function () {
+var projectDetailBtn = document.getElementById("projectDetailBtn");
+if (projectDetailBtn) projectDetailBtn.addEventListener("click", function () {
   var prod = products.filter(function (x) {
     return x.productId === currentProject;
   })[0];
