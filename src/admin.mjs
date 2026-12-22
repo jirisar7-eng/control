@@ -1107,7 +1107,7 @@ ${THEME_HEAD_SCRIPT}
   <div class="logo" aria-hidden="true">S</div>
   <div>
     <h1>Synthesis Control</h1>
-    <div class="muted">Administrace projektů Synthesis · verze 1.20.44</div>
+    <div class="muted">Administrace projektů Synthesis · verze 1.20.45</div>
   </div>
 </header>
 <section class="panel" aria-label="Přihlášení">
@@ -1319,7 +1319,7 @@ ${THEME_HEAD_SCRIPT}
     <div class="logo" aria-hidden="true">S</div>
     <div>
       <h1>Synthesis Control</h1>
-      <div class="sub">Administrace · 1.20.44</div>
+      <div class="sub">Administrace · 1.20.45</div>
     </div>
     <button type="button" class="menubtn" id="menuBtn" aria-expanded="false" aria-controls="drawer" aria-label="Otevřít menu sekcí">☰</button>
   </div>

@@ -12,7 +12,7 @@ const PW = "testovaci-heslo-klara-api";
 const SAM = "BEZPECNE_SE_SAMEM";
 
 test("role Druhá kolegyně: má vše, nemůže vše", () => {
-  assert.equal(VERSION, "1.20.44");
+  assert.equal(VERSION, "1.20.45");
   const role = agentRoleById("druha-kolegyne");
   assert.equal(role.label, "Druhá kolegyně");
   assert.equal(role.allProjects, true);
