@@ -71,6 +71,27 @@ import {
 } from "./licences.mjs";
 import { HELP_TOPICS } from "./help.mjs";
 import {
+  CONSENT_TEXT, CONSENT_VERSION, IDENTITY_LANGUAGES,
+  MIN_ID_PASSWORD_LENGTH, accountView, consentGranted,
+  consentState, createIdentitySession, deviceView,
+  ensureIdentityTables, getAccountByEmail, getAccountById,
+  issuePresentation, recordConsent, resolveIdentitySession,
+  verifyPresentation, confirmAlias, consumePasswordReset,
+  createPasswordReset, emailTaken, enqueueIdentityWebhooks,
+  getAccountByEmailOrAlias, hasTestGrant, identityStats,
+  isWeakPassword, listAliases, mergeAccounts, processWebhookQueue,
+  requestAlias, revertMerge, testAccountExpired,
+} from "./identity.mjs";
+import {
+  blockByPseudonym, createSubmission, ensureMessageTables,
+  getConversation, listConversations, listMailAliases,
+  listSubmissions, markConversationRead, messageDirectory,
+  messageProfile, receiveAliasReply, replyToConversation,
+  reportMessage, requestMailAlias, setMessageProfile,
+  accountBackupRecord, startDirectConversation, startTeamBroadcast,
+  unblockByPseudonym,
+} from "./messages.mjs";
+import {
   AGENT_ROLES, AGENT_SCOPES, agentActor, agentAdminAllowed,
   agentCanAccessProject, agentRoleById, agentRoleView,
   agentScopeAllowed, effectiveAdminScopes,
@@ -173,7 +194,7 @@ import {
   verifyPassword,
 } from "./auth.mjs";
 
-export const VERSION = "1.20.32";
+export const VERSION = "1.20.35";
 export const SERVICE = "synthesis-control";
 
 // Statické HTML administrace (admin ~362 kB) se posílá gzipované,
@@ -423,6 +444,11 @@ function openDb(dbPath) {
   ensureMenuRedirectTables(db);
   ensureApiKeyTables(db);
   ensureLicenceTables(db);
+  // Synthesis ID (Etapa 1, krok 1): účet, souhlas,
+  // pseudonymy, zařízení, relace, presentation tokeny.
+  // Aditivní idempotentní migrace.
+  ensureIdentityTables(db);
+  ensureMessageTables(db);
   ensureAgentTokenTables(db);
   ensureControlVolunteerTables(db);
   ensureAgentPolicyTables(db);
@@ -634,6 +660,8 @@ export function createApp(options = {}) {
     muse: options.rateLimits?.muse ?? 120,
     directory: options.rateLimits?.directory ?? 240,
     signing: options.rateLimits?.signing ?? 60,
+    identity: options.rateLimits?.identity ?? 10,
+    messages: options.rateLimits?.messages ?? 30,
     windowMs: options.rateLimits?.windowMs ?? 60_000,
   };
   // Přihlášení administrátora: session cookie + CSRF. Secure cookie
@@ -698,6 +726,30 @@ export function createApp(options = {}) {
         "předej přes env (viz README). Privátní klíč se nikam nevypisuje.",
     );
   }
+
+  // Vypilování ID: doručení jednorázových tokenů (alias,
+  // recovery) jen přes callback provozovatele (e-mail);
+  // bez callbacku token nikam neodchází a odpověď API ho
+  // nikdy nenese. Webhooky podepisuje Ed25519 klíč Controlu.
+  const identityTokenDelivery =
+    typeof options.identityTokenDelivery === "function"
+      ? options.identityTokenDelivery : null;
+  const deliverIdentityToken = (kind, email, token, expiresAt) => {
+    if (!identityTokenDelivery) return;
+    try {
+      identityTokenDelivery({ kind, email, token, expiresAt });
+    } catch { /* doručení nesmí shodit požadavek */ }
+  };
+  const processIdentityWebhooks = () => processWebhookQueue(db, {
+    fetchImpl: options.webhookFetchImpl ?? fetch,
+    sign: (body) => cryptoSign(null, Buffer.from(body),
+      keys.privateKey).toString("base64url"),
+  }).catch(() => ({ processed: 0, delivered: 0 }));
+  const fireIdentityWebhooks = (accountId, event, opts = {}) => {
+    const queued = enqueueIdentityWebhooks(db, accountId, event, nowIso, opts);
+    if (queued > 0) void processIdentityWebhooks();
+    return queued;
+  };
 
   // Rate limit v paměti; klíčem je hash IP, surová IP se nedrží ani neloguje.
   // Volitelný subject (např. id API klíče projektu) má vlastní
@@ -2115,7 +2167,7 @@ export function createApp(options = {}) {
       }
       res.writeHead(204, {
         "access-control-allow-origin": origin,
-        "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+        "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
         "access-control-allow-headers": "content-type, authorization",
         "access-control-max-age": "86400",
         vary: "Origin",
@@ -2701,6 +2753,789 @@ export function createApp(options = {}) {
         auth.row.license_id,
       );
       return sendJson(res, 200, { ok: true });
+    }
+
+    // Veřejný kořen a staré odkazy (redesign 1.20.34):
+    // přátelská stránka místo surového JSON, verze vidět.
+    if (method === "GET" && path === "/") {
+      const html = `<!doctype html><html lang="cs"><head><meta charset="utf-8">` +
+        `<meta name="viewport" content="width=device-width, initial-scale=1">` +
+        `<title>Synthesis Control</title><style>body{font-family:system-ui,sans-serif;margin:0;padding:24px;max-width:560px;margin-inline:auto;line-height:1.55;color:#101828;background:#f5f6f8}.logo{width:48px;height:48px;border-radius:13px;background:#047857;color:#fff;display:grid;place-items:center;font-size:23px;font-weight:800}a.card{display:block;background:#fff;border:1px solid #e4e7ec;border-radius:14px;padding:18px;margin:12px 0;color:#101828;text-decoration:none;font-weight:650}a.card span{display:block;color:#667085;font-weight:400}</style></head><body>` +
+        `<div class="logo" aria-hidden="true">S</div><h1>Synthesis Control</h1>` +
+        `<p>Administrace projektů Synthesis. Verze ${VERSION}.</p>` +
+        `<a class="card" href="/admin">Přihlášení do administrace<span>Pro správce a členy týmu</span></a>` +
+        `<a class="card" href="/fronta/">Fronta úkolů<span>Přehled práce a tlačítko Vykonat hned</span></a>` +
+        `<a class="card" href="/dobrovolnik-registrace">Registrace dobrovolníka<span>Čeká na schválení správcem</span></a>` +
+        `<a class="card" href="/projekty">Projekty Synthesis<span>Veřejný rozcestník</span></a>` +
+        `</body></html>`;
+      return sendHtmlPage(req, res, html,
+        "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
+    }
+    if (method === "GET" && (path === "/admin/queue" || path === "/admin/fronta")) {
+      res.writeHead(302, { location: "/fronta/" }); return res.end();
+    }
+    if (method === "GET" && path === "/admin/volunteer") {
+      res.writeHead(302, { location: "/volunteer" }); return res.end();
+    }
+
+    // Testovací účet (vypilování): označený, expirace,
+    // mimo statistiky a produkční licence.
+    const createTestAccount = async (body, grantedBy) => {
+      if (!isPlainObject(body)) return { error: "invalid_body", status: 400 };
+      const email = normalizeEmail(body.email);
+      if (!isValidEmail(email)) return { error: "invalid_email", status: 400 };
+      const password = typeof body.password === "string" ? body.password : "";
+      if (password.length < MIN_ID_PASSWORD_LENGTH ||
+          password.length > MAX_PASSWORD_LENGTH) {
+        return { error: "password_too_short", status: 400 };
+      }
+      if (isWeakPassword(password, email)) {
+        return { error: "weak_password", status: 400 };
+      }
+      const days = body.days ?? 30;
+      if (!Number.isInteger(days) || days < 1 || days > 365) {
+        return { error: "invalid_expiry", status: 400 };
+      }
+      if (emailTaken(db, email)) return { error: "email_taken", status: 409 };
+      const accountId = randomUUID();
+      const passwordHash = await hashPassword(password);
+      const expiresAt = new Date(
+        Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+      db.prepare(
+        `INSERT INTO synthesis_accounts
+           (id, email, password_hash, language, status,
+            verification_level, created_at, is_test,
+            test_expires_at, test_granted_by)
+         VALUES (?, ?, ?, 'cs', 'active', 0, ?, 1, ?, ?)`,
+      ).run(accountId, email, passwordHash, nowIso(), expiresAt, grantedBy);
+      audit("test_account_created", {
+        detail: { accountId, grantedBy, expiresAt } });
+      return { account: getAccountById(db, accountId) };
+    };
+
+    // ---- Synthesis ID: API vlastního prostředí (Etapa 1,
+    // krok 1, 22. 12. 2026). Bearer session token, v DB jen
+    // hash. Audit nikdy nenese e-mail/heslo/token, jen
+    // interní id účtu / productId / reason.
+    if (seg[0] === "v1" && seg[1] === "id") {
+      const idBearer = () => {
+        const header = req.headers.authorization;
+        return typeof header === "string" &&
+          header.startsWith("Bearer ")
+          ? header.slice(7).trim() : null;
+      };
+      const requireIdentity = () => {
+        const found = resolveIdentitySession(db, idBearer());
+        if (!found) fail(res, 401, "unauthorized");
+        return found;
+      };
+      const consentSummary = (accountId) => {
+        const state = consentState(db, accountId);
+        return { status: state.status, version: state.version,
+          grantedAt: state.grantedAt, revokedAt: state.revokedAt };
+      };
+
+      if (method === "POST" && path === "/v1/id/register") {
+        if (rateLimited("identity", req)) {
+          return fail(res, 429, "rate_limited", {},
+            { "retry-after": "60" });
+        }
+        const body = await readBody(req).catch(() => null);
+        if (!isPlainObject(body)) return fail(res, 400, "invalid_body");
+        const email = normalizeEmail(body.email);
+        if (!isValidEmail(email)) return fail(res, 400, "invalid_email");
+        const password = typeof body.password === "string"
+          ? body.password : "";
+        if (password.length < MIN_ID_PASSWORD_LENGTH) {
+          return fail(res, 400, "password_too_short", {
+            message: `Heslo musí mít aspoň ${MIN_ID_PASSWORD_LENGTH} znaků.`,
+          });
+        }
+        if (password.length > MAX_PASSWORD_LENGTH) {
+          return fail(res, 400, "password_too_long");
+        }
+        const language = body.language ?? "cs";
+        if (!IDENTITY_LANGUAGES.includes(language)) {
+          return fail(res, 400, "invalid_language");
+        }
+        if (isWeakPassword(password, email)) {
+          return fail(res, 400, "weak_password", {
+            message: "Heslo je příliš slabé, zvolte jiné.",
+          });
+        }
+        if (emailTaken(db, email)) {
+          return fail(res, 409, "email_taken");
+        }
+        const accountId = randomUUID();
+        const passwordHash = await hashPassword(password);
+        try {
+          db.prepare(
+            `INSERT INTO synthesis_accounts
+               (id, email, password_hash, language, status,
+                verification_level, created_at)
+             VALUES (?, ?, ?, ?, 'active', 0, ?)`,
+          ).run(accountId, email, passwordHash, language, nowIso());
+        } catch (err) {
+          if (String(err?.message ?? "").includes("UNIQUE")) {
+            return fail(res, 409, "email_taken");
+          }
+          throw err;
+        }
+        const session = createIdentitySession(db, accountId, nowIso);
+        audit("identity_register", {
+          detail: { accountId, language },
+        });
+        const account = getAccountById(db, accountId);
+        return sendJson(res, 201, {
+          ok: true, token: session.token,
+          expiresAt: session.expiresAt,
+          account: accountView(account),
+          consent: consentSummary(accountId),
+        });
+      }
+
+      if (method === "POST" && path === "/v1/id/login") {
+        if (rateLimited("identity", req)) {
+          return fail(res, 429, "rate_limited", {},
+            { "retry-after": "60" });
+        }
+        const body = await readBody(req).catch(() => null);
+        const email = normalizeEmail(
+          isPlainObject(body) ? body.email : "");
+        const password = isPlainObject(body) &&
+          typeof body.password === "string" ? body.password : "";
+        // Zámek sdílí mechanismus admin přihlášení, ale
+        // klíč je oddělený prefixem id: (jiná identita).
+        const retryAfter = loginLockedFor(req, `id:${email}`);
+        if (retryAfter > 0) {
+          return fail(res, 429, "too_many_attempts", { retryAfter },
+            { "retry-after": String(retryAfter) });
+        }
+        const account = isValidEmail(email) &&
+          password.length <= MAX_PASSWORD_LENGTH
+          ? getAccountByEmailOrAlias(db, email) : null;
+        const passwordOk = password.length > 0 &&
+          password.length <= MAX_PASSWORD_LENGTH &&
+          (await verifyPassword(
+            password, account?.password_hash ?? DUMMY_PASSWORD_HASH));
+        if (!account || !passwordOk || account.status !== "active" ||
+            account.merged_into || testAccountExpired(account)) {
+          recordLoginFailure(req, `id:${email}`);
+          return fail(res, 401, "invalid_credentials");
+        }
+        // Relace vázaná na zařízení: zařízení musí patřit
+        // účtu a být aktivní, jinak přihlášení odmítnout.
+        let deviceId = null;
+        if (isPlainObject(body) && body.deviceId != null) {
+          if (typeof body.deviceId !== "string") {
+            return fail(res, 400, "invalid_device");
+          }
+          const dev = db.prepare(
+            `SELECT id FROM synthesis_devices
+              WHERE id = ? AND account_id = ?
+                AND status = 'active' AND revoked_at IS NULL`,
+          ).get(body.deviceId, account.id);
+          if (!dev) return fail(res, 403, "device_not_active");
+          deviceId = dev.id;
+        }
+        clearLoginFailures(req, `id:${email}`);
+        const session = createIdentitySession(db, account.id, nowIso,
+          { deviceId });
+        audit("identity_login", { detail: { accountId: account.id } });
+        return sendJson(res, 200, {
+          ok: true, token: session.token,
+          expiresAt: session.expiresAt,
+          account: accountView(account),
+          consent: consentSummary(account.id),
+        });
+      }
+
+      if (method === "POST" && path === "/v1/id/logout") {
+        await readBody(req).catch(() => ({}));
+        const found = requireIdentity();
+        if (!found) return;
+        db.prepare(
+          "UPDATE synthesis_sessions SET revoked_at = ? WHERE id = ?",
+        ).run(nowIso(), found.session.id);
+        return sendJson(res, 200, { ok: true });
+      }
+
+      if (method === "GET" && path === "/v1/id/me") {
+        const found = requireIdentity();
+        if (!found) return;
+        return sendJson(res, 200, {
+          ok: true, account: accountView(found.account),
+          consent: consentSummary(found.account.id),
+        });
+      }
+
+      if (method === "GET" && path === "/v1/id/consent") {
+        const found = requireIdentity();
+        if (!found) return;
+        return sendJson(res, 200, {
+          ok: true, ...consentSummary(found.account.id),
+          text: { cs: CONSENT_TEXT.cs, sk: CONSENT_TEXT.sk },
+        });
+      }
+
+      if (method === "PUT" && path === "/v1/id/consent") {
+        const found = requireIdentity();
+        if (!found) return;
+        const body = await readBody(req).catch(() => null);
+        if (!isPlainObject(body) ||
+            typeof body.granted !== "boolean") {
+          return fail(res, 400, "invalid_body");
+        }
+        if (body.version !== CONSENT_VERSION) {
+          return fail(res, 409, "consent_version_mismatch", {
+            version: CONSENT_VERSION,
+          });
+        }
+        const { state, changed } = recordConsent(
+          db, found.account.id, body.granted, nowIso);
+        if (changed) {
+          audit(body.granted
+            ? "consent_granted" : "consent_revoked", {
+            detail: { accountId: found.account.id,
+              version: CONSENT_VERSION },
+          });
+          if (!body.granted) {
+            fireIdentityWebhooks(found.account.id, "consent_revoked");
+          }
+        }
+        return sendJson(res, 200, {
+          ok: true, status: state.status, version: state.version,
+          grantedAt: state.grantedAt, revokedAt: state.revokedAt,
+          text: { cs: CONSENT_TEXT.cs, sk: CONSENT_TEXT.sk },
+        });
+      }
+
+      if (method === "GET" && path === "/v1/id/projects") {
+        const found = requireIdentity();
+        if (!found) return;
+        // Jen aktivní projekty registru; prepared/archived
+        // se prostředí vůbec neukazují.
+        const rows = db.prepare(
+          `SELECT p.product_id, p.name,
+                  c.first_connected_at
+             FROM products p
+             LEFT JOIN synthesis_project_connections c
+               ON c.product_id = p.product_id
+              AND c.account_id = ?
+            WHERE COALESCE(p.status, 'active') = 'active'
+            ORDER BY p.product_id`,
+        ).all(found.account.id);
+        const consent = consentSummary(found.account.id);
+        return sendJson(res, 200, {
+          ok: true,
+          projects: rows.map((r) => ({
+            productId: r.product_id, name: r.name,
+            connectedAt: r.first_connected_at ?? null,
+          })),
+          consent, consentStatus: consent.status,
+        });
+      }
+
+      if (method === "GET" && path === "/v1/id/devices") {
+        const found = requireIdentity();
+        if (!found) return;
+        const rows = db.prepare(
+          `SELECT * FROM synthesis_devices
+            WHERE account_id = ? ORDER BY created_at, id`,
+        ).all(found.account.id);
+        return sendJson(res, 200, {
+          ok: true, devices: rows.map(deviceView),
+        });
+      }
+
+      if (method === "POST" && path === "/v1/id/devices") {
+        const found = requireIdentity();
+        if (!found) return;
+        const body = await readBody(req).catch(() => null);
+        if (!isPlainObject(body)) return fail(res, 400, "invalid_body");
+        const name = typeof body.name === "string"
+          ? body.name.trim() : "";
+        if (!name || name.length > 80 ||
+            /[\u0000-\u001f\u007f]/.test(name)) {
+          return fail(res, 400, "invalid_name");
+        }
+        let publicKey = null;
+        if (body.publicKey !== undefined && body.publicKey !== null) {
+          if (typeof body.publicKey !== "string" ||
+              !body.publicKey.trim() ||
+              body.publicKey.length > 4096) {
+            return fail(res, 400, "invalid_public_key");
+          }
+          publicKey = body.publicKey.trim();
+        }
+        const id = randomUUID();
+        const ts = nowIso();
+        db.prepare(
+          `INSERT INTO synthesis_devices
+             (id, account_id, name, public_key, status,
+              created_at, last_seen_at)
+           VALUES (?, ?, ?, ?, 'active', ?, ?)`,
+        ).run(id, found.account.id, name, publicKey, ts, ts);
+        audit("device_added", {
+          detail: { accountId: found.account.id, deviceId: id },
+        });
+        const row = db.prepare(
+          "SELECT * FROM synthesis_devices WHERE id = ?").get(id);
+        return sendJson(res, 201, { ok: true, device: deviceView(row) });
+      }
+
+      if (method === "DELETE" && seg.length === 4 &&
+          seg[2] === "devices") {
+        const found = requireIdentity();
+        if (!found) return;
+        const row = db.prepare(
+          `SELECT * FROM synthesis_devices
+            WHERE id = ? AND account_id = ?`,
+        ).get(seg[3], found.account.id);
+        if (!row) return fail(res, 404, "unknown_device");
+        if (!row.revoked_at) {
+          db.prepare(
+            `UPDATE synthesis_devices
+                SET status = 'revoked', revoked_at = ?
+              WHERE id = ?`,
+          ).run(nowIso(), row.id);
+          audit("device_revoked", {
+            detail: { accountId: found.account.id, deviceId: row.id },
+          });
+          fireIdentityWebhooks(found.account.id, "device_revoked",
+            { deviceId: row.id });
+        }
+        const updated = db.prepare(
+          "SELECT * FROM synthesis_devices WHERE id = ?").get(row.id);
+        return sendJson(res, 200, {
+          ok: true, device: deviceView(updated),
+        });
+      }
+
+      if (method === "GET" && path === "/v1/id/licences") {
+        const found = requireIdentity();
+        if (!found) return;
+        const rows = db.prepare(
+          `SELECT * FROM synthesis_licences
+            WHERE account_id = ? ORDER BY created_at DESC`,
+        ).all(found.account.id);
+        return sendJson(res, 200, {
+          ok: true, licences: rows.map((r) => licenceView(r)),
+        });
+      }
+
+      if (method === "GET" && path === "/v1/id/sessions") {
+        const found = requireIdentity();
+        if (!found) return;
+        const rows = db.prepare(
+          `SELECT id, created_at, last_seen_at, expires_at
+             FROM synthesis_sessions
+            WHERE account_id = ? AND revoked_at IS NULL
+              AND expires_at > ?
+            ORDER BY created_at, id`,
+        ).all(found.account.id, nowIso());
+        return sendJson(res, 200, {
+          ok: true,
+          sessions: rows.map((r) => ({
+            id: r.id, createdAt: r.created_at,
+            lastSeenAt: r.last_seen_at, expiresAt: r.expires_at,
+            current: r.id === found.session.id,
+          })),
+        });
+      }
+
+      if (method === "POST" &&
+          path === "/v1/id/sessions/revoke-others") {
+        await readBody(req).catch(() => ({}));
+        const found = requireIdentity();
+        if (!found) return;
+        const res2 = db.prepare(
+          `UPDATE synthesis_sessions SET revoked_at = ?
+            WHERE account_id = ? AND id != ?
+              AND revoked_at IS NULL`,
+        ).run(nowIso(), found.account.id, found.session.id);
+        audit("sessions_revoked", {
+          detail: { accountId: found.account.id,
+            count: Number(res2.changes ?? 0) },
+        });
+        return sendJson(res, 200, {
+          ok: true, revoked: Number(res2.changes ?? 0),
+        });
+      }
+
+      if (method === "POST" && path === "/v1/id/presentation") {
+        const found = requireIdentity();
+        if (!found) return;
+        const body = await readBody(req).catch(() => null);
+        if (!isPlainObject(body) ||
+            typeof body.productId !== "string" || !body.productId) {
+          return fail(res, 400, "invalid_body");
+        }
+        if (!consentGranted(db, found.account.id)) {
+          return fail(res, 403, "consent_required");
+        }
+        const product = getProduct(body.productId);
+        if (!product || product.status !== "active") {
+          return fail(res, 403, "project_not_active");
+        }
+        const issued = issuePresentation(
+          db, found.account.id, product.productId, nowIso);
+        audit("presentation_issued", {
+          productId: product.productId,
+          detail: { accountId: found.account.id,
+            productId: product.productId },
+        });
+        return sendJson(res, 200, {
+          ok: true, productId: product.productId,
+          presentationToken: issued.presentationToken,
+          expiresAt: issued.expiresAt,
+        });
+      }
+
+
+      // ---- Vypilování: aliasy, sloučení, testovací účty,
+      // recovery (22. 12. 2026). Tokeny aliasu/recovery
+      // odcházejí jen doručovacím callbackem, nikdy v API.
+      if (method === "GET" && path === "/v1/id/aliases") {
+        const found = requireIdentity();
+        if (!found) return;
+        return sendJson(res, 200, { ok: true,
+          aliases: listAliases(db, found.account.id) });
+      }
+      if (method === "POST" && path === "/v1/id/aliases") {
+        const found = requireIdentity();
+        if (!found) return;
+        const body = await readBody(req).catch(() => null);
+        const email = normalizeEmail(isPlainObject(body) ? body.email : "");
+        if (!isValidEmail(email)) return fail(res, 400, "invalid_email");
+        if (email === found.account.email) {
+          return fail(res, 409, "alias_is_primary");
+        }
+        const result = requestAlias(db, found.account.id, email, nowIso);
+        if (!result.ok) {
+          // Kolize = nabídka sloučení, nikdy automatika.
+          return fail(res, 409, result.reason, {
+            mergeOffer: result.reason === "alias_taken_merge_offer",
+          });
+        }
+        if (result.token) {
+          deliverIdentityToken("alias", email, result.token,
+            result.expiresAt);
+        }
+        audit("alias_requested", {
+          detail: { accountId: found.account.id } });
+        return sendJson(res, 202, { ok: true,
+          status: result.alreadyVerified ? "verified" : "verification_sent" });
+      }
+      if (method === "POST" && path === "/v1/id/aliases/confirm") {
+        const found = requireIdentity();
+        if (!found) return;
+        const body = await readBody(req).catch(() => null);
+        const result = confirmAlias(db, found.account.id,
+          isPlainObject(body) ? body.token : null, nowIso);
+        if (!result.ok) return fail(res, 400, result.reason);
+        audit("alias_verified", {
+          detail: { accountId: found.account.id } });
+        return sendJson(res, 200, { ok: true,
+          aliases: listAliases(db, found.account.id) });
+      }
+      if (method === "POST" && path === "/v1/id/merge") {
+        const found = requireIdentity();
+        if (!found) return;
+        if (rateLimited("identity", req, `merge:${found.account.id}`)) {
+          return fail(res, 429, "rate_limited", {},
+            { "retry-after": "60" });
+        }
+        const body = await readBody(req).catch(() => null);
+        if (!isPlainObject(body) || body.confirm !== true) {
+          return fail(res, 400, "merge_confirmation_required");
+        }
+        const email = normalizeEmail(body.email);
+        const password = typeof body.password === "string"
+          ? body.password : "";
+        const secondary = isValidEmail(email)
+          ? getAccountByEmailOrAlias(db, email) : null;
+        // Prokázání kontroly druhého účtu heslem; chyba je
+        // stejná pro neexistující účet i špatné heslo.
+        const passwordOk = password.length > 0 &&
+          password.length <= MAX_PASSWORD_LENGTH &&
+          (await verifyPassword(password,
+            secondary?.password_hash ?? DUMMY_PASSWORD_HASH));
+        if (!secondary || !passwordOk ||
+            secondary.status !== "active") {
+          return fail(res, 401, "invalid_credentials");
+        }
+        const result = mergeAccounts(db, found.account.id,
+          secondary.id, nowIso);
+        if (!result.ok) return fail(res, 409, result.reason);
+        audit("accounts_merged", {
+          detail: { accountId: found.account.id,
+            mergeId: result.mergeId,
+            movedConnections: result.movedConnections,
+            retiredConnections: result.retiredConnections } });
+        return sendJson(res, 200, { ok: true,
+          mergeId: result.mergeId,
+          reversibleUntil: result.reversibleUntil });
+      }
+      if (method === "POST" && seg.length === 5 &&
+          seg[2] === "merge" && seg[4] === "revert") {
+        const found = requireIdentity();
+        if (!found) return;
+        await readBody(req).catch(() => ({}));
+        const result = revertMerge(db, seg[3], found.account.id, nowIso);
+        if (!result.ok) return fail(res, 409, result.reason);
+        audit("accounts_merge_reverted", {
+          detail: { accountId: found.account.id, mergeId: seg[3] } });
+        return sendJson(res, 200, { ok: true });
+      }
+      if (method === "POST" && path === "/v1/id/password-reset/request") {
+        if (rateLimited("identity", req)) {
+          return fail(res, 429, "rate_limited", {},
+            { "retry-after": "60" });
+        }
+        const body = await readBody(req).catch(() => null);
+        const email = normalizeEmail(isPlainObject(body) ? body.email : "");
+        const account = isValidEmail(email)
+          ? getAccountByEmailOrAlias(db, email) : null;
+        // Existence účtu se neprozrazuje: odpověď je vždy stejná.
+        if (account && account.status === "active" &&
+            !account.merged_into) {
+          const reset = createPasswordReset(db, account.id, nowIso);
+          deliverIdentityToken("password-reset", email,
+            reset.token, reset.expiresAt);
+          audit("password_reset_requested", {
+            detail: { accountId: account.id } });
+        }
+        return sendJson(res, 202, { ok: true,
+          status: "if_account_exists_email_sent" });
+      }
+      if (method === "POST" && path === "/v1/id/password-reset/confirm") {
+        if (rateLimited("identity", req)) {
+          return fail(res, 429, "rate_limited", {},
+            { "retry-after": "60" });
+        }
+        const body = await readBody(req).catch(() => null);
+        const password = isPlainObject(body) &&
+          typeof body.password === "string" ? body.password : "";
+        if (password.length < MIN_ID_PASSWORD_LENGTH) {
+          return fail(res, 400, "password_too_short");
+        }
+        if (password.length > MAX_PASSWORD_LENGTH) {
+          return fail(res, 400, "password_too_long");
+        }
+        if (isWeakPassword(password)) {
+          return fail(res, 400, "weak_password");
+        }
+        const accountId = consumePasswordReset(db,
+          isPlainObject(body) ? body.token : null, nowIso);
+        if (!accountId) return fail(res, 400, "reset_token_invalid");
+        const passwordHash = await hashPassword(password);
+        db.prepare(
+          "UPDATE synthesis_accounts SET password_hash = ? WHERE id = ?",
+        ).run(passwordHash, accountId);
+        db.prepare(
+          `UPDATE synthesis_sessions SET revoked_at = ?
+            WHERE account_id = ? AND revoked_at IS NULL`,
+        ).run(nowIso(), accountId);
+        audit("password_reset_completed", { detail: { accountId } });
+        return sendJson(res, 200, { ok: true });
+      }
+      if (method === "POST" && path === "/v1/id/test-accounts") {
+        // Člen týmu se schválenou výjimkou zakládá testovací
+        // účty; majitel/hlavní AI přes admin API níže.
+        const found = requireIdentity();
+        if (!found) return;
+        if (!hasTestGrant(db, found.account.id)) {
+          return fail(res, 403, "test_grant_required");
+        }
+        const body = await readBody(req).catch(() => null);
+        const created = await createTestAccount(body,
+          `team:${found.account.id}`);
+        if (created.error) {
+          return fail(res, created.status, created.error);
+        }
+        return sendJson(res, 201, { ok: true,
+          account: accountView(created.account) });
+      }
+
+
+      // ---- Zprávy přes systém Synthesis (22. 12. 2026):
+      // adresář, souhlas s kontaktováním, blokace, konverzace
+      // přes pseudonymy, broadcast týmu podle oprávnění a
+      // podání rodiče pod aliasem @tatovacesta.cz. Audit jen
+      // metadata, nikdy obsah.
+      if (seg[2] === "messages" || seg[2] === "mail-alias" ||
+          seg[2] === "submissions" || seg[2] === "backup") {
+        const found = requireIdentity();
+        if (!found) return;
+        const account = found.account;
+        const msgRate = () => rateLimited("messages", req, account.id);
+        const productIdOf = (value) =>
+          typeof value === "string" && /^[A-Z0-9_]{3,60}$/.test(value)
+            ? value : "SYNTHESIS_ID";
+        if (method === "GET" && path === "/v1/id/messages/profile") {
+          return sendJson(res, 200, { ok: true,
+            profile: messageProfile(db, account.id),
+            aliases: listMailAliases(db, account.id) });
+        }
+        if (method === "PUT" && path === "/v1/id/messages/profile") {
+          const body = await readBody(req).catch(() => null);
+          if (!isPlainObject(body)) return fail(res, 400, "invalid_body");
+          const profile = setMessageProfile(db, account.id, body, nowIso());
+          audit("message_profile_updated", {
+            detail: { accountId: account.id,
+              contactConsent: profile.contactConsent } });
+          return sendJson(res, 200, { ok: true, profile });
+        }
+        if (method === "GET" && path === "/v1/id/messages/directory") {
+          const productId = productIdOf(url.searchParams.get("productId"));
+          return sendJson(res, 200, { ok: true, productId,
+            contacts: messageDirectory(db, account, productId, nowIso()) });
+        }
+        if (method === "GET" &&
+            path === "/v1/id/messages/conversations") {
+          return sendJson(res, 200, { ok: true,
+            conversations: listConversations(db, account.id) });
+        }
+        if (method === "POST" &&
+            path === "/v1/id/messages/conversations") {
+          if (msgRate()) return fail(res, 429, "rate_limited");
+          const body = await readBody(req).catch(() => null);
+          if (!isPlainObject(body)) return fail(res, 400, "invalid_body");
+          const productId = productIdOf(body.productId);
+          const result = body.broadcast === true
+            ? startTeamBroadcast(db, account,
+              { productId, body: body.body,
+                attachments: body.attachments }, nowIso())
+            : startDirectConversation(db, account,
+              { productId,
+                recipientPseudonym: body.recipientPseudonym,
+                body: body.body,
+                attachments: body.attachments }, nowIso());
+          if (!result.ok) return fail(res, result.status, result.reason);
+          audit(body.broadcast ? "message_broadcast_sent"
+            : "message_sent", { productId,
+            detail: { accountId: account.id,
+              conversationId: result.conversationId,
+              recipients: result.recipients ?? 1 } });
+          return sendJson(res, 201, { ok: true,
+            conversationId: result.conversationId,
+            message: result.message,
+            recipients: result.recipients ?? 1 });
+        }
+        if (seg[2] === "messages" && seg[3] === "conversations" &&
+            seg.length >= 5) {
+          const conversationId = seg[4];
+          if (method === "GET" && seg.length === 5) {
+            const result = getConversation(db, account.id, conversationId);
+            if (!result.ok) return fail(res, result.status, result.reason);
+            return sendJson(res, 200, { ok: true,
+              conversation: result.conversation });
+          }
+          if (method === "POST" && seg.length === 6 &&
+              seg[5] === "messages") {
+            if (msgRate()) return fail(res, 429, "rate_limited");
+            const body = await readBody(req).catch(() => null);
+            const result = replyToConversation(db, account,
+              conversationId,
+              isPlainObject(body) ? body.body : null, nowIso(),
+              isPlainObject(body) ? body.attachments : undefined);
+            if (!result.ok) return fail(res, result.status, result.reason);
+            audit("message_sent", { detail: {
+              accountId: account.id, conversationId } });
+            return sendJson(res, 201, { ok: true,
+              message: result.message });
+          }
+          if (method === "POST" && seg.length === 6 &&
+              seg[5] === "read") {
+            await readBody(req).catch(() => ({}));
+            const result = markConversationRead(db, account.id,
+              conversationId, nowIso());
+            if (!result.ok) return fail(res, result.status, result.reason);
+            return sendJson(res, 200, { ok: true });
+          }
+        }
+        if (method === "POST" &&
+            (path === "/v1/id/messages/block" ||
+             path === "/v1/id/messages/unblock")) {
+          const body = await readBody(req).catch(() => null);
+          if (!isPlainObject(body)) return fail(res, 400, "invalid_body");
+          const args = { productId: productIdOf(body.productId),
+            pseudonym: body.pseudonym };
+          const result = path.endsWith("/block")
+            ? blockByPseudonym(db, account, args, nowIso())
+            : unblockByPseudonym(db, account, args);
+          if (!result.ok) return fail(res, result.status, result.reason);
+          audit(path.endsWith("/block") ? "message_blocked"
+            : "message_unblocked",
+            { detail: { accountId: account.id } });
+          return sendJson(res, 200, { ok: true });
+        }
+        if (method === "POST" && seg[2] === "messages" &&
+            seg.length === 5 && seg[4] === "report") {
+          const body = await readBody(req).catch(() => null);
+          const result = reportMessage(db, account, seg[3],
+            isPlainObject(body) ? body.reason : "", nowIso());
+          if (!result.ok) return fail(res, result.status, result.reason);
+          audit("message_reported", { detail: {
+            accountId: account.id, messageId: seg[3] } });
+          return sendJson(res, 201, { ok: true,
+            reportId: result.reportId });
+        }
+        if (method === "POST" && path === "/v1/id/mail-alias") {
+          if (msgRate()) return fail(res, 429, "rate_limited");
+          const body = await readBody(req).catch(() => null);
+          const result = requestMailAlias(db, account,
+            isPlainObject(body) ? body.localPart : null, nowIso(),
+            isPlainObject(body) ? body.kind : undefined);
+          if (!result.ok) return fail(res, result.status, result.reason);
+          audit("mail_alias_created", { detail: {
+            accountId: account.id, alias: result.alias,
+            verificationLevel: result.verificationLevel } });
+          return sendJson(res, 201, { ok: true, alias: result.alias,
+            verificationLevel: result.verificationLevel });
+        }
+        if (method === "GET" && path === "/v1/id/backup") {
+          return sendJson(res, 200, { ok: true,
+            backup: accountBackupRecord(db, account.id, nowIso()) });
+        }
+        if (method === "GET" && path === "/v1/id/submissions") {
+          return sendJson(res, 200, { ok: true,
+            submissions: listSubmissions(db, account.id) });
+        }
+        if (method === "POST" && path === "/v1/id/submissions") {
+          if (msgRate()) return fail(res, 429, "rate_limited");
+          const body = await readBody(req).catch(() => null);
+          if (!isPlainObject(body)) return fail(res, 400, "invalid_body");
+          const result = createSubmission(db, account, body, nowIso());
+          if (!result.ok) return fail(res, result.status, result.reason);
+          audit("submission_queued", { detail: {
+            accountId: account.id, alias: result.alias,
+            submissionId: result.submissionId } });
+          return sendJson(res, 201, { ok: true,
+            submissionId: result.submissionId,
+            status: result.status, alias: result.alias,
+            conversationId: result.conversationId });
+        }
+        return fail(res, 404, "not_found");
+      }
+
+      const knownIdPaths = new Set([
+        "/v1/id/register", "/v1/id/login", "/v1/id/logout",
+        "/v1/id/me", "/v1/id/consent", "/v1/id/projects",
+        "/v1/id/devices", "/v1/id/licences", "/v1/id/sessions",
+        "/v1/id/sessions/revoke-others", "/v1/id/presentation",
+        "/v1/id/aliases", "/v1/id/aliases/confirm", "/v1/id/merge",
+        "/v1/id/password-reset/request",
+        "/v1/id/password-reset/confirm", "/v1/id/test-accounts",
+      ]);
+      if (knownIdPaths.has(path) ||
+          (seg.length === 4 && seg[2] === "devices") ||
+          (seg.length === 5 && seg[2] === "merge" &&
+           seg[4] === "revert")) {
+        return fail(res, 405, "method_not_allowed");
+      }
+      return fail(res, 404, "not_found");
     }
 
     // ---- admin UI: bez platné session přihlašovací formulář,
@@ -3887,14 +4722,18 @@ export function createApp(options = {}) {
     if (seg[0] === "v1" && seg[1] === "project" &&
         (path === "/v1/project/heartbeat" || path === "/v1/project/features" ||
          path === "/v1/project/licence" || path === "/v1/project/info" ||
-         path === "/v1/project/capabilities")) {
+         path === "/v1/project/capabilities" ||
+         path === "/v1/project/identity/verify" ||
+         path === "/v1/project/identity/webhook")) {
       // Přepracovaný API standard: každá odpověď nese requestId,
       // chyba stabilní machine-readable kód (viz ARCHITEKTURA).
       const requestId = randomUUID();
       // Metoda se vynucuje před autentizací: features je jen
       // čtení (GET), heartbeat jen zápis stavu (POST). Jiná
       // metoda nesmí projít jako čtení ani zápis.
-      const allowedMethod = path.endsWith("/heartbeat") ? "POST" : "GET";
+      const allowedMethod = path.endsWith("/heartbeat") ||
+        path === "/v1/project/identity/verify" ||
+        path === "/v1/project/identity/webhook" ? "POST" : "GET";
       if (method !== allowedMethod) {
         return fail(res, 405, "method_not_allowed", { requestId },
           { allow: allowedMethod });
@@ -3923,17 +4762,34 @@ export function createApp(options = {}) {
       const product = getProduct(keyRow.product_id);
       if (!product) return fail(res, 401, "api_key_invalid", { requestId });
       if (product.status === "archived") {
+        if (path === "/v1/project/identity/verify") {
+          audit("identity_verify_denied", {
+            productId: product.productId,
+            detail: { productId: product.productId,
+              reason: "project_not_active" },
+          });
+        }
         return fail(res, 409, "project_archived", {
           requestId,
           message: "Projekt je archivovaný; API klíč se nepoužívá, dokud ho správce neobnoví.",
         });
       }
       const scope = path.endsWith("/heartbeat") ? "heartbeat"
+        : path === "/v1/project/identity/verify" ||
+            path === "/v1/project/identity/webhook"
+          ? "identity:verify"
         : path.endsWith("/licence") ? "licences:read"
         : path.endsWith("/info") ||
             path.endsWith("/capabilities") ? null
         : "features:read";
       if (scope && !hasScope(keyRow, scope)) {
+        if (path === "/v1/project/identity/verify") {
+          audit("identity_verify_denied", {
+            productId: product.productId,
+            detail: { productId: product.productId,
+              reason: "api_key_scope_denied" },
+          });
+        }
         audit("api_key_scope_denied", {
           productId: product.productId,
           detail: { keyId: Number(keyRow.id), prefix: keyRow.key_prefix, scope },
@@ -3984,6 +4840,81 @@ export function createApp(options = {}) {
           capabilities: manifestFor(product),
         });
       }
+      if (path === "/v1/project/identity/verify") {
+        // Ověření Synthesis ID projektem (scope
+        // identity:verify): jednorázový presentation token,
+        // audience = vlastní projekt klíče. Odpověď nese
+        // jen pseudonym, stav účtu, souhlas, úroveň ověření
+        // a entitlement — nikdy jméno/e-mail/id účtu.
+        const body = await readBody(req).catch(() => null);
+        if (!isPlainObject(body)) {
+          return fail(res, 400, "invalid_body", { requestId });
+        }
+        const result = verifyPresentation(db, {
+          presentationToken: body.presentationToken,
+          productId: product.productId,
+          productStatus: product.status,
+          entitlement: body.entitlement ?? null,
+          nowIso,
+        });
+        db.prepare("UPDATE project_api_keys SET last_used_at = ? WHERE id = ?")
+          .run(nowIso(), keyRow.id);
+        if (!result.ok) {
+          audit("identity_verify_denied", {
+            productId: product.productId,
+            detail: { accountId: result.accountId ?? null,
+              productId: product.productId,
+              reason: result.reason },
+          });
+          return fail(res, result.status, result.reason,
+            { requestId, reason: result.reason });
+        }
+        audit("identity_verified", {
+          productId: product.productId,
+          detail: { accountId: result.accountId,
+            productId: product.productId,
+            firstConnection: result.firstConnection },
+        });
+        return sendJson(res, 200, {
+          ok: true, requestId,
+          pseudonym: result.pseudonym,
+          accountStatus: result.accountStatus,
+          consent: true,
+          verificationLevel: result.verificationLevel,
+          entitlement: result.entitlement,
+          isTestAccount: Boolean(result.isTestAccount),
+        });
+      }
+      if (path === "/v1/project/identity/webhook") {
+        // Registrace webhooků odvolání vlastního projektu:
+        // https, http jen loopback (lokální test).
+        const body = await readBody(req).catch(() => null);
+        let hookUrl = null;
+        try {
+          hookUrl = new URL(isPlainObject(body) ? String(body.url ?? "") : "");
+        } catch { hookUrl = null; }
+        const loopback = hookUrl &&
+          ["localhost", "127.0.0.1", "::1", "[::1]"]
+            .includes(hookUrl.hostname);
+        if (!hookUrl || hookUrl.username || hookUrl.password ||
+            (hookUrl.protocol !== "https:" &&
+             !(hookUrl.protocol === "http:" && loopback))) {
+          return fail(res, 400, "invalid_webhook_url", { requestId });
+        }
+        const ts = nowIso();
+        db.prepare(
+          `INSERT INTO synthesis_webhook_subscriptions
+             (product_id, url, created_at, updated_at)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(product_id) DO UPDATE
+             SET url = excluded.url, updated_at = excluded.updated_at`,
+        ).run(product.productId, hookUrl.toString(), ts, ts);
+        audit("identity_webhook_registered", {
+          productId: product.productId,
+          detail: { productId: product.productId } });
+        return sendJson(res, 200, { ok: true, requestId,
+          productId: product.productId });
+      }
       if (path === "/v1/project/licence") {
         // Licence napříč Synthesis: projekt si přes svůj klíč
         // ověří nárok účtu/instalace pro sebe (scope
@@ -3995,6 +4926,8 @@ export function createApp(options = {}) {
           licenceId: url.searchParams.get("licenceId") || null,
           accountRef: url.searchParams.get("accountRef") || null,
           installationRef: url.searchParams.get("installationRef") || null,
+          accountId: url.searchParams.get("accountId") || null,
+          deviceId: url.searchParams.get("deviceId") || null,
           productId: product.productId,
         });
         db.prepare("UPDATE project_api_keys SET last_used_at = ? WHERE id = ?")
@@ -5426,6 +6359,53 @@ export function createApp(options = {}) {
       // mutace účtů/rolí nedostane ani přímo v handlerech,
       // kdyby dispatch cestu nějak pustil. Člověk v Controlu
       // (session) a nouzový serverový token beze změny.
+      // ---- Synthesis ID vypilování: testovací účty a
+      // statistiky jen neomezený admin (majitel/hlavní AI).
+      if (seg[2] === "identity") {
+        if (auth.projectScope !== "all") {
+          return fail(res, 403, "project_access_denied");
+        }
+        if (method === "GET" && seg[3] === "stats" && seg.length === 4) {
+          return sendJson(res, 200, { ok: true, ...identityStats(db) });
+        }
+        const body = await readBody(req).catch(() => null);
+        if (method === "POST" && seg[3] === "test-accounts" &&
+            seg.length === 4) {
+          const created = await createTestAccount(body,
+            `admin:${auth.email ?? auth.actor ?? auth.kind}`);
+          if (created.error) {
+            return fail(res, created.status, created.error);
+          }
+          return sendJson(res, 201, { ok: true,
+            account: accountView(created.account) });
+        }
+        if (method === "POST" && seg[3] === "test-grants" &&
+            seg.length === 4) {
+          if (!isPlainObject(body)) return fail(res, 400, "invalid_body");
+          const email = normalizeEmail(body.email);
+          const account = isValidEmail(email)
+            ? getAccountByEmailOrAlias(db, email) : null;
+          if (!account) return fail(res, 404, "account_not_found");
+          const days = body.days ?? 90;
+          if (!Number.isInteger(days) || days < 1 || days > 365) {
+            return fail(res, 400, "invalid_expiry");
+          }
+          const expiresAt = new Date(
+            Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+          db.prepare(
+            `INSERT INTO synthesis_test_grants
+               (id, account_id, granted_by, expires_at, created_at)
+             VALUES (?, ?, ?, ?, ?)`,
+          ).run(randomUUID(), account.id,
+            `admin:${auth.email ?? auth.actor ?? auth.kind}`,
+            expiresAt, nowIso());
+          audit("test_grant_issued", {
+            detail: { accountId: account.id, expiresAt } });
+          return sendJson(res, 201, { ok: true, expiresAt });
+        }
+        return fail(res, 404, "not_found");
+      }
+
       const agentAccountRoleDeny = () => fail(
         res, 403, "agent_policy_denied", {
           rule: "hard_deny",
@@ -5762,6 +6742,8 @@ export function createApp(options = {}) {
             licenceId: url.searchParams.get("licenceId") || null,
             accountRef: url.searchParams.get("accountRef") || null,
             installationRef: url.searchParams.get("installationRef") || null,
+            accountId: url.searchParams.get("accountId") || null,
+            deviceId: url.searchParams.get("deviceId") || null,
             productId,
           });
           return sendJson(res, 200, { ok: true, productId,
@@ -9517,6 +10499,17 @@ export function createApp(options = {}) {
       return fail(res, 404, "not_found");
     }
 
+    if (method === "GET" && String(req.headers.accept || "").includes("text/html")) {
+      const html = `<!doctype html><html lang="cs"><head><meta charset="utf-8">` +
+        `<meta name="viewport" content="width=device-width, initial-scale=1">` +
+        `<title>Stránka nenalezena — Synthesis Control</title></head><body style="font-family:system-ui,sans-serif;padding:24px;max-width:560px;margin-inline:auto;line-height:1.55">` +
+        `<h1>Tady nic není</h1><p>Odkaz nejspíš míří na starou adresu. ` +
+        `Verze ${VERSION}.</p><p><a href="/">Úvod</a> · <a href="/admin">Administrace</a> · ` +
+        `<a href="/fronta/">Fronta úkolů</a></p></body></html>`;
+      res.writeHead(404, { "content-type": "text/html; charset=utf-8",
+        "content-length": Buffer.byteLength(html), "x-robots-tag": "noindex" });
+      return res.end(html);
+    }
     return fail(res, 404, "not_found");
   }
 
@@ -9535,6 +10528,7 @@ export function createApp(options = {}) {
     server,
     db,
     publicKeyJwk: keys.publicKeyJwk,
+    processIdentityWebhooks,
     cleanupRetention,
     close() {
       clearInterval(retentionTimer);

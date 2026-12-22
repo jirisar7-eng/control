@@ -1,5 +1,5 @@
 /** Jméno konektoru, neveřejné jméno osoby a adresář
- * kolegů 1.20.32 (Jiří 22. 12. 2026 12:37 a 12:38).
+ * kolegů 1.20.34 (Jiří 22. 12. 2026 12:37 a 12:38).
  * Testovací hodnoty nejsou skutečné. */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -20,9 +20,9 @@ const SAM = "BEZPECNE_SE_SAMEM";
 const PERSON = "Tajná Osoba";
 
 test("jméno konektoru automaticky, neveřejné jméno validace", () => {
-  assert.equal(VERSION, "1.20.32");
+  assert.equal(VERSION, "1.20.35");
   assert.equal(MUSE_RULES_VERSION, "2026-12-22.6");
-  assert.equal(CHANGELOG[0].version, "1.20.32");
+  assert.equal(CHANGELOG[0].version, "1.20.35");
   assert.equal(generateConnectorName({
     role: "clen-obsah", projectIds: [SAM],
     clientLabel: "Muse", taken: new Set(),

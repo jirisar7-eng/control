@@ -1,4 +1,4 @@
-/** Role pro Muse 1.20.32 (Jiří 22. 12. 2026 11:32):
+/** Role pro Muse 1.20.34 (Jiří 22. 12. 2026 11:32):
  * místo ručního výběru scopes výběr osoby a role podle
  * práv a projektu, nejmenší přístup. Testovací hodnoty
  * nejsou skutečné. */
@@ -19,9 +19,9 @@ const PW = "testovaci-heslo-role-muse";
 const SAM = "BEZPECNE_SE_SAMEM";
 
 test("role: předvolby, nejmenší přístup, dobrovolník bez admin", () => {
-  assert.equal(VERSION, "1.20.32");
+  assert.equal(VERSION, "1.20.35");
   assert.equal(MUSE_RULES_VERSION, "2026-12-22.6");
-  assert.equal(CHANGELOG[0].version, "1.20.32");
+  assert.equal(CHANGELOG[0].version, "1.20.35");
   assert.deepEqual(AGENT_ROLES.map((r) => r.id), [
     "dobrovolnik-cteni", "dobrovolnik-podpora", "clen-obsah",
     "clen-provoz", "spravce-projektu", "hlavni-ai",

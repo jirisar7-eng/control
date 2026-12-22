@@ -35,10 +35,8 @@ async function req(base, path, { method = "GET", body, token = ADMIN } = {}) {
 
 test("UI: pevné menu Globální+Projekt, hledání/filtry, potvrzení, přístupnost", () => {
   const sections = [
-    ["prehled", "Přehled"], ["projekty", "Projekty"], ["agenti", "Agenti a konektory"],
-    ["provoz-audit", "Provoz a audit"], ["nastaveni", "Nastavení"],
-    ["nastenka", "Nástěnka projektu"], ["obsah", "Obsah"], ["lide", "Lidé a role"],
-    ["podpora", "Podpora"], ["moduly", "Moduly"], ["integrace", "Integrace a bezpečnost"],
+    ["prehled", "Přehled"], ["projekty", "Projekty"], ["lide", "Lidé a přístupy"],
+    ["obsah", "Obsah"], ["podpora", "Podpora"], ["provoz", "Provoz"],
   ];
   for (const [key, label] of sections) {
     assert.ok(ADMIN_HTML.includes(`data-section-link="${key}"`), key);

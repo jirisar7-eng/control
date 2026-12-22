@@ -59,8 +59,8 @@ async function makeToken(base, s, scopes, name = "sofie") {
 }
 
 test("verze, režimy a menu", () => {
-  assert.equal(VERSION, "1.20.32");
-  assert.equal(CHANGELOG[0].version, "1.20.32");
+  assert.equal(VERSION, "1.20.35");
+  assert.equal(CHANGELOG[0].version, "1.20.35");
   assert.equal(layoutMode(320), "mobile");
   assert.equal(layoutMode(599), "mobile");
   assert.equal(layoutMode(600), "tablet");
@@ -70,9 +70,9 @@ test("verze, režimy a menu", () => {
   assert.equal(layoutMode(1200), "desktop");
   assert.ok(!PROJECT_MENU.some((s) => s.id === "licence-klice"));
   assert.deepEqual(resolveHash("#licence-klice/api-klice"),
-    { section: "integrace", tab: "api-klice" });
+    { section: "lide", tab: "api-klice" });
   assert.deepEqual(resolveHash("#licence-klice/prepinace"),
-    { section: "moduly", tab: "prepinace" });
+    { section: "projekty", tab: "prepinace" });
   assert.match(ADMIN_CSS, /min-width:600px\) and \(max-width:899px/);
   assert.match(ADMIN_CSS, /max-width:599px/);
 });

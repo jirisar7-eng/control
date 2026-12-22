@@ -10,68 +10,59 @@ export const SAM_PROJECT_ID = "BEZPECNE_SE_SAMEM";
 // samOnly = sekci má jen projekt Bezpečně se Samem (jiný projekt
 // ji vidí šedě s vysvětlením, nemizí), perm = oprávnění nutné
 // k zobrazení položky (bez něj se položka nezobrazí vůbec).
-export const GLOBAL_MENU = [
+// Redesign 1.20.34 (Jiří 22. 12. 2026 13:47): jedno menu,
+// šest sekcí prostě česky. Žádné Globální vs Projekt dělení;
+// projektový přepínač nahoře určuje, čí data se ukazují.
+// Záložka: id (hash), label, panel, samOnly, perm,
+// project = potřebuje vybraný projekt.
+export const MAIN_MENU = [
   { id: "prehled", label: "Přehled", tabs: [] },
   { id: "projekty", label: "Projekty", tabs: [
-    { id: "seznam", label: "Seznam projektů", panel: "projekty" },
+    { id: "seznam", label: "Všechny projekty", panel: "projekty" },
+    { id: "projekt", label: "Vybraný projekt", panel: "prehled", project: true },
+    { id: "prepinace", label: "Přepínače funkcí", panel: "prepinace", project: true },
+    { id: "statistiky", label: "Statistiky", panel: "statistiky", samOnly: true },
     { id: "rozcestnik", label: "Veřejný rozcestník", panel: "rozcestnik" },
   ] },
-  { id: "agenti", label: "Agenti a konektory", perm: "unrestricted", tabs: [
-    { id: "tokeny", label: "Tokeny", panel: "agenttokeny" },
-    { id: "onboarding", label: "Onboarding", panel: "agenttokeny" },
-    { id: "politika", label: "Politika a schválení", panel: "agenttokeny" },
-    { id: "schranka", label: "Schránka", panel: "agenttokeny" },
-  ] },
-  { id: "provoz-audit", label: "Provoz a audit", tabs: [
-    { id: "stav", label: "Stav služeb", panel: "provoz" },
-    { id: "bezpecnost", label: "Bezpečnost", panel: "bezpecnost" },
-    { id: "audit", label: "Audit", panel: "bezpecnost" },
-  ] },
-  { id: "nastaveni", label: "Nastavení", tabs: [
-    { id: "system", label: "Systém", panel: "nastaveni" },
-    { id: "admin-ucty", label: "Admin účty a pozvánky", panel: "nastaveni", perm: "unrestricted" },
-    { id: "retence", label: "Retence", panel: "nastaveni" },
-    { id: "muj-ucet", label: "Můj účet", panel: "nastaveni" },
-    { id: "napoveda", label: "Nápověda", panel: "napoveda" },
-  ] },
-];
-
-export const PROJECT_MENU = [
-  { id: "nastenka", label: "Nástěnka projektu", tabs: [
-    { id: "prehled", label: "Přehled", panel: "prehled" },
-    { id: "statistiky", label: "Statistiky", panel: "statistiky", samOnly: true },
+  { id: "lide", label: "Lidé a přístupy", tabs: [
+    { id: "dobrovolnici", label: "Dobrovolníci", panel: "dobrovolnici", samOnly: true },
+    { id: "uzivatele", label: "Uživatelé", panel: "uzivatele", samOnly: true },
+    { id: "agenti", label: "Agenti a konektory", panel: "agenttokeny", perm: "unrestricted" },
+    { id: "licence", label: "Licence", panel: "licence", project: true },
+    { id: "instalace", label: "Instalace", panel: "licence", project: true },
+    { id: "api-klice", label: "API klíče", panel: "apiklice", project: true },
+    { id: "admin-ucty", label: "Admin účty", panel: "nastaveni", perm: "unrestricted" },
+    { id: "synthesis-id", label: "Synthesis ID", panel: "pripravujeme", planned: true, description: "Datový základ Synthesis ID je od 1.20.35 součástí Controlu (účty, licence, pseudonymy). Vlastní prostředí na id.tatovacesta.cz, migrace a aktivace projektů čekají na brány: klíče vydává jen majitel, DNS a právní texty." },
+    { id: "id-karty-razitka", label: "ID karty a razítka", panel: "pripravujeme", planned: true, description: "Synthesis ID karty rolí a digitální razítka Synthesis ověřené. Vydává je Synthesis ID, Control drží registr a stav." },
+    { id: "kolegove", label: "Adresář kolegů", panel: "pripravujeme", planned: true, description: "Kolegové a tým podle jména konektoru a role, zprávy jednotlivci i všem. Neveřejné jméno osoby se tu neukazuje." },
   ] },
   { id: "obsah", label: "Obsah", tabs: [
     { id: "stranky", label: "Stránky webu", panel: "web", samOnly: true },
     { id: "aplikace", label: "Obsah aplikace", panel: "obsah", samOnly: true },
-    { id: "menu", label: "Menu webu", panel: "menu" },
-    { id: "presmerovani", label: "Přesměrování", panel: "presmerovani" },
+    { id: "menu", label: "Menu webu", panel: "menu", project: true },
+    { id: "presmerovani", label: "Přesměrování", panel: "presmerovani", project: true },
     { id: "media", label: "Média", panel: "obsah", samOnly: true },
-  ] },
-  { id: "lide", label: "Lidé a role", tabs: [
-    { id: "dobrovolnici", label: "Dobrovolníci", panel: "dobrovolnici", samOnly: true },
-    { id: "uzivatele", label: "Uživatelé a účty", panel: "uzivatele", samOnly: true },
   ] },
   { id: "podpora", label: "Podpora", tabs: [
     { id: "tickety", label: "Tickety", panel: "tickety", samOnly: true },
     { id: "podnety", label: "Podněty", panel: "tickety", samOnly: true },
-    { id: "sablony", label: "Šablony", panel: "tickety", samOnly: true },
+    { id: "sablony", label: "Šablony odpovědí", panel: "tickety", samOnly: true },
+    { id: "zpravy-alias", label: "Zprávy a podání", panel: "pripravujeme", planned: true, description: "Jádro zpráv a podání je od 1.20.35 v Controlu. Produkční pošta, antivirus a úložiště záloh čekají na brány před zapnutím; alias jen ověřeným rodičům, odpovědnost za obsah nese odesílatel." },
   ] },
-  // Etapa 1 (20. 12. 2026, diskuse GPT+Gemini, schválil Jiří):
-  // „Licence a klíče“ zrušeno — licence patří k Modulům,
-  // klíče k Integracím a bezpečnosti.
-  { id: "moduly", label: "Moduly", tabs: [
-    { id: "licence", label: "Licence", panel: "licence" },
-    { id: "instalace", label: "Instalace", panel: "licence" },
-    { id: "prepinace", label: "Přepínače funkcí", panel: "prepinace" },
-  ] },
-  { id: "integrace", label: "Integrace a bezpečnost", tabs: [
-    { id: "api-klice", label: "API klíče", panel: "apiklice" },
+  { id: "provoz", label: "Provoz", tabs: [
+    { id: "stav", label: "Stav služeb", panel: "provoz" },
+    { id: "bezpecnost", label: "Bezpečnost", panel: "bezpecnost" },
+    { id: "audit", label: "Audit", panel: "bezpecnost" },
+    { id: "nastaveni", label: "Nastavení", panel: "nastaveni" },
     { id: "backend", label: "Nastavení backendu", panel: "nastaveni", samOnly: true },
+    { id: "muj-ucet", label: "Můj účet", panel: "nastaveni" },
+    { id: "napoveda", label: "Nápověda", panel: "napoveda" },
+    { id: "brana-projektu", label: "Brána projektů", panel: "pripravujeme", planned: true, description: "Etapa 2 přímého napojení: Control jako jediná brána, projekty přes API, Sofie mluví jen s Controlem a VPS zůstává na nasazení." },
   ] },
 ];
-
-export const ALL_SECTIONS = [...GLOBAL_MENU, ...PROJECT_MENU];
+export const GLOBAL_MENU = MAIN_MENU;
+export const PROJECT_MENU = [];
+export const ALL_SECTIONS = MAIN_MENU;
 export function sectionById(id) {
   return ALL_SECTIONS.find((s) => s.id === id) || null;
 }
@@ -93,7 +84,7 @@ export function tabById(sectionId, tabId) {
 export const OLD_HASH_MAP = {
   projekty: { section: "projekty", tab: "seznam" },
   rozcestnik: { section: "projekty", tab: "rozcestnik" },
-  statistiky: { section: "nastenka", tab: "statistiky" },
+  statistiky: { section: "projekty", tab: "statistiky" },
   obsah: { section: "obsah", tab: "aplikace" },
   web: { section: "obsah", tab: "stranky" },
   menu: { section: "obsah", tab: "menu" },
@@ -101,16 +92,20 @@ export const OLD_HASH_MAP = {
   dobrovolnici: { section: "lide", tab: "dobrovolnici" },
   uzivatele: { section: "lide", tab: "uzivatele" },
   tickety: { section: "podpora", tab: "tickety" },
-  prepinace: { section: "moduly", tab: "prepinace" },
-  licence: { section: "moduly", tab: "licence" },
-  apiklice: { section: "integrace", tab: "api-klice" },
-  agenttokeny: { section: "agenti", tab: "tokeny" },
-  provoz: { section: "provoz-audit", tab: "stav" },
-  bezpecnost: { section: "provoz-audit", tab: "bezpecnost" },
-  nastaveni: { section: "nastaveni", tab: "system" },
-  napoveda: { section: "nastaveni", tab: "napoveda" },
+  prepinace: { section: "projekty", tab: "prepinace" },
+  licence: { section: "lide", tab: "licence" },
+  apiklice: { section: "lide", tab: "api-klice" },
+  agenttokeny: { section: "lide", tab: "agenti" },
+  agenti: { section: "lide", tab: "agenti" },
+  nastenka: { section: "projekty", tab: "projekt" },
+  moduly: { section: "projekty", tab: "prepinace" },
+  integrace: { section: "lide", tab: "api-klice" },
+  "provoz-audit": { section: "provoz", tab: "stav" },
+  provoz: { section: "provoz", tab: "stav" },
+  bezpecnost: { section: "provoz", tab: "bezpecnost" },
+  nastaveni: { section: "provoz", tab: "nastaveni" },
+  napoveda: { section: "provoz", tab: "napoveda" },
 };
-
 // Rozlišení hashe na {section, tab}. Nový tvar sekce/záložka,
 // starý tvar podle mapy. #prehled je nový globální Přehled;
 // starý odkaz #prehled mířil na nástěnku projektu, proto se
@@ -122,12 +117,12 @@ export function resolveHash(hash, { hasProject = false } = {}) {
   const [head, tail] = clean.split("/");
   // Staré odkazy #licence-klice/* (do 1.20.22) → nové sekce.
   if (head === "licence-klice") {
-    const legacy = { licence: ["moduly", "licence"],
-      instalace: ["moduly", "instalace"],
-      prepinace: ["moduly", "prepinace"],
-      "api-klice": ["integrace", "api-klice"],
-      backend: ["integrace", "backend"] };
-    const target = legacy[tail] || ["moduly", "licence"];
+    const legacy = { licence: ["lide", "licence"],
+      instalace: ["lide", "instalace"],
+      prepinace: ["projekty", "prepinace"],
+      "api-klice": ["lide", "api-klice"],
+      backend: ["provoz", "backend"] };
+    const target = legacy[tail] || ["lide", "licence"];
     return { section: target[0], tab: target[1] };
   }
   const section = sectionById(head);
@@ -136,11 +131,7 @@ export function resolveHash(hash, { hasProject = false } = {}) {
     return { section: head, tab: tab ? tab.id : defaultTab(head) };
   }
   if (head === "uvod") return { section: "prehled", tab: "" };
-  if (head === "prehled") {
-    return hasProject
-      ? { section: "nastenka", tab: "prehled" }
-      : { section: "prehled", tab: "" };
-  }
+  if (head === "prehled") return { section: "prehled", tab: "" };
   const old = OLD_HASH_MAP[head];
   if (old) return { ...old };
   if (section) return { section: head, tab: defaultTab(head) };
@@ -157,7 +148,7 @@ export function hashFor(section, tab) {
 // zůstává globální. Záložka, kterou nový projekt nemá, zůstane
 // vybraná a UI ji ukáže šedě s vysvětlením (unavailable).
 export function switchProjectTarget(current, projectId) {
-  const section = current && current.section ? current.section : "nastenka";
+  const section = current && current.section ? current.section : "projekty";
   const tab = current && current.tab ? current.tab : defaultTab(section);
   const t = tabById(section, tab);
   const unavailable = Boolean(t && t.samOnly && projectId !== SAM_PROJECT_ID);
@@ -209,9 +200,9 @@ export function paletteItems({ projects = [], recentIds = [], projectName = "" }
     if (p) items.push({ group: "Nedávné", label: p.name, hint: "projekt " + p.productId, action: "project", projectId: p.productId });
   }
   for (const s of GLOBAL_MENU) {
-    items.push({ group: "Sekce", label: s.label, hint: "Globální", action: "section", section: s.id, tab: defaultTab(s.id) });
+    items.push({ group: "Sekce", label: s.label, hint: "sekce", action: "section", section: s.id, tab: defaultTab(s.id) });
     for (const t of s.tabs) {
-      items.push({ group: "Sekce", label: s.label + " › " + t.label, hint: "Globální", action: "section", section: s.id, tab: t.id });
+      items.push({ group: "Sekce", label: s.label + " › " + t.label, hint: "sekce", action: "section", section: s.id, tab: t.id });
     }
   }
   for (const s of PROJECT_MENU) {
@@ -226,8 +217,8 @@ export function paletteItems({ projects = [], recentIds = [], projectName = "" }
   }
   items.push(
     { group: "Akce", label: "Nový projekt", hint: "akce založit projekt", action: "section", section: "projekty", tab: "seznam", focus: "newProjectId" },
-    { group: "Akce", label: "Nový Synthesis API klíč", hint: "akce api klíč vytvořit", action: "section", section: "integrace", tab: "api-klice" },
-    { group: "Akce", label: "Otevřít nápovědu", hint: "akce nápověda", action: "section", section: "nastaveni", tab: "napoveda" },
+    { group: "Akce", label: "Nový Synthesis API klíč", hint: "akce api klíč vytvořit", action: "section", section: "lide", tab: "api-klice" },
+    { group: "Akce", label: "Otevřít nápovědu", hint: "akce nápověda", action: "section", section: "provoz", tab: "napoveda" },
     { group: "Akce", label: "Obnovit potvrzený stav", hint: "akce obnovit", action: "refresh" },
   );
   return items;
@@ -242,33 +233,25 @@ export function shortProjectName(name) {
   const first = clean.split(/\s+/)[0];
   return first.length > 10 ? first.slice(0, 9) + "…" : first;
 }
-export function bottomNavItems({ projectName = "", attention = 0 } = {}) {
+export function bottomNavItems({ attention = 0 } = {}) {
   return [
     { id: "prehled", label: "Přehled", badge: attention > 0 ? attention : 0 },
     { id: "projekty", label: "Projekty", badge: 0 },
-    { id: "hledat", label: "Hledat", badge: 0, center: true },
-    { id: "projekt", label: shortProjectName(projectName),
-      ariaLabel: projectName ? "Aktuální projekt " + projectName : "Aktuální projekt",
-      badge: 0 },
-    { id: "menu", label: "Menu", badge: 0 },
+    { id: "lide", label: "Lidé", badge: 0 },
+    { id: "obsah", label: "Obsah", badge: 0 },
+    { id: "menu", label: "Více", badge: 0 },
   ];
 }
-
 // Aktivní položka spodního menu podle sekce: projektové sekce
 // drží položku projektu, Agenti/Provoz/Nastavení drží Menu.
 export function bottomNavActive(section) {
-  if (section === "prehled") return "prehled";
-  if (section === "projekty") return "projekty";
-  if (PROJECT_MENU.some((s) => s.id === section)) return "projekt";
+  if (["prehled", "projekty", "lide", "obsah"].includes(section)) return section;
   return "menu";
 }
-
 export function breadcrumb(sectionId, tabId, projectName) {
   const s = sectionById(sectionId);
-  if (!s) return ["Globální", "Přehled"];
-  const root = isGlobalSection(sectionId)
-    ? "Globální"
-    : (projectName || "Projekt");
+  if (!s) return ["Všechny projekty", "Přehled"];
+  const root = projectName || "Všechny projekty";
   const parts = [root, s.label];
   const t = tabById(sectionId, tabId);
   if (t && s.tabs.length > 1) parts.push(t.label);
@@ -333,4 +316,23 @@ export function layoutMode(width) {
   if (w <= BREAKPOINTS.tablet) return "tablet";
   if (w <= BREAKPOINTS.smallDesktop) return "small-desktop";
   return "desktop";
+}
+
+// Registr budoucích funkcí z jiných chatů (Jiří 22. 12. 2026
+// 15:20): každá nová funkce patří právě do jedné ze šesti
+// sekcí jako záložka. Žádné další menu se kvůli ní nezakládá;
+// po dokončení se planned záložce jen vymění panel za skutečný.
+export const FUTURE_FEATURES = [
+  { id: "synthesis-id-licence", label: "Synthesis ID a licence", section: "lide", tab: "synthesis-id", status: "planned" },
+  { id: "licence-osob", label: "Licence dobrovolníků a týmu", section: "lide", tab: "licence", status: "existing" },
+  { id: "zpravy-podani-alias", label: "Zprávy a podání pod aliasem", section: "podpora", tab: "zpravy-alias", status: "planned" },
+  { id: "razitka-id-karty", label: "Razítka a ID karty", section: "lide", tab: "id-karty-razitka", status: "planned" },
+  { id: "adresar-kolegu", label: "Adresář kolegů", section: "lide", tab: "kolegove", status: "planned" },
+  { id: "registrace-dobrovolniku", label: "Registrace dobrovolníků", section: "lide", tab: "dobrovolnici", status: "existing" },
+  { id: "etapa2-brana", label: "Etapa 2 — brána projektů", section: "provoz", tab: "brana-projektu", status: "planned" },
+];
+export function futureFeaturePlacement(id) {
+  const f = FUTURE_FEATURES.find((x) => x.id === id) || null;
+  if (!f) return null;
+  return { ...f, tabDef: tabById(f.section, f.tab) };
 }

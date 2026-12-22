@@ -26,6 +26,7 @@ const PUBLIC = [];
 const ADMIN = [{ adminSession: [] }, { adminToken: [] }];
 const AGENT = [{ agentToken: [] }];
 const PROJECT_KEY = [{ projectApiKey: [] }];
+const IDENTITY = [{ identitySession: [] }];
 const ANY_KEY = [
   { adminSession: [] }, { adminToken: [] },
   { agentToken: [] }, { projectApiKey: [] },
@@ -78,6 +79,114 @@ export const OPENAPI_ROUTES = [
     "(scope licences:read)", PROJECT_KEY),
   R("get", "/v1/project/capabilities", "project",
     "Capability manifest vlastního projektu", PROJECT_KEY),
+  R("post", "/v1/project/identity/verify", "project",
+    "Ověření Synthesis ID jednorázovým presentation " +
+    "tokenem (scope identity:verify); odpověď jen " +
+    "pairwise pseudonym, stav účtu, souhlas, úroveň " +
+    "ověření a entitlement, nikdy e-mail ani id účtu",
+    PROJECT_KEY),
+
+  // ---- Synthesis ID: vlastní prostředí uživatele
+  R("post", "/v1/id/register", "identity",
+    "Registrace účtu Synthesis ID {email, password " +
+    "(min. 10 znaků), language cs|sk}; duplicitní " +
+    "e-mail 409", PUBLIC),
+  R("post", "/v1/id/login", "identity",
+    "Přihlášení Synthesis ID; generická chyba a zámek " +
+    "po neúspěšných pokusech", PUBLIC),
+  R("post", "/v1/id/logout", "identity",
+    "Odhlášení aktuální relace Synthesis ID", IDENTITY),
+  R("get", "/v1/id/me", "identity",
+    "Můj účet a stav souhlasu", IDENTITY),
+  R("get", "/v1/id/consent", "identity",
+    "Stav a text souhlasu s ekosystémem (CZ/SK, verze)",
+    IDENTITY),
+  R("put", "/v1/id/consent", "identity",
+    "Udělení/odvolání souhlasu {granted, version}; " +
+    "jiná verze 409, historie se nepřepisuje", IDENTITY),
+  R("get", "/v1/id/projects", "identity",
+    "Aktivní projekty registru a první připojení účtu; " +
+    "prepared/archivované se neukazují", IDENTITY),
+  R("get", "/v1/id/devices", "identity",
+    "Moje zařízení", IDENTITY),
+  R("post", "/v1/id/devices", "identity",
+    "Přidání zařízení {name, publicKey?}", IDENTITY),
+  R("delete", "/v1/id/devices/{deviceId}", "identity",
+    "Odebrání (zneplatnění) vlastního zařízení", IDENTITY),
+  R("get", "/v1/id/licences", "identity",
+    "Licence navázané na můj účet", IDENTITY),
+  R("get", "/v1/id/sessions", "identity",
+    "Moje aktivní relace", IDENTITY),
+  R("post", "/v1/id/sessions/revoke-others", "identity",
+    "Zneplatnění ostatních relací", IDENTITY),
+  R("get", "/v1/id/aliases", "identity",
+    "Moje další e-maily (aliasy) a stav ověření", IDENTITY),
+  R("post", "/v1/id/aliases", "identity",
+    "Žádost o alias {email}; ověřovací token jen " +
+    "e-mailem, kolize 409 s nabídkou sloučení", IDENTITY),
+  R("post", "/v1/id/aliases/confirm", "identity",
+    "Potvrzení aliasu ověřovacím tokenem {token}", IDENTITY),
+  R("post", "/v1/id/merge", "identity",
+    "Řízené sloučení druhého účtu {email, password, " +
+    "confirm:true}; vratné 30 dní", IDENTITY),
+  R("post", "/v1/id/merge/{mergeId}/revert", "identity",
+    "Vrácení sloučení v okně vratnosti", IDENTITY),
+  R("post", "/v1/id/password-reset/request", "identity",
+    "Žádost o obnovu hesla {email}; odpověď neprozrazuje " +
+    "existenci účtu", PUBLIC),
+  R("post", "/v1/id/password-reset/confirm", "identity",
+    "Obnova hesla jednorázovým tokenem {token, password}",
+    PUBLIC),
+  R("post", "/v1/id/test-accounts", "identity",
+    "Založení testovacího účtu členem týmu se schválenou " +
+    "výjimkou", IDENTITY),
+  R("get", "/v1/id/messages/profile", "identity",
+    "Profil zpráv: veřejné jméno, souhlas s kontaktováním, aliasy", IDENTITY),
+  R("put", "/v1/id/messages/profile", "identity",
+    "Nastavení profilu zpráv {publicName, contactConsent, discoverable}", IDENTITY),
+  R("get", "/v1/id/messages/directory", "identity",
+    "Adresář kontaktů podle projektu a role, jen pseudonymy", IDENTITY),
+  R("get", "/v1/id/messages/conversations", "identity",
+    "Moje schránka: konverzace a nepřečtené", IDENTITY),
+  R("post", "/v1/id/messages/conversations", "identity",
+    "Nová zpráva {productId, recipientPseudonym|broadcast, body}", IDENTITY),
+  R("get", "/v1/id/messages/conversations/{id}", "identity",
+    "Konverzace a její zprávy", IDENTITY),
+  R("post", "/v1/id/messages/conversations/{id}/messages", "identity",
+    "Odpověď v konverzaci {body}", IDENTITY),
+  R("post", "/v1/id/messages/conversations/{id}/read", "identity",
+    "Označit konverzaci jako přečtenou", IDENTITY),
+  R("post", "/v1/id/messages/block", "identity",
+    "Blokace kontaktu {productId, pseudonym}", IDENTITY),
+  R("post", "/v1/id/messages/unblock", "identity",
+    "Zrušení blokace {productId, pseudonym}", IDENTITY),
+  R("post", "/v1/id/messages/{id}/report", "identity",
+    "Nahlášení zprávy {reason}", IDENTITY),
+  R("post", "/v1/id/mail-alias", "identity",
+    "Alias @tatovacesta.cz ověřenému rodiči {localPart}", IDENTITY),
+  R("get", "/v1/id/submissions", "identity",
+    "Moje podání přes systém a jejich doručenky", IDENTITY),
+  R("post", "/v1/id/submissions", "identity",
+    "Podání pod aliasem po potvrzeném náhledu {alias, recipient, subject, body, previewConfirmed}", IDENTITY),
+  R("get", "/v1/id/backup", "identity",
+    "JSON záloha účtu: e-maily, souhlasy, zařízení, licence, bez hesel a tokenů", IDENTITY),
+  R("post", "/v1/project/identity/webhook", "identity",
+    "Registrace webhooků odvolání vlastního projektu " +
+    "{url}; podpis Ed25519, scope identity:verify",
+    PROJECT_KEY),
+  R("get", "/v1/admin/identity/stats", "identity",
+    "Statistiky účtů bez testovacích (neomezený admin)",
+    IDENTITY),
+  R("post", "/v1/admin/identity/test-accounts", "identity",
+    "Založení testovacího účtu majitelem/hlavní AI",
+    IDENTITY),
+  R("post", "/v1/admin/identity/test-grants", "identity",
+    "Udělení výjimky testovacích účtů členu týmu",
+    IDENTITY),
+  R("post", "/v1/id/presentation", "identity",
+    "Jednorázový presentation token pro aktivní projekt " +
+    "{productId}, jen se souhlasem; platnost 5 minut",
+    IDENTITY),
 
   // ---- agentní konektor (Sofie / dobrovolník)
   R("get", "/v1/agent/me", "agent",
@@ -574,6 +683,8 @@ export function openApiDocument(version) {
       { name: "public", description: "Veřejné API" },
       { name: "installations", description: "Instalace" },
       { name: "project", description: "Projektový API klíč" },
+      { name: "identity",
+        description: "Synthesis ID prostředí uživatele" },
       { name: "agent", description: "Agentní konektor" },
       { name: "admin-auth", description: "Admin přihlášení" },
       { name: "admin", description: "Administrace" },
@@ -611,6 +722,13 @@ export function openApiDocument(version) {
           name: "x-control-admin-token",
           description: "Nouzový serverový admin token " +
             "(fallback ze serveru, v UI se nenabízí).",
+        },
+        identitySession: {
+          type: "http", scheme: "bearer",
+          description: "Session token Synthesis ID " +
+            "(Authorization: Bearer). V DB jen hash; " +
+            "projektům se nikdy nepředává, ty dostanou " +
+            "jednorázový presentation token.",
         },
         volunteerSession: {
           type: "apiKey", in: "cookie",

@@ -91,9 +91,9 @@ export const VOLUNTEER_REGISTRATION_HTML = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Registrace dobrovolníka — Synthesis</title>
-<style>body{font-family:system-ui,sans-serif;margin:0;padding:20px;max-width:560px;margin-inline:auto;line-height:1.5}label{display:block;font-weight:600;margin:14px 0 4px}input[type=text],input[type=email]{width:100%;box-sizing:border-box;padding:12px;font-size:16px;border:1px solid #888;border-radius:10px}button{margin-top:18px;padding:14px 20px;font-size:16px;border:0;border-radius:12px;background:#14532d;color:#fff;width:100%}.muted{color:#555}</style>
+<style>body{font-family:system-ui,sans-serif;margin:0;padding:20px;max-width:560px;margin-inline:auto;line-height:1.5;color:#101828;background:#f5f6f8}.brand{display:flex;gap:12px;align-items:center;margin-bottom:18px}.logo{width:44px;height:44px;border-radius:12px;background:#047857;color:#fff;display:grid;place-items:center;font-size:21px;font-weight:800}nav a{margin-right:16px;color:#065f46;font-weight:600}label{display:block;font-weight:600;margin:14px 0 4px}input[type=text],input[type=email]{width:100%;box-sizing:border-box;padding:12px;font-size:16px;border:1px solid #888;border-radius:10px}button{margin-top:18px;padding:14px 20px;font-size:16px;border:0;border-radius:12px;background:#14532d;color:#fff;width:100%}.muted{color:#555}</style>
 </head><body>
-<h1>Registrace dobrovolníka</h1>
+<div class="brand"><div class="logo" aria-hidden="true">S</div><div><b>Synthesis Control</b><div class="muted">Registrace dobrovolníka</div></div></div><nav><a href="/">Úvod</a><a href="/admin">Přihlášení</a></nav><h1>Registrace dobrovolníka</h1>
 <p>Vyplňte skutečné jméno a e-mail. Registrace čeká na schválení správcem; po schválení dostanete dobrovolnickou licenci a přístup podle role. Jméno je neveřejné, vidí ho jen správce.</p>
 <form id="f">
 <label for="personName">Skutečné jméno a příjmení</label>

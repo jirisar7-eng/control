@@ -416,6 +416,16 @@ export const HELP_TOPICS = [
 ];
 
 export const CHANGELOG = [
+  { version: "1.20.35", date: "22. 12. 2026", items: [
+    "Sloučená verze: redesign 1.20.34 (jedno menu, šest sekcí) a Synthesis ID balíček 1.20.33 (identity, licence a zprávy) nad základem 1.20.32. Projekty dál prepared/hidden, přepínače fail-closed; prostředí id.tatovacesta.cz, migrace účtů a aktivace projektů se touto verzí nenasazují a klíče projektů vydává jen majitel.",
+  ] },
+  { version: "1.20.34", date: "22. 12. 2026", items: [
+    "Kompletní předělávka designu a rozložení: jedno menu se šesti sekcemi Přehled, Projekty, Lidé a přístupy, Obsah, Podpora a Provoz; žádná dvojí navigace Globální/Projekt, světlý klidný vzhled, velké dotykové cíle a spodní mobilní lišta Přehled · Projekty · Lidé · Obsah · Menu bez ořezaných názvů. Všechny funkce zůstaly, staré odkazy se přesměrují.",
+  ] },
+  { version: "1.20.33", date: "22. 12. 2026", items: [
+    "Synthesis ID a licence (Etapa 1, balíček SYN-VLNA-2026-12-22-ID): účty, souhlas s ekosystémem, pairwise pseudonymy per projekt, zařízení, licence na zařízení a účet napříč projekty s oprávněním per projekt, aliasy e-mailů, řízené sloučení účtů, testovací účty, podepsané webhooky odvolání a obnova hesla. Vlastní prostředí na id.tatovacesta.cz a pilot Rodinný kalendář jsou samostatné komponenty vlny; aktivace projektů a klíče až po schválení konkrétní verze majitelem.",
+    "Zprávy a podání přes systém: adresář jen s pseudonymy, konverzace s blokací a souhlasem s kontaktováním, podání rodiče pod aliasem jen ověřeným rodičům, přílohy jen po antiviru a JSON zálohy v soukromém úložišti. Produkční napojení pošty, antiviru a úložiště je brána před nasazením.",
+  ] },
   { version: "1.20.32", date: "22. 12. 2026", items: [
     "Dvě jména agentního tokenu: jméno konektoru se při vydání vždy vygeneruje automaticky z role, projektu a klienta a pokynem v chatu ho agent může změnit přes PATCH /v1/agent/me/name (jen vlastní token, audit před/po); správce ho mění v úpravě tokenu. Neveřejné jméno dobrovolníka nebo člena týmu se při vydání doplní automaticky z registrace dle skutečného jména osoby (dobrovolník z registrace v Bezpečně se Samem, člen týmu z účtu v Controlu), ruční zadání je jen oprava správcem a vidí ho jen neomezený administrátor v seznamu tokenů — whoami, adresář kolegů, veřejné API ani audit ho nikdy neukazují a agent ho měnit nesmí.",
     "Registrace dobrovolníka přímo v Controlu (/dobrovolnik-registrace, čeká na schválení) a převzetí z registrace projektu (např. Táta má právo) bez dětských dat a hesla; licence osoby: dobrovolnická licence / licence člena týmu se schválením, odvolání zneplatní token všude, licence nedává přístup nad roli. Pravidla 2026-12-22.6.",

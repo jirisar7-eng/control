@@ -1,5 +1,5 @@
 /** Registrace dobrovolníka v Controlu, převzetí
- * z registrace projektu a licence osoby 1.20.32
+ * z registrace projektu a licence osoby 1.20.34
  * (Jiří 22. 12. 2026 13:05 a 13:06). Testovací hodnoty
  * nejsou skutečné. */
 import test from "node:test";

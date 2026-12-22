@@ -27,7 +27,7 @@ const SAM = "BEZPECNE_SE_SAMEM";
 
 test("etapa 6 UI: provoz, stav služeb s časem kontroly, diagnostika, bezpečnostní přehled", () => {
   for (const text of [
-    'data-section-link="provoz-audit"', 'data-tab-link="stav"',
+    'data-section-link="provoz"', '\"id\":\"stav\"',
     'data-section="provoz"',
     "Provoz a stav služeb",
     "Poslední kontrola:",
@@ -54,7 +54,7 @@ test("etapa 6 UI: provoz, stav služeb s časem kontroly, diagnostika, bezpečno
 
 test("etapa 7 UI: přehled webu, seznam stránek, SEO, čtyřoči právních textů", () => {
   for (const text of [
-    'data-section-link="obsah"', 'data-tab-link="stranky"',
+    'data-section-link="obsah"', '\"id\":\"stranky\"',
     'data-section="web"',
     "Přehled webu — Bezpečně se Samem",
     "Přehled webu místo pouhého rozcestníku",
@@ -215,7 +215,7 @@ test("etapa 6 API: stav jako status stránka, whitelist, RBAC, chyby bez osobní
       "/check/api", "/check/api", "/check/app",
       "/check/mail", "/check/web",
     ]);
-    assert.equal(ops.json.services[4].version, "1.20.32");
+    assert.equal(ops.json.services[4].version, "1.20.35");
     // Whitelist: nic z cizích polí odpovědí ven nejde.
     const raw = JSON.stringify(ops.json);
     assert.ok(!raw.includes("nesmi-ven"));
@@ -293,7 +293,7 @@ test("etapa 6 API: nedostupný zdroj stavu = neověřeno, ne falešný výpadek"
     const byId = Object.fromEntries(
       ops.json.services.map((x) => [x.id, x]));
     assert.equal(byId.control.state, "ok");
-    assert.equal(byId.control.version, "1.20.32");
+    assert.equal(byId.control.version, "1.20.35");
     assert.ok(ops.json.services.filter((x) => x.id !== "control")
       .every((x) => x.state === "unknown" && x.version === null));
     assert.match(ops.json.summary.text, /nepodařilo ověřit/);

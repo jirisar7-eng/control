@@ -38,7 +38,7 @@ test("administrace je rozdělená do kategorií, každá sekce jedno téma", () 
   for (const section of ["prehled", "prepinace", "licence", "dobrovolnici"]) {
     assert.ok(ADMIN_HTML.includes(`data-section="${section}"`), `chybí panel ${section}`);
   }
-  for (const link of ["nastenka", "moduly", "lide"]) {
+  for (const link of ["projekty", "lide", "obsah"]) {
     assert.ok(ADMIN_HTML.includes(`data-section-link="${link}"`), `chybí navigace ${link}`);
   }
   assert.ok(ADMIN_HTML.includes("Čekající na schválení"));
