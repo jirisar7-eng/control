@@ -224,3 +224,27 @@ document.getElementById("odkaz").addEventListener("click", async () => {
 </body>
 </html>`;
 }
+
+// Odmítnutí pro prohlížeč (1.20.43): hezká stránka česky
+// s odkazem na přihlášení a návratem, ne holý JSON.
+export function museKlaraDeniedHtml({ version }) {
+  return `<!doctype html>
+<html lang="cs"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Synthesis Control — jen pro majitele a Sofii</title>
+<style>:root{color-scheme:light dark;--bg:#f6f2fb;--card:#fff;--text:#241b33;--muted:#6b6280;--accent:#7c3aed}
+@media(prefers-color-scheme:dark){:root{--bg:#17121f;--card:#221a30;--text:#f2eefc;--muted:#b6aacd}}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--text)}
+main{max-width:560px;margin:0 auto;padding:28px 16px}.card{background:var(--card);border-radius:24px;padding:26px 22px;box-shadow:0 10px 30px rgba(60,40,110,.15)}
+h1{font-size:22px;margin:0 0 10px}p{line-height:1.55}.muted{color:var(--muted);font-size:14px}
+a.btn{display:block;text-align:center;background:var(--accent);color:#fff;text-decoration:none;font-weight:700;padding:14px;border-radius:14px;margin-top:18px}</style>
+</head><body><main><div class="card">
+<h1>Tato stránka je jen pro majitele a Sofii</h1>
+<p>Nejsi v tomto prohlížeči přihlášený do Synthesis Controlu
+jako majitel, nebo přihlášení vypršelo. Přihlas se a po
+přihlášení tě vrátíme zpět na stránku Kláry.</p>
+<a class="btn" href="/admin?next=/muse/Klara">Přihlásit se do Controlu</a>
+<p class="muted">Synthesis Control ${escapeHtml(version)}.</p>
+</div></main></body></html>`;
+}
