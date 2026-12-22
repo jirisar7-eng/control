@@ -8,8 +8,8 @@ import { preparedProject } from "../src/projects-registry.mjs";
 import { CHANGELOG } from "../src/help.mjs";
 
 test("registr Piktosu: 5 přepínačů, citlivé označené, vše false", () => {
-  assert.equal(VERSION, "1.20.42");
-  assert.equal(CHANGELOG[0].version, "1.20.42");
+  assert.equal(VERSION, "1.20.43");
+  assert.equal(CHANGELOG[0].version, "1.20.43");
   const p = preparedProject("PIKTOS");
   assert.ok(p);
   assert.deepEqual(p.features.map((f) => [f.key, f.defaultEnabled, f.sensitive]), [
