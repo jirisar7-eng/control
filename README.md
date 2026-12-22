@@ -807,8 +807,8 @@ není potřeba).
 - Viditelnost není aktivace: připravený projekt se po výslovném
   zapnutí ukáže jen jako Připravujeme a jeho přepínače, licence
   ani API dál veřejně neexistují; archivovaný propojený projekt
-  se veřejně neukáže nikdy. Veřejná karta musí mít platnou https
-  adresu.
+  se veřejně neukáže nikdy. Veřejná karta musela mít platnou
+  https adresu (od 1.20.25 může být i bez adresy, viz níže).
 - Interní API `GET/POST/PATCH/DELETE /v1/admin/project-directory`:
   upravovat, zakládat, mazat a měnit viditelnost smí jen neomezený
   administrátor v Controlu; omezený účet vidí jen záznamy svých
@@ -821,6 +821,43 @@ není potřeba).
   bez škody být. Minimální verze pro konektor zůstává 1.20.15,
   helper archiv se nemění. Nasazení, produkční chování i vložení
   embedu na hlavní doménu jsou NOT_VERIFIED.
+
+## Služby Synthesis: launcher a skupina (1.20.25, 21. 12. 2026)
+
+Lokálně připravené, nenasazené (fronta nasazení obsazená).
+Jiří 21. 12. 2026 schválil lokální přípravu vlny 1 společné
+nabídky Služby Synthesis načítané z Controlu.
+
+- `GET /v1/public/projects?view=launcher` (CZ+SK přes `lang`)
+  navíc vrací veřejné karty bez adresy jako připravované
+  (`url: null`, `status` i `badge` `coming_soon`, neklikací)
+  a pole `skupina` (`sam` rodina Sama, `synthesis` hlavní
+  projekty, `ostatni` další projekty Synthesis; výchozí
+  `synthesis`). Pole `skupina` je aditivně i v default
+  pohledu. Default pohled, stránka `/projekty` a embed dál
+  ukazují jen karty s adresou. Neznámý `view` je 400
+  `invalid_view`. Cache 60 s, ETag (nově i podle pohledu)
+  a CORS `*` jen pro veřejný GET beze změny.
+- Skryté karty ven nejdou ani v launcheru, archivované
+  nikdy. Publikování (i karty bez adresy) dál jen neomezený
+  administrátor; viditelnost není aktivace. Nová karta ani
+  automatický návrh projektu se sám nepublikuje.
+- Veřejné adresy karet i `healthUrl`/`versionUrl` jen
+  z allowlistu `tatovacesta.cz` + subdomény, https bez
+  credentials, fail-closed i při ručním zásahu do DB (karta
+  s cizí adresou ven nejde celá, cizí endpoint padá na
+  `null`); v administraci cizí adresu nejde uložit.
+- Sloupec `skupina` aditivní idempotentní migrací, návrat
+  kódu ho nechá bez škody být. Jednorázový backfill známých
+  karet rodiny Sama a dalších projektů (jen z výchozí
+  hodnoty, značka v meta, viditelnost ani adresy se nemění,
+  nic se nepublikuje). Skupina se nastavuje v administraci
+  rozcestníku u karty.
+- Seed nové připravované karty nezakládá ani nepublikuje;
+  přesný seznam karet k založení/publikování administrátorem
+  je v runbooku vlny
+  (`sluzby-synthesis-2026-12-21/VLNA1-CONTROL-1.20.25.md`).
+  Živá data se touto verzí sama nemění.
 
 ## Klíče Synthesis ID a endpointy stavu (1.20.19, 17. 12. 2026)
 
