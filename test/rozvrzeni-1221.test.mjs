@@ -13,8 +13,8 @@ import { ADMIN_HTML } from "../src/admin.mjs";
 import { VERSION } from "../src/server.mjs";
 
 test("verze 1.20.22", () => {
-  assert.equal(VERSION, "1.20.36");
-  assert.match(ADMIN_HTML, /1\.20\.36/);
+  assert.equal(VERSION, "1.20.37");
+  assert.match(ADMIN_HTML, /1\.20\.37/);
 });
 
 test("pevné menu: Globální + Projekt přesně podle schválení", () => {
