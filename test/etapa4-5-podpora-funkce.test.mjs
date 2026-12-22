@@ -66,7 +66,7 @@ test("etapa 5 UI: dialog s dopady místo window.confirm, rozsah jen projekt", ()
     "function featureImpacts(p, f, next)",
     "Rozsah: jen projekt",
     "Neplatí globálně, pro jiný projekt ani pro jednotlivou licenci či instalaci.",
-    "Rozsah přepínačů je <b>jen tento projekt</b>",
+    "Přepínače platí jen pro tento projekt",
     "Co by změna znamenala",
     "Historie funkce níže je z auditu Controlu",
     "ověří zpětným čtením",
