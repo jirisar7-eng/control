@@ -207,7 +207,7 @@ test("správa klíčů a tokenů bez vrácení hodnoty", async () => {
     });
     // Etapa 1: plný přístup Sofie přes API (Jiří 20. 12. 2026).
     assert.equal(created.status, 201, JSON.stringify(created.json));
-    // 1.20.40: hodnota právě jednou jen Hlavní AI (do trezoru).
+    // 1.20.41: hodnota právě jednou jen Hlavní AI (do trezoru).
     assert.match(created.json.agentTokenValue,
       /^syn_agent_[A-Za-z0-9_-]{8,}$/);
     const projects = await req(base, "/v1/agent/admin/projects/" + SAM,
@@ -244,7 +244,7 @@ test("Provoz: interní kontroly bez veřejného statusu", async () => {
     for (const id of ["web", "app", "api", "apk", "control"]) {
       assert.equal(byId[id].state, "ok", `${id}: ${JSON.stringify(byId[id])}`);
     }
-    assert.equal(byId.control.version, "1.20.40");
+    assert.equal(byId.control.version, "1.20.41");
     assert.equal(byId.api.version, "1.20.9");
     // Pošta bez interní adresy poctivě neověřená.
     assert.equal(byId.mail.state, "unknown");
