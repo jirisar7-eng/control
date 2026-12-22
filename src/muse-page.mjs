@@ -55,6 +55,8 @@ export function museManifest({ version, archiveSha256, archiveSize }) {
     documentation: {
       onboardingPage: `${base}/muse`,
       guide: `${base}/muse/navod`,
+      rules: `${base}/muse/info`,
+      rulesNote: "Pravidla pro Muse jsou za klíčem: bez platného klíče, tokenu nebo přihlášení stránka ukáže jen veřejné informace.",
       manifest: `${base}/muse/connector.json`,
       archive: `${base}/muse/${MUSE_ARCHIVE_NAME}`,
       archiveSha256,
@@ -158,6 +160,15 @@ patří podklady a jak psát Sofii? Přečti si
 Muse, Synthesis Control a Notion</strong></a> — kdo co dělá,
 připojení krok za krokem, práce s Muse, přechod z GPT, Notion,
 zpráva Sofii, bezpečnost tokenu a checklist.</p>
+</section>
+
+<section>
+<h2>Pravidla pro Muse (za klíčem)</h2>
+<p>Přesná pravidla a informace pro Muse jsou na
+<a href="/muse/info"><strong>/muse/info</strong></a>. Stránka není
+veřejná: přístup má Jiří, přihlášený tým, držitel platného API
+klíče a Muse po vložení platného klíče nebo tokenu. Bez klíče
+ukáže jen veřejné informace a nic neaktivuje.</p>
 </section>
 
 <section>
