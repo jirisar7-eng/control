@@ -207,33 +207,33 @@ export const FRONTA_HTML = `<!doctype html>
 <title>Fronta úkolů — Synthesis Control</title>
 <style>
 :root{color-scheme:light dark}
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;
+*{box-sizing:border-box}html,body{width:100%;overflow-x:hidden}body{margin:0;font-family:system-ui,sans-serif;
 background:#f4f6f5;color:#14201a}
 header{background:#0d3b2e;color:#fff;padding:14px 16px;position:sticky;top:0}
 header h1{font-size:20px;margin:0}header p{margin:4px 0 0;opacity:.85;font-size:14px}
-main{max-width:900px;margin:0 auto;padding:14px}
+main{width:100%;max-width:900px;margin:0 auto;padding:14px}
 .summary{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .chip{background:#fff;border:1px solid #cfd8d2;border-radius:999px;
 padding:8px 14px;font-weight:600}
 .chip.gate{border-color:#c2410c;color:#c2410c}
 .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-select,input,textarea{font:inherit;padding:10px;border:1px solid #b9c6be;
+select,input,textarea{font:inherit;padding:10px;max-width:100%;min-width:0;border:1px solid #b9c6be;
 border-radius:10px;background:#fff;color:inherit}
 .card{background:#fff;border:1px solid #d7dfda;border-radius:14px;
-padding:14px;margin-bottom:10px}
+padding:14px;margin-bottom:10px;overflow-wrap:anywhere}
 .card.bezi{border-left:6px solid #0d7a55}.card.blokovano{border-left:6px solid #c2410c}
 .card.hotovo{opacity:.65}.card.zastaveno{border-left:6px solid #6b7280}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.title{font-weight:700;font-size:17px;flex:1;min-width:200px}
+.title{font-weight:700;font-size:17px;flex:1;min-width:0;overflow-wrap:anywhere}
 .badge{font-size:13px;font-weight:700;border-radius:999px;padding:3px 10px;
 background:#e6efe9}.badge.gate{background:#fde8dd;color:#9a3412}
-.meta{color:#4b5a52;font-size:14px;margin-top:6px;line-height:1.5}
+.meta{color:#4b5a52;font-size:14px;margin-top:6px;line-height:1.5;overflow-wrap:anywhere}
 button{font:inherit;padding:10px 14px;border-radius:10px;border:1px solid #0d3b2e;
 background:#0d7a55;color:#fff;font-weight:700;min-height:44px}
 button.ghost{background:#fff;color:#0d3b2e}
 a{color:#0d7a55;font-weight:600}
 form.new{background:#fff;border:1px solid #d7dfda;border-radius:14px;
-padding:14px;display:grid;gap:8px;margin-bottom:14px}
+padding:14px;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-bottom:14px}
 .stale{color:#9a3412;font-weight:700}
 @media(prefers-color-scheme:dark){body{background:#101613;color:#e8f0ea}
 .card,form.new,.chip,select,input,textarea{background:#1a221d;border-color:#33413a}
