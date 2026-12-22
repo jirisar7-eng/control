@@ -14,7 +14,7 @@ test("Přehled a Projekty: nástěnka, tabulka, globální sekce", () => {
   assert.ok(ADMIN_HTML.includes('data-project-view="pozornost"'));
   assert.ok(ADMIN_HTML.includes('id="projectCards"'));
   assert.ok(ADMIN_HTML.includes('data-goto-global="bezpecnost"'));
-  assert.ok(ADMIN_HTML.includes('data-goto-global="rozcestnik"'));
+  assert.ok(!ADMIN_HTML.includes('data-goto-global="rozcestnik"'));
   assert.ok(ADMIN_HTML.includes("Otevřít"));
   assert.ok(ADMIN_HTML.includes("function renderProjectCards()"));
   assert.ok(ADMIN_HTML.includes("function openProject(productId, category)"));
@@ -37,19 +37,18 @@ test("žádné míchání projektů: bez selectu všech projektů a bez výchoz�
 
 test("pevné menu: Globální + Projekt, šedé sekce, přepínač", () => {
   assert.ok(ADMIN_HTML.includes('id="projectSwitcherBtn"'));
-  assert.ok(ADMIN_HTML.includes('id="breadcrumbRoot"'));
+  assert.ok(!ADMIN_HTML.includes('id="breadcrumbRoot"'));
   assert.ok(ADMIN_HTML.includes('id="navProjectName"'));
   // Jedno menu všude: globální i projektové sekce právě jednou.
-  for (const sec of ["prehled", "projekty", "agenti", "provoz-audit",
-    "nastaveni", "nastenka", "obsah", "lide", "podpora", "moduly", "integrace"]) {
+  for (const sec of ["prehled", "projekty", "lide", "obsah", "podpora", "provoz"]) {
     const count = ADMIN_HTML.split(`class="navitem" data-section-link="${sec}"`).length - 1;
     assert.equal(count, 1, sec);
   }
   // Záložky jen pro Sama jsou označené sam-only (šedě jinde).
   for (const tab of ["dobrovolnici", "uzivatele", "tickety", "statistiky", "aplikace"]) {
-    assert.ok(ADMIN_HTML.includes(`data-tab-link="${tab}"`), tab);
+    assert.ok(ADMIN_HTML.includes(`"id":"${tab}"`), tab);
   }
-  assert.ok(ADMIN_HTML.includes('data-sam-only="1"'));
+  assert.ok(ADMIN_HTML.includes('"samOnly":true'));
   assert.ok(!ADMIN_HTML.includes('data-nav="home"'));
   assert.ok(!ADMIN_HTML.includes('data-nav="project"'));
 });
