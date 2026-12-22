@@ -21,7 +21,7 @@ export const MUSE_VOLUNTEER_SCOPES = [
   ["audit:read", "Auditní řádky projektu, jen s oprávněním audit.read (administrátor dobrovolníků)."],
   ["help:read", "Nápověda Controlu a kapitoly pro role."],
   ["messages:read", "Čtení schránky zpráv, jen se zapnutým opt-inem."],
-  ["messages:write", "Odpověď ve schránce zpráv, jen se zapnutým opt-inem."],
+  ["messages:write", "Odpověď ve schránce a první zpráva jen Sofii (hlavní AI); uvítací zpráva přijde automaticky při vydání tokenu."],
 ];
 
 export function museManifest({ version, archiveSha256, archiveSize }) {
