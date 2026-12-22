@@ -66,7 +66,7 @@ async function req(base, path, { method = "GET", body, cookie, csrf } = {}) {
 }
 
 test("UI: zaškrtávátka projektů + ALL, všechna práva, kopírování, odlišené části", () => {
-  assert.equal(VERSION, "1.20.27");
+  assert.equal(VERSION, "1.20.28");
   // Vnitřní skript administrace musí jít zparsovat (šablona
   // stránky nesmí do JS řetězců vložit skutečné zalomení).
   const scripts = [...ADMIN_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g)]

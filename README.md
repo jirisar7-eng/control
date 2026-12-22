@@ -1,6 +1,13 @@
-# Synthesis Control 1.20.21
+# Synthesis Control 1.20.28
 
 Vlastní verze služby Control (samostatné verze služeb od 15. 12. 2026). Stav k 16. 12. 2026 večer: **produkce** backend/web 1.20.9, Synthesis Control 1.20.10, aplikace/APK 1.20.5/12009 (nasazeno ~22:28). **Lokálně připravené a nenasazené, ke schválení:** Control 1.20.12 — připravené projekty Matematika se Samem a Samovy minihry (1.20.11) + CMS shell jako WordPress/Joomla a registr Synthesis API klíčů projektů (viz níže); manifest `verze-sluzeb.json` dál popisuje nasazenou kombinaci a aktualizuje se až při schváleném nasazení. Verdikt pro veřejnou betu **BLOCKED**; `freeCall` a `safetyExit` zůstávají vypnuté. Kombinaci a kompatibilitu říká manifest `verze-sluzeb.json` v kořeni služby (lokální strom nese připravené verze).
+
+**Lokálně připravená 1.20.28 (22. 12. 2026, nenasazená):** etapa 1
+přímého napojení Sofie — zakládání projektu jako prepared přes admin
+i agentní zrcadlo, capability manifest projektu
+(`src/capabilities.mjs`, detail projektu v UI) a OpenAPI kontrakt
+`/v1/openapi.json` za klíčem (`src/openapi.mjs`). Produkce zatím
+1.20.27; nasazení až po schválení balíčku Jiřím a ve frontě vln.
 
 Samostatná univerzální služba pro ovládání aplikací Synthesis (Bezpečně se
 Samem i další): každá instalace aplikace automaticky dostane bezplatnou
