@@ -1107,7 +1107,7 @@ ${THEME_HEAD_SCRIPT}
   <div class="logo" aria-hidden="true">S</div>
   <div>
     <h1>Synthesis Control</h1>
-    <div class="muted">Administrace projektů Synthesis · verze 1.20.42</div>
+    <div class="muted">Administrace projektů Synthesis · verze 1.20.43</div>
   </div>
 </header>
 <section class="panel" aria-label="Přihlášení">
@@ -1160,6 +1160,12 @@ ${THEME_HEAD_SCRIPT}
 // z /fronta/ posílalo na /fronta/v1/admin/login (404).
 var base = location.pathname.replace(/\\/(admin|fronta)\\/?$/, "/");
 var navrat = /\\/fronta\\/?$/.test(location.pathname) ? base + "fronta/" : base + "admin";
+try {
+  var nextParam = new URLSearchParams(location.search).get("next");
+  if (nextParam && /^\\/(?!\\/)[A-Za-z0-9_\\-\\/]*$/.test(nextParam)) {
+    navrat = nextParam;
+  }
+} catch (e) {}
 var msg = document.getElementById("msg");
 if (location.pathname.indexOf("fronta") >= 0) {
   document.title = "Fronta úkolů — přihlášení";
@@ -1313,7 +1319,7 @@ ${THEME_HEAD_SCRIPT}
     <div class="logo" aria-hidden="true">S</div>
     <div>
       <h1>Synthesis Control</h1>
-      <div class="sub">Administrace · 1.20.42</div>
+      <div class="sub">Administrace · 1.20.43</div>
     </div>
     <button type="button" class="menubtn" id="menuBtn" aria-expanded="false" aria-controls="drawer" aria-label="Otevřít menu sekcí">☰</button>
   </div>

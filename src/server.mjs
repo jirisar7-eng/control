@@ -120,7 +120,8 @@ import {
 } from "./muse-page.mjs";
 import { museGuideHtml } from "./muse-guide.mjs";
 import {
-  consumeKlaraActivation, createKlaraActivation, museKlaraHtml,
+  consumeKlaraActivation, createKlaraActivation, museKlaraDeniedHtml,
+  museKlaraHtml,
   revokeKlaraActivation,
 } from "./muse-klara.mjs";
 import {
@@ -211,7 +212,7 @@ import {
   verifyPassword,
 } from "./auth.mjs";
 
-export const VERSION = "1.20.42";
+export const VERSION = "1.20.43";
 export const SERVICE = "synthesis-control";
 
 // Statické HTML administrace (admin ~362 kB) se posílá gzipované,
@@ -2814,6 +2815,17 @@ export function createApp(options = {}) {
           audit("muse_klara_denied", { detail: {
             actor: adminAuth?.actor ?? "anonymous",
             kind: presented ? "activation-invalid" : "no-access" } });
+          if (String(req.headers.accept || "").includes("text/html")) {
+            const denied = museKlaraDeniedHtml({ version: VERSION });
+            res.writeHead(403, { ...klaraHeaders,
+              "content-type": "text/html; charset=utf-8",
+              "content-length": Buffer.byteLength(denied),
+              "content-security-policy":
+                "default-src 'none'; style-src 'unsafe-inline'; " +
+                "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+            });
+            return res.end(denied);
+          }
           return fail(res, 403, "forbidden", {
             message: "Tato stránka je jen pro majitele a Sofii.",
           }, klaraHeaders);

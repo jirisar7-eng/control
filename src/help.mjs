@@ -431,6 +431,9 @@ export const HELP_TOPICS = [
 ];
 
 export const CHANGELOG = [
+  { version: "1.20.43", date: "22. 12. 2026", items: [
+    "Stránka /muse/Klara odmítnutí v prohlížeči jako hezká stránka česky s odkazem na přihlášení do Controlu a návratem na stránku Kláry po přihlášení, ne holý JSON; API klientům dál JSON. Majitel přihlášený běžnou session stránku otevře, Sofie tokenem dál, ostatní odmítnutí.",
+  ] },
   { version: "1.20.42", date: "22. 12. 2026", items: [
     "E-mail kolegyně přes API (Jiří 22. 12. 2026 22:29–22:30): Klára i Sofie čtou a posílají poštu jen z vlastní schránky přes nové scopes mail:read a mail:send, bez přihlašovacích údajů. Schránka je vázaná na token osoby, heslo schránky server drží jen šifrované a nikdy ho nevrací; cizí schránka se přes API otevřít nedá.",
     "Endpointy /v1/agent/mail/messages (seznam a čtení), /v1/agent/mail/send a odpověď na zprávu; limity odesílání a audit bez těla zpráv a bez tajemství. Provisioning schránky smí jen Hlavní AI.",
