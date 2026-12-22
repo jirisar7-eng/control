@@ -51,15 +51,16 @@ const close = (app) => new Promise((r) => app.server.close(r));
 async function makeToken(base, s, scopes, name = "sofie") {
   const r = await req(base, "/v1/admin/agent-tokens", {
     method: "POST", ...s,
-    body: { name, subjectType: "agent", scopes, allProjects: true },
+    body: { personName: "Testovací Osoba", name,
+      subjectType: "agent", scopes, allProjects: true },
   });
   assert.equal(r.status, 201, JSON.stringify(r.json));
   return r.json;
 }
 
 test("verze, režimy a menu", () => {
-  assert.equal(VERSION, "1.20.31");
-  assert.equal(CHANGELOG[0].version, "1.20.31");
+  assert.equal(VERSION, "1.20.32");
+  assert.equal(CHANGELOG[0].version, "1.20.32");
   assert.equal(layoutMode(320), "mobile");
   assert.equal(layoutMode(599), "mobile");
   assert.equal(layoutMode(600), "tablet");
@@ -89,7 +90,7 @@ test("plný API přístup Sofie: legacy admin:write = všechny scopes", async ()
     // hodnota nového tokenu se ale přes API nikdy nevrátí.
     const created = await req(base, "/v1/agent/admin/agent-tokens", {
       method: "POST", bearer: tok.agentTokenValue, headers: idem(),
-      body: { name: "pomocnik-test", subjectType: "agent",
+      body: { personName: "Testovací Osoba", name: "pomocnik-test", subjectType: "agent",
         scopes: ["control:read"], allProjects: true },
     });
     assert.equal(created.status, 201, JSON.stringify(created.json));
@@ -112,7 +113,7 @@ test("užší scope omezí jen svou oblast, dobrovolník ho nedostane", async ()
     const s = await login(base);
     const bad = await req(base, "/v1/admin/agent-tokens", {
       method: "POST", ...s,
-      body: { name: "dobro", subjectType: "volunteer", subjectId: "42",
+      body: { personName: "Testovací Osoba", name: "dobro", subjectType: "volunteer", subjectId: "42",
         subjectEmail: "d@example.cz", scopes: ["features:write"],
         projectIds: [SAM] },
     });
