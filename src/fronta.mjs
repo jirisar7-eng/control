@@ -1,0 +1,350 @@
+// Živý náhled fronty úkolů (Jiří 21. 12. 2026 19:02–19:04):
+// stránka /fronta jen pro přihlášeného admina, data pushuje
+// Sofie přes agentní token (POST /v1/agent/admin/queue),
+// admin čte a mění prioritu / zadává úkoly (GET/POST
+// /v1/admin/queue*). Zdroje položek: živý checklist markdown,
+// projektové checklisty v Notionu (odkaz na knihu/sekci,
+// tlačítko „Otevřít v Notionu“), ruční zadání na /fronta.
+// Změna priority nebo nový úkol od Jiřího se ukládá s auditem
+// a Sofie ji čte přes API; při dalším pushi ji promítne do
+// checklistu i Notionu (ověřeně zpětným čtením), nic se
+// nemaže. Priorita zadaná adminem má přednost: agentní push
+// ji nepřepíše, dokud admin změnu nezruší (priority_locked).
+// Žádná tajemství ani osobní data v datech fronty.
+
+export const QUEUE_STATUSES = ["ceka", "bezi", "hotovo", "blokovano", "zastaveno"];
+export const QUEUE_EXECUTORS = ["Sofie", "Kontrolor Karel", "Blesk Bára", "Jiří"];
+export const QUEUE_AUTHORS = ["Jiří", "Sofie"];
+export const QUEUE_SOURCES = ["checklist", "notion", "fronta"];
+
+export function ensureQueueTables(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS task_queue (
+      id TEXT PRIMARY KEY,
+      position INTEGER NOT NULL DEFAULT 0,
+      priority INTEGER NOT NULL DEFAULT 100,
+      priority_locked INTEGER NOT NULL DEFAULT 0,
+      priority_set_by TEXT,
+      priority_set_at TEXT,
+      project TEXT NOT NULL DEFAULT '',
+      chat TEXT NOT NULL DEFAULT '',
+      title TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'ceka',
+      author TEXT NOT NULL DEFAULT 'Jiří',
+      executor TEXT NOT NULL DEFAULT 'Sofie',
+      started_at TEXT,
+      estimate_minutes INTEGER,
+      estimate_updated_at TEXT,
+      detail TEXT NOT NULL DEFAULT '',
+      gate TEXT NOT NULL DEFAULT '',
+      stopped_reason TEXT NOT NULL DEFAULT '',
+      stopped_by TEXT NOT NULL DEFAULT '',
+      done_at TEXT,
+      evidence TEXT NOT NULL DEFAULT '',
+      source TEXT NOT NULL DEFAULT 'fronta',
+      source_url TEXT NOT NULL DEFAULT '',
+      source_ref TEXT NOT NULL DEFAULT '',
+      created_by TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      updated_by TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE IF NOT EXISTS task_queue_meta (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+  `);
+}
+
+const clean = (v, max) => typeof v === "string" ? v.trim().slice(0, max) : "";
+const isIso = (v) => typeof v === "string" && !Number.isNaN(Date.parse(v));
+
+export function validateQueueItem(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { error: "invalid_queue_item" };
+  }
+  const id = clean(raw.id, 120);
+  const title = clean(raw.title, 300);
+  if (!id || !/^[A-Za-z0-9._:-]+$/.test(id)) return { error: "invalid_queue_id" };
+  if (!title) return { error: "invalid_queue_title" };
+  const status = QUEUE_STATUSES.includes(raw.status) ? raw.status : "ceka";
+  const executor = QUEUE_EXECUTORS.includes(raw.executor) ? raw.executor : "Sofie";
+  const author = QUEUE_AUTHORS.includes(raw.author) ? raw.author : "Jiří";
+  const source = QUEUE_SOURCES.includes(raw.source) ? raw.source : "fronta";
+  const sourceUrl = clean(raw.sourceUrl, 500);
+  if (sourceUrl && !/^https:\/\/(app\.)?notion\.(com|so)\//.test(sourceUrl) &&
+      !/^https:\/\/control\.tatovacesta\.cz\//.test(sourceUrl)) {
+    return { error: "invalid_queue_source_url" };
+  }
+  const estimate = Number.isInteger(raw.estimateMinutes) &&
+    raw.estimateMinutes >= 0 && raw.estimateMinutes <= 10080
+    ? raw.estimateMinutes : null;
+  const priority = Number.isInteger(raw.priority) &&
+    raw.priority >= 1 && raw.priority <= 9999 ? raw.priority : 100;
+  return { item: {
+    id, title, status, executor, author, source, sourceUrl,
+    project: clean(raw.project, 120), chat: clean(raw.chat, 120),
+    detail: clean(raw.detail, 1000), gate: clean(raw.gate, 300),
+    stoppedReason: clean(raw.stoppedReason, 500),
+    stoppedBy: clean(raw.stoppedBy, 120),
+    doneAt: isIso(raw.doneAt) ? raw.doneAt : null,
+    evidence: clean(raw.evidence, 500),
+    sourceRef: clean(raw.sourceRef, 300),
+    startedAt: isIso(raw.startedAt) ? raw.startedAt : null,
+    estimateMinutes: estimate,
+    estimateUpdatedAt: estimate !== null && isIso(raw.estimateUpdatedAt)
+      ? raw.estimateUpdatedAt : null,
+    priority,
+    position: Number.isInteger(raw.position) ? raw.position : 0,
+  } };
+}
+
+export function queueItemView(row, now = Date.now()) {
+  let estimateState = null;
+  let remainingMinutes = null;
+  if (row.estimate_minutes !== null && row.estimate_updated_at) {
+    const elapsed = (now - Date.parse(row.estimate_updated_at)) / 60000;
+    remainingMinutes = Math.round(row.estimate_minutes - elapsed);
+    estimateState = remainingMinutes > 0 ? "odhad" : "odhad-vyprsel";
+  }
+  return {
+    id: row.id, position: row.position, priority: row.priority,
+    priorityLocked: Boolean(row.priority_locked),
+    prioritySetBy: row.priority_set_by, prioritySetAt: row.priority_set_at,
+    project: row.project, chat: row.chat, title: row.title,
+    status: row.status, author: row.author, executor: row.executor,
+    startedAt: row.started_at, estimateMinutes: row.estimate_minutes,
+    estimateUpdatedAt: row.estimate_updated_at,
+    remainingMinutes, estimateState,
+    detail: row.detail, gate: row.gate,
+    stoppedReason: row.stopped_reason, stoppedBy: row.stopped_by,
+    doneAt: row.done_at, evidence: row.evidence, source: row.source,
+    sourceUrl: row.source_url, sourceRef: row.source_ref,
+    createdBy: row.created_by, createdAt: row.created_at,
+    updatedAt: row.updated_at, updatedBy: row.updated_by,
+  };
+}
+
+export function listQueue(db) {
+  return db.prepare(
+    `SELECT * FROM task_queue
+     ORDER BY CASE status WHEN 'bezi' THEN 0 WHEN 'blokovano' THEN 1
+       WHEN 'ceka' THEN 2 WHEN 'zastaveno' THEN 3 ELSE 4 END,
+       priority ASC, position ASC, created_at ASC`,
+  ).all().map((r) => queueItemView(r));
+}
+
+export function queueMeta(db) {
+  const row = db.prepare(
+    "SELECT value FROM task_queue_meta WHERE key = 'last_push_at'",
+  ).get();
+  const items = listQueue(db);
+  return {
+    lastPushAt: row?.value ?? null,
+    summary: {
+      bezi: items.filter((i) => i.status === "bezi").length,
+      ceka: items.filter((i) => i.status === "ceka").length,
+      blokovano: items.filter((i) => i.status === "blokovano").length,
+      zastaveno: items.filter((i) => i.status === "zastaveno").length,
+      hotovo: items.filter((i) => i.status === "hotovo").length,
+      cekaNaJiriho: items.filter((i) => i.gate).length,
+    },
+    items,
+  };
+}
+
+// Push od Sofie: upsert podle id. Prioritu zamčenou adminem
+// push nepřepíše (poslední změna admina má přednost a je
+// vidět přes prioritySetBy/At). Položky, které v pushi
+// chybí, se nemažou — jen se označí updated_by beze změny.
+export function pushQueue(db, items, actor, nowIso) {
+  const ts = nowIso();
+  let inserted = 0, updated = 0, priorityKept = 0;
+  const upsert = db.prepare(`
+    INSERT INTO task_queue (id, position, priority, project, chat,
+      title, status, author, executor, started_at,
+      estimate_minutes, estimate_updated_at, detail, gate,
+      stopped_reason, stopped_by, done_at, evidence,
+      source, source_url, source_ref, created_by, created_at,
+      updated_at, updated_by)
+    VALUES (@id,@position,@priority,@project,@chat,@title,@status,
+      @author,@executor,@startedAt,@estimateMinutes,
+      @estimateUpdatedAt,@detail,@gate,@stoppedReason,@stoppedBy,
+      @doneAt,@evidence,@source,@sourceUrl,
+      @sourceRef,@actor,@ts,@ts,@actor)
+    ON CONFLICT(id) DO UPDATE SET
+      position=@position, project=@project, chat=@chat,
+      title=@title, status=@status, author=@author,
+      executor=@executor, started_at=@startedAt,
+      estimate_minutes=@estimateMinutes,
+      estimate_updated_at=@estimateUpdatedAt, detail=@detail,
+      gate=@gate, stopped_reason=@stoppedReason,
+      stopped_by=@stoppedBy, done_at=@doneAt, evidence=@evidence,
+      source=@source, source_url=@sourceUrl,
+      source_ref=@sourceRef, updated_at=@ts, updated_by=@actor,
+      priority=CASE WHEN task_queue.priority_locked=1
+        THEN task_queue.priority ELSE @priority END`);
+  for (const item of items) {
+    const before = db.prepare(
+      "SELECT priority, priority_locked FROM task_queue WHERE id = ?",
+    ).get(item.id);
+    if (before?.priority_locked && before.priority !== item.priority) {
+      priorityKept += 1;
+    }
+    upsert.run({ ...item, actor, ts });
+    if (before) updated += 1; else inserted += 1;
+  }
+  db.prepare(
+    `INSERT INTO task_queue_meta (key, value) VALUES ('last_push_at', ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+  ).run(ts);
+  return { inserted, updated, priorityKept, pushedAt: ts };
+}
+
+export const FRONTA_HTML = `<!doctype html>
+<html lang="cs"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fronta úkolů — Synthesis Control</title>
+<style>
+:root{color-scheme:light dark}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;
+background:#f4f6f5;color:#14201a}
+header{background:#0d3b2e;color:#fff;padding:14px 16px;position:sticky;top:0}
+header h1{font-size:20px;margin:0}header p{margin:4px 0 0;opacity:.85;font-size:14px}
+main{max-width:900px;margin:0 auto;padding:14px}
+.summary{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.chip{background:#fff;border:1px solid #cfd8d2;border-radius:999px;
+padding:8px 14px;font-weight:600}
+.chip.gate{border-color:#c2410c;color:#c2410c}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+select,input,textarea{font:inherit;padding:10px;border:1px solid #b9c6be;
+border-radius:10px;background:#fff;color:inherit}
+.card{background:#fff;border:1px solid #d7dfda;border-radius:14px;
+padding:14px;margin-bottom:10px}
+.card.bezi{border-left:6px solid #0d7a55}.card.blokovano{border-left:6px solid #c2410c}
+.card.hotovo{opacity:.65}.card.zastaveno{border-left:6px solid #6b7280}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.title{font-weight:700;font-size:17px;flex:1;min-width:200px}
+.badge{font-size:13px;font-weight:700;border-radius:999px;padding:3px 10px;
+background:#e6efe9}.badge.gate{background:#fde8dd;color:#9a3412}
+.meta{color:#4b5a52;font-size:14px;margin-top:6px;line-height:1.5}
+button{font:inherit;padding:10px 14px;border-radius:10px;border:1px solid #0d3b2e;
+background:#0d7a55;color:#fff;font-weight:700;min-height:44px}
+button.ghost{background:#fff;color:#0d3b2e}
+a{color:#0d7a55;font-weight:600}
+form.new{background:#fff;border:1px solid #d7dfda;border-radius:14px;
+padding:14px;display:grid;gap:8px;margin-bottom:14px}
+.stale{color:#9a3412;font-weight:700}
+@media(prefers-color-scheme:dark){body{background:#101613;color:#e8f0ea}
+.card,form.new,.chip,select,input,textarea{background:#1a221d;border-color:#33413a}
+.meta{color:#a9bab0}button.ghost{background:#1a221d;color:#7fd6ae}}
+</style></head><body>
+<header><h1>Fronta úkolů</h1>
+<p id="fresh">Načítám…</p></header>
+<main>
+<div class="summary" id="summary"></div>
+<div class="filters">
+<select id="fProject" aria-label="Filtr projektu"><option value="">Všechny projekty</option></select>
+<select id="fExecutor" aria-label="Filtr vykonavatele"><option value="">Všichni vykonavatelé</option></select>
+<button class="ghost" id="refresh" type="button">Obnovit</button>
+<a href="/admin">← Control</a></div>
+<form class="new" id="newForm">
+<strong>Nový úkol</strong>
+<input name="title" required maxlength="300" placeholder="Název úkolu">
+<input name="project" maxlength="120" placeholder="Projekt">
+<textarea name="detail" maxlength="1000" placeholder="Detail (volitelně)"></textarea>
+<div class="row">
+<select name="executor"><option>Sofie</option><option>Kontrolor Karel</option>
+<option>Blesk Bára</option><option>Jiří</option></select>
+<input name="priority" type="number" min="1" max="9999" value="100"
+ aria-label="Priorita (nižší = dřív)" style="width:110px">
+<button type="submit">Zadat úkol</button></div>
+<p class="meta">Úkol se uloží s autorem Jiří a Sofie ho uvidí přes API
+i v checklistu a Notionu při další synchronizaci.</p></form>
+<div id="list"></div>
+</main>
+<script>
+var csrf=null, data=null;
+var STATUS={ceka:"Čeká ve frontě",bezi:"Běží",hotovo:"Hotovo",blokovano:"Blokováno",zastaveno:"Zastavené"};
+var SOURCE={checklist:"živý checklist",notion:"Notion checklist",fronta:"zadáno na /fronta"};
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){
+return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function fmtTime(iso){if(!iso)return"—";return new Date(iso).toLocaleString("cs-CZ",
+{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"})}
+function estimate(i){
+ if(i.estimateMinutes==null)return"odhad zatím není";
+ if(i.estimateState==="odhad-vyprsel")
+  return"odhad vypršel, čeká aktualizaci (odhad "+i.estimateMinutes+
+   " min z "+fmtTime(i.estimateUpdatedAt)+")";
+ return"zbývá odhadem ~"+i.remainingMinutes+" min (odhad z "+
+  fmtTime(i.estimateUpdatedAt)+")"}
+async function api(path,opts){
+ opts=opts||{};opts.headers=Object.assign({"content-type":"application/json"},
+  opts.headers||{});
+ if(opts.method&&opts.method!=="GET"&&csrf)opts.headers["x-csrf-token"]=csrf;
+ var r=await fetch(path,opts);
+ if(r.status===401){location.href="/admin";throw new Error("unauthorized")}
+ var d=await r.json();if(!r.ok)throw new Error(d.error||r.status);return d}
+async function load(){
+ var s=await api("/v1/admin/session");csrf=s.csrfToken||csrf;
+ data=await api("/v1/admin/queue");render()}
+function render(){
+ var age=data.lastPushAt?Math.round((Date.now()-Date.parse(data.lastPushAt))/60000):null;
+ document.getElementById("fresh").innerHTML=data.lastPushAt?
+  "Data od Sofie naposledy "+fmtTime(data.lastPushAt)+
+  (age>30?' <span class="stale">(zastaralé '+age+' min)</span>':""):
+  "Sofie zatím stav nepushovala";
+ var sm=data.summary;
+ document.getElementById("summary").innerHTML=
+  '<span class="chip">Běží '+sm.bezi+'</span><span class="chip">Čeká '+sm.ceka+
+  '</span><span class="chip">Blokováno '+sm.blokovano+
+  '</span><span class="chip">Zastavené '+sm.zastaveno+
+  '</span><span class="chip">Hotovo '+sm.hotovo+
+  '</span><span class="chip gate">Čeká na Jiřího '+sm.cekaNaJiriho+'</span>';
+ var fp=document.getElementById("fProject"),fe=document.getElementById("fExecutor");
+ var projects=[...new Set(data.items.map(function(i){return i.project}).filter(Boolean))];
+ var execs=[...new Set(data.items.map(function(i){return i.executor}))];
+ if(fp.options.length-1!==projects.length)fp.innerHTML='<option value="">Všechny projekty</option>'+
+  projects.map(function(p){return'<option>'+esc(p)+'</option>'}).join("");
+ if(fe.options.length-1!==execs.length)fe.innerHTML='<option value="">Všichni vykonavatelé</option>'+
+  execs.map(function(p){return'<option>'+esc(p)+'</option>'}).join("");
+ var items=data.items.filter(function(i){
+  return(!fp.value||i.project===fp.value)&&(!fe.value||i.executor===fe.value)});
+ document.getElementById("list").innerHTML=items.map(function(i){
+  return '<article class="card '+i.status+'"><div class="row">'+
+  '<span class="title">'+esc(i.title)+'</span>'+
+  '<span class="badge">'+STATUS[i.status]+'</span>'+
+  (i.gate?'<span class="badge gate">Brána: '+esc(i.gate)+'</span>':"")+
+  '</div><div class="meta">'+
+  esc(i.project)+(i.chat?" · "+esc(i.chat):"")+
+  "<br>Autor: "+esc(i.author)+" · Vykonavatel: "+esc(i.executor)+
+  " · Priorita "+i.priority+(i.priorityLocked?" (nastavil "+esc(i.prioritySetBy)+")":"")+
+  "<br>Začátek: "+fmtTime(i.startedAt)+" · "+estimate(i)+
+  (i.detail?"<br>"+esc(i.detail):"")+
+  (i.status==="zastaveno"?"<br>Zastavené: "+esc(i.stoppedReason||"bez uvedeného důvodu")+(i.stoppedBy?" (zastavil "+esc(i.stoppedBy)+")":""):"")+
+  (i.status==="hotovo"?"<br>Hotovo "+fmtTime(i.doneAt)+(i.evidence?" · důkaz: "+esc(i.evidence):""):"")+
+  "<br>Zdroj: "+(SOURCE[i.source]||i.source)+
+  (i.sourceRef?" · "+esc(i.sourceRef):"")+
+  (i.sourceUrl?' · <a href="'+esc(i.sourceUrl)+'" target="_blank" rel="noopener">'+
+   (i.source==="notion"?"Otevřít v Notionu":"Otevřít zdroj")+"</a>":"")+
+  "<br>Aktualizováno "+fmtTime(i.updatedAt)+" ("+esc(i.updatedBy)+")"+
+  '</div><div class="row" style="margin-top:10px">'+
+  '<button class="ghost" data-move="-1" data-id="'+esc(i.id)+'">↑ Dřív</button>'+
+  '<button class="ghost" data-move="1" data-id="'+esc(i.id)+'">↓ Později</button>'+
+  "</div></article>"}).join("")||"<p>Fronta je prázdná.</p>"}
+document.getElementById("list").addEventListener("click",async function(e){
+ var b=e.target.closest("[data-move]");if(!b)return;
+ await api("/v1/admin/queue/"+encodeURIComponent(b.dataset.id)+"/priority",
+  {method:"POST",body:JSON.stringify({move:Number(b.dataset.move)})});
+ load()});
+document.getElementById("newForm").addEventListener("submit",async function(e){
+ e.preventDefault();var f=new FormData(e.target);
+ await api("/v1/admin/queue",{method:"POST",body:JSON.stringify({
+  title:f.get("title"),project:f.get("project"),detail:f.get("detail"),
+  executor:f.get("executor"),priority:Number(f.get("priority"))})});
+ e.target.reset();load()});
+document.getElementById("refresh").onclick=load;
+document.getElementById("fProject").onchange=render;
+document.getElementById("fExecutor").onchange=render;
+load();setInterval(load,15000);
+</script></body></html>`;
