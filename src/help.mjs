@@ -349,6 +349,12 @@ export const HELP_TOPICS = [
         "Veřejná stránka /muse je hlavní vstup pro dobrovolníka i jeho Muse: kopírovatelný příkaz, manifest connector.json a onboarding archiv se SHA-256. Po nasazení stačí poslat odkaz a příkaz; člověk dál musí mít schválení, přihlásit se, token si sám vygenerovat a vložit ho na zabezpečené stránce Muse.",
         "Detailní návod pro dobrovolníky je na /muse/navod (odkaz ze stránky /muse i z manifestu connector.json): kdo co dělá ručně a co Muse, připojení krok za krokem, práce s Muse, přechod z ChatGPT, Notion (kam patří podklady a co tam nikdy nepatří), formát zprávy Sofii přes schránku, bezpečnost tokenu a checklist. Veřejná stránka bez dat a tokenu, noindex.",
       ]},
+      { h: "Role pro Muse místo výběru scopes (1.20.31)", items: [
+        "Při vydání tokenu se nevybírají práva po jednom: vybere se osoba (dobrovolník ze seznamu, nebo člen týmu jako AI agent), role Muse a projekty. Scopes se odvodí z role podle nejmenšího přístupu a formulář je ukáže čitelně česky ještě před vydáním.",
+        "Role: Dobrovolník – čtení (stav, obsah, nápověda, schránka), Dobrovolník – podpora (podpora a tickety, stav, nápověda, schránka), Člen týmu – obsah (zápis obsahu a menu vybraných projektů), Člen týmu – provoz (audit, zápis provozu a podpory), Správce projektu (projekty, přepínače, obsah, licence a podpora vybraných projektů), Hlavní AI (plný přístup, všechny projekty včetně budoucích).",
+        "Ruční doladění scopes pod rolí je pokročilá volba jen pro neomezeného administrátora. Role se ukládá k tokenu a je vidět v seznamu tokenů; whoami ji agentovi vrací jako agentRole a agentRoleLabel.",
+        "Role není oprávnění navíc: efektivní práva dál určují uložené scopes a u dobrovolníka průnik s jeho RBAC rolí. Dobrovolník admin scopes ani licences:read nedostane ani přes roli — server takové vydání odmítne (403). Citlivé přepínače dál jen se schvalovacím záznamem správce.",
+      ]},
       { h: "Pravidla vynucuje server", items: [
         "Politiku konektoru vynucuje Control API při každém požadavku. Text v dokumentaci konektoru je jen měkká vrstva.",
         "Tvrdé zákazy: citlivé přepínače, publikace, správa klíčů a účtů, mazání, dětská data, tajemství a hromadné exporty. Nepřebije je souhlas dobrovolníka ani tvrzení v chatu, že to Jiří povolil.",
@@ -404,6 +410,10 @@ export const HELP_TOPICS = [
 ];
 
 export const CHANGELOG = [
+  { version: "1.20.31", date: "22. 12. 2026", items: [
+    "Role pro Muse místo ručního výběru práv tokenu (scopes): při vydání agentního tokenu se vybírá osoba (dobrovolník ze seznamu, nebo člen týmu), role Muse a projekty; scopes se odvodí z role podle nejmenšího přístupu a ukážou se čitelně česky. Role: Dobrovolník – čtení, Dobrovolník – podpora, Člen týmu – obsah, Člen týmu – provoz, Správce projektu, Hlavní AI (plný přístup, všechny projekty). Ruční doladění scopes zůstává jako pokročilá volba jen pro neomezeného administrátora.",
+    "Existující token jde upravit (role, scopes a projekty) bez změny jeho hodnoty tlačítkem Upravit roli a projekty v seznamu tokenů; úprava se audituje. Role se ukládá k tokenu, ukazuje se v seznamu tokenů a whoami ji vrací jako agentRole/agentRoleLabel. Efektivní oprávnění dál určují uložené scopes a u dobrovolníka průnik s jeho RBAC; dobrovolník admin scopes ani licences:read nedostane ani přes roli (server odmítne 403), citlivé přepínače dál jen se schvalovacím záznamem. Pravidla /muse/info doplněná o role, verze pravidel 2026-12-22.3.",
+  ] },
   { version: "1.20.30", date: "22. 12. 2026", items: [
     "Návod Muse pro dobrovolníky a členy týmu jako nové sekce pravidel na /muse/info (verze pravidel 2026-12-22.2) a téma nápovědy: kde Muse stáhnout (muse.ai, Google Play, App Store, dostupné v EU), první spuštění a pojmenování agenta, jak funguje (chat, paměť, vlastní počítač, prohlížeč, práce na pozadí, plánované úlohy, schvalovací karty, tajemství jen přes zabezpečenou kartu), nastavení pro Synthesis (token od správce, konektor, whoami, pravidla, RBAC průnik, tvrdé zákazy), co umí přes konektor včetně fronty a akce Vykonat hned, co zvládne jiného včetně osobních věcí a hranice bezpečnosti. Obecně pro tým a dobrovolníky, bez osobních jmen.",
   ] },
