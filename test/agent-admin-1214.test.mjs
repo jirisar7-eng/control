@@ -70,7 +70,7 @@ test("admin:write jen agent; dobrovolník scope nedostane", async () => {
         subjectId: "42", subjectEmail: "d@example.cz",
         scopes: ["admin:write"], projectIds: [SAM] },
     });
-    assert.equal(bad.status, 400);
+    assert.equal(bad.status, 403);
     assert.equal(bad.json.error, "volunteer_admin_write_forbidden");
     const tok = await makeToken(base, s,
       ["control:read", "admin:write"]);
@@ -244,7 +244,7 @@ test("Provoz: interní kontroly bez veřejného statusu", async () => {
     for (const id of ["web", "app", "api", "apk", "control"]) {
       assert.equal(byId[id].state, "ok", `${id}: ${JSON.stringify(byId[id])}`);
     }
-    assert.equal(byId.control.version, "1.20.30");
+    assert.equal(byId.control.version, "1.20.31");
     assert.equal(byId.api.version, "1.20.9");
     // Pošta bez interní adresy poctivě neověřená.
     assert.equal(byId.mail.state, "unknown");
