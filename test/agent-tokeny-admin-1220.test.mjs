@@ -229,8 +229,8 @@ test("slug názvu agenta: diakritika, klient, kolize -2, rezervované varianty",
 test("picker: hledání bez diakritiky, stránkování, eligible/důvody, preset, metadata", async () => {
   const f = await fixture();
   try {
-    assert.equal(VERSION, "1.20.32");
-    assert.equal(CHANGELOG[0].version, "1.20.32");
+    assert.equal(VERSION, "1.20.35");
+    assert.equal(CHANGELOG[0].version, "1.20.35");
     // Opt-in + schválení pro metadata v pickeru.
     const optin = await req(f.base, "/v1/admin/agent-message-optins", {
       method: "POST", ...admin(f.sup),
