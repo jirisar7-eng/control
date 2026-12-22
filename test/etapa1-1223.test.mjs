@@ -58,8 +58,8 @@ async function makeToken(base, s, scopes, name = "sofie") {
 }
 
 test("verze, režimy a menu", () => {
-  assert.equal(VERSION, "1.20.30");
-  assert.equal(CHANGELOG[0].version, "1.20.30");
+  assert.equal(VERSION, "1.20.31");
+  assert.equal(CHANGELOG[0].version, "1.20.31");
   assert.equal(layoutMode(320), "mobile");
   assert.equal(layoutMode(599), "mobile");
   assert.equal(layoutMode(600), "tablet");
@@ -116,7 +116,7 @@ test("užší scope omezí jen svou oblast, dobrovolník ho nedostane", async ()
         subjectEmail: "d@example.cz", scopes: ["features:write"],
         projectIds: [SAM] },
     });
-    assert.equal(bad.status, 400);
+    assert.equal(bad.status, 403);
     const tok = await makeToken(base, s, ["control:read", "features:write"]);
     const me = await req(base, "/v1/agent/me", { bearer: tok.agentTokenValue });
     assert.deepEqual(me.json.adminScopes, ["features:write"]);
