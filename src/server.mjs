@@ -200,7 +200,7 @@ import {
   verifyPassword,
 } from "./auth.mjs";
 
-export const VERSION = "1.20.36";
+export const VERSION = "1.20.37";
 export const SERVICE = "synthesis-control";
 
 // Statické HTML administrace (admin ~362 kB) se posílá gzipované,
@@ -650,12 +650,14 @@ export function createApp(options = {}) {
     Number(options.statusTimeoutMs ?? 10000) || 10000, 250), 30000);
   // CORS jen pro povolené originy produktů (Sam běží na jiném originu
   // než control.tatovacesta.cz), nikdy *. Bez credentials/cookies.
-  const corsOrigins = new Set(
-    (options.corsOrigins ??
-      (process.env.CONTROL_CORS_ORIGINS ?? "https://zachranar.tatovacesta.cz").split(","))
+  const corsOrigins = new Set([
+    "https://zachranar.tatovacesta.cz",
+    "https://piktos.tatovacesta.cz",
+    ...(options.corsOrigins ??
+      (process.env.CONTROL_CORS_ORIGINS ?? "").split(","))
       .map((o) => String(o).trim())
       .filter(Boolean),
-  );
+  ]);
   const retentionDays = Number(
     options.retentionDays ?? process.env.CONTROL_RETENTION_DAYS ?? 180,
   );
