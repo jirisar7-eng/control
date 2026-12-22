@@ -1085,6 +1085,11 @@ ${THEME_HEAD_SCRIPT}
   <p class="muted">Heslo si nastavujete sami, nikdo jiný ho nezná. Po přijetí se přihlásíte e-mailem a tímto heslem. Pozvánka je jednorázová.</p>
   <form id="inviteForm" method="post" action="/v1/admin/invites/accept">
     <div class="field">
+      <label for="invitePersonName">Skutečné jméno a příjmení</label>
+      <input id="invitePersonName" type="text" autocomplete="name" maxlength="80" required>
+      <span class="muted">Neveřejné jméno z registrace; vidí ho jen správce, používá se u vašeho Muse konektoru.</span>
+    </div>
+    <div class="field">
       <label for="invitePassword">Nové heslo (aspoň 12 znaků)</label>
       <input id="invitePassword" type="password" autocomplete="new-password" minlength="12" required>
     </div>
@@ -1198,6 +1203,7 @@ document.getElementById("loginForm").addEventListener("submit", function (ev) {
     btn.disabled = true;
     imsg.textContent = "Vytvářím účet…"; imsg.className = "";
     post("v1/admin/invites/accept", {
+      personName: document.getElementById("invitePersonName").value.trim(),
       token: token, password: pw.value, confirmPassword: pw2.value
     }).then(function (res) {
       pw.value = ""; pw2.value = "";
@@ -1723,9 +1729,15 @@ ${MENU_HTML}
     <p class="section-lead">Vyberte osobu (dobrovolníka ze seznamu, nebo člena týmu jako AI agenta), roli Muse a projekty — práva tokenu se odvodí z role podle nejmenšího přístupu a ukážou se čitelně česky. Ruční doladění scopes je pokročilá volba jen pro neomezeného administrátora. Vytváří, rotuje a zneplatňuje jen neomezený administrátor.</p>
     <form id="agentTokenForm" class="subform">
       <div class="formgrid">
-        <div class="field"><label for="agentTokenName">Název agenta (automaticky, lze upravit)</label>
-        <input id="agentTokenName" type="text" autocomplete="off" maxlength="60" value="sofie">
-        <span class="muted" id="agentTokenNamePreview" role="status">Pro Sofii je výchozí název sofie; druhý aktivní token se stejným názvem server odmítne.</span></div>
+        <div class="field"><label for="agentTokenName">Jméno konektoru (vygeneruje se automaticky)</label>
+        <input id="agentTokenName" type="text" autocomplete="off" maxlength="60" readonly placeholder="Vygeneruje se z role, projektu a klienta">
+        <span class="muted" id="agentTokenNamePreview" role="status">Jméno konektoru se při vydání vždy vygeneruje automaticky z role, projektu a klienta; pokynem v chatu ho agent může změnit, správce v úpravě tokenu.</span></div>
+        <div class="field"><label for="agentTokenTeamMember">Člen týmu (účet v Controlu)</label>
+        <select id="agentTokenTeamMember"><option value="">— vyberte člena týmu —</option></select>
+        <span class="muted">Neveřejné jméno se doplní z registrace dle skutečného jména osoby; dobrovolníkovi z registrace v Bezpečně se Samem.</span></div>
+        <div class="field"><label for="agentTokenPersonName">Neveřejné jméno (z registrace, ručně jen oprava správcem)</label>
+        <input id="agentTokenPersonName" type="text" autocomplete="off" maxlength="80" placeholder="Doplní se z registrace">
+        <span class="muted">Vidí ho jen neomezený administrátor v seznamu tokenů. Nikdy se neukazuje ve whoami, adresáři kolegů, veřejném API ani auditu.</span></div>
         <div class="field"><label for="agentTokenSubject">Subjekt</label>
         <select id="agentTokenSubject"><option value="agent">AI agent (Sofie)</option><option value="volunteer">Dobrovolník (vlastní token)</option></select></div>
         <div class="field"><label for="agentTokenClientLabel">Štítek klienta</label>
@@ -1768,6 +1780,23 @@ ${MENU_HTML}
       <div class="row formactions"><button type="submit" class="primary" id="agentTokenCreateBtn">Vytvořit agentní token</button><button type="button" id="agentTokenEditCancel" hidden>Zrušit úpravu</button></div>
     </form>
     <div id="agentTokenOnce" hidden></div>
+  </div>
+
+  <div class="agent-section" id="volunteerRegSection" data-tabpart="agenti:tokeny">
+    <h3>Registrace dobrovolníků a licence osob</h3>
+    <p class="section-lead">Dobrovolník se může registrovat přímo v Controlu na <a href="/dobrovolnik-registrace">/dobrovolnik-registrace</a> (jméno, e-mail, souhlas, čeká na schválení), nebo ho správce převezme z existující registrace v projektu (např. Táta má právo) — skutečné jméno se převezme do neveřejného jména, bez dětských dat a bez hesla z projektu. Schválením vznikne dobrovolnická licence, u člena týmu licence člena týmu; odvolání licence zneplatní token a přístup všude. Licence nikdy nedává přístup k datům nad roli.</p>
+    <form id="volunteerFromProjectForm" class="subform"><div class="formgrid">
+      <div class="field"><label for="vfpName">Skutečné jméno osoby z registrace projektu</label>
+      <input id="vfpName" type="text" maxlength="80" required></div>
+      <div class="field"><label for="vfpEmail">E-mail</label>
+      <input id="vfpEmail" type="email" maxlength="254" required></div>
+      <div class="field"><label for="vfpProject">Projekt registrace</label>
+      <input id="vfpProject" type="text" maxlength="64" placeholder="TATA_MA_PRAVO"></div>
+      <div class="field"><label for="vfpKind">Druh osoby</label>
+      <select id="vfpKind"><option value="volunteer">Dobrovolník</option><option value="team">Člen týmu</option></select></div>
+    </div><div class="row formactions"><button type="submit" class="primary">Převzít z registrace projektu</button></div></form>
+    <p id="volunteerRegState" role="status" style="font-weight:600"></p>
+    <div id="volunteerRegList"></div>
   </div>
 
   <div class="agent-section list" id="agentTokenListSection" data-tabpart="agenti:tokeny">
@@ -6631,8 +6660,8 @@ var VOLUNTEER_FORBIDDEN_SCOPES_UI = ["licences:read", "admin:write", "projects:w
 var AGENT_ROLES_UI = [
   { id: "dobrovolnik-cteni", label: "Dobrovolník – čtení",
     subjectTypes: ["volunteer"],
-    description: "Čtení stavu, obsahu, nápovědy a schránky; bez podpory a bez zápisu.",
-    scopes: ["control:read", "content:read", "help:read", "messages:read"] },
+    description: "Čtení stavu, obsahu, nápovědy a schránky; zprávy týmu a dobrovolníkům v základu.",
+    scopes: ["control:read", "content:read", "help:read", "messages:read", "messages:write"] },
   { id: "dobrovolnik-podpora", label: "Dobrovolník – podpora",
     subjectTypes: ["volunteer"],
     description: "Čtení podpory a ticketů, stavu a nápovědy, schránka zpráv; bez licencí a admin zápisu.",
@@ -6708,7 +6737,9 @@ function startEditAgentToken(t) {
   subject.disabled = true;
   var nameInput = document.getElementById("agentTokenName");
   nameInput.value = t.name; nameInput.dataset.manual = "1";
-  nameInput.disabled = true;
+  nameInput.disabled = false; nameInput.readOnly = false;
+  var personInput = document.getElementById("agentTokenPersonName");
+  if (personInput) personInput.value = t.personName || "";
   updateAgentTokenSubjectUi();
   renderAgentRoleOptions();
   var roleSelect = document.getElementById("agentTokenRole");
@@ -6744,7 +6775,10 @@ function cancelEditAgentToken() {
   editingAgentTokenId = null;
   document.getElementById("agentTokenSubject").disabled = false;
   var nameInput = document.getElementById("agentTokenName");
-  nameInput.disabled = false; delete nameInput.dataset.manual;
+  nameInput.disabled = false; nameInput.readOnly = true;
+  nameInput.value = ""; delete nameInput.dataset.manual;
+  var personInput = document.getElementById("agentTokenPersonName");
+  if (personInput) personInput.value = "";
   document.getElementById("agentTokenEditState").hidden = true;
   document.getElementById("agentTokenCreateBtn").textContent =
     "Vytvořit agentní token";
@@ -7078,15 +7112,21 @@ function renderAgentProjectChecks() {
   updateAgentTokenSubjectUi();
 }
 function refreshCreateAgentName() {
-  var volunteer = agentTokenSubjectIsVolunteer();
+  if (editingAgentTokenId) return;
   var client = document.getElementById("agentTokenClientLabel").value;
-  var picker = volunteerPickers.agentToken;
-  var generated = volunteer
-    ? (picker && picker.selected
-      ? generateAgentNameUi(picker.selected, client) : "")
-    : "sofie";
-  updateAgentNamePreview("agentTokenName",
-    "agentTokenNamePreview", generated);
+  var role = document.getElementById("agentTokenRole").value;
+  var selected = selectedAgentProjects();
+  var generated = role === "hlavni-ai" ? "sofie"
+    : [role, selected.allProjects ? "vsechny-projekty"
+        : slugifyAgentPartUi(selected.projectIds[0] || ""),
+       slugifyAgentPartUi(client) || "muse"]
+      .filter(Boolean).join("-");
+  var input = document.getElementById("agentTokenName");
+  if (input) input.value = generated;
+  var preview = document.getElementById("agentTokenNamePreview");
+  if (preview) preview.textContent =
+    "Jméno konektoru se vygeneruje automaticky: " + generated +
+    " (kolizi server vyřeší příponou). Změnit ho jde pokynem v chatu.";
 }
 function updateAgentTokenSubjectUi() {
   var volunteer = agentTokenSubjectIsVolunteer();
@@ -7258,7 +7298,8 @@ function refreshOnboardingAgentName() {
   var picker = volunteerPickers.onboarding;
   var client = document.getElementById("onboardingClientLabel").value;
   var generated = picker && picker.selected
-    ? generateAgentNameUi(picker.selected, client) : "";
+    ? "dobrovolnik-cteni-bezpecne-se-samem-" +
+      slugifyAgentPartUi(client || "Muse") : "";
   updateAgentNamePreview("onboardingAgentName",
     "onboardingAgentNamePreview", generated);
 }
@@ -7371,6 +7412,9 @@ function agentTokenCard(t, state) {
       : t.projectIds.map(agentProjectName).join(", ")), "meta-line"));
   card.appendChild(el("div",
     "Role: " + (t.roleLabel || "bez role (starší token)"),
+    "meta-line"));
+  card.appendChild(el("div",
+    "Neveřejné jméno osoby: " + (t.personName || "— (starší token)"),
     "meta-line"));
   card.appendChild(el("div", "Práva: " + t.scopes.join(", "),
     "meta-line"));
@@ -7781,7 +7825,61 @@ document.getElementById("emergencyRevokeBtn").addEventListener("click", function
     .catch(function (e) { window.alert("Chyba: " +
       ((e.data && e.data.message) || e.message)); });
 });
+function loadAgentTeamMembers() {
+  var select = document.getElementById("agentTokenTeamMember");
+  if (!select || select.dataset.ready) return;
+  api("v1/admin/admin-accounts").then(function (data) {
+    select.dataset.ready = "1";
+    (data.accounts || []).forEach(function (a) {
+      var opt = document.createElement("option");
+      opt.value = a.email;
+      opt.dataset.personName = a.personName || "";
+      opt.textContent = (a.personName ? a.personName + " · " : "") + a.email;
+      select.appendChild(opt);
+    });
+  }).catch(function () { /* jen neomezený admin */ });
+}
+function loadVolunteerRegistrations() {
+  var box = document.getElementById("volunteerRegList");
+  if (!box) return;
+  api("v1/admin/volunteer-registrations").then(function (data) {
+    box.textContent = "";
+    (data.volunteers || []).forEach(function (v) {
+      var card = el("div", null, "item-card");
+      card.appendChild(el("div",
+        v.personName + " · " + v.email + " · " +
+        (v.kind === "team" ? "člen týmu" : "dobrovolník") +
+        " · zdroj: " + (v.source === "project"
+          ? "registrace projektu " + (v.sourceProject || "")
+          : "registrace v Controlu") +
+        " · stav: " + v.status +
+        (v.licence ? " · " + v.licence.typeLabel + " (" +
+          v.licence.status + ")" : " · bez licence")));
+      var row = el("div", null, "row");
+      function act(label, action) {
+        var b = el("button", label);
+        b.addEventListener("click", function () {
+          api("v1/admin/volunteer-registrations/" + v.id + "/" + action, {
+            method: "POST", body: JSON.stringify({}) })
+          .then(loadVolunteerRegistrations)
+          .catch(function (e) { window.alert("Chyba: " +
+            ((e.data && e.data.message) || e.message)); });
+        });
+        row.appendChild(b);
+      }
+      if (v.status === "pending") { act("Schválit a vydat licenci", "approve"); act("Zamítnout", "reject"); }
+      if (v.licence && v.licence.status === "active") act("Odvolat licenci", "revoke-licence");
+      card.appendChild(row);
+      box.appendChild(card);
+    });
+    if (!(data.volunteers || []).length) {
+      box.appendChild(el("p", "Zatím žádná registrace.", "muted"));
+    }
+  }).catch(function () { /* jen neomezený admin */ });
+}
 function loadAgentTokens() {
+  loadVolunteerRegistrations();
+  loadAgentTeamMembers();
   var box = document.getElementById("agentTokensBox");
   var state = document.getElementById("agentTokensState");
   if (!box) return;
@@ -7860,9 +7958,9 @@ initVolunteerPicker("onboarding", {
 });
 initVolunteerPicker("agentToken", {
   requireEligible: true,
-  onSelect: function () {
-    var nameInput = document.getElementById("agentTokenName");
-    if (nameInput) delete nameInput.dataset.manual;
+  onSelect: function (v) {
+    var personInput = document.getElementById("agentTokenPersonName");
+    if (personInput && v && v.name) personInput.value = v.name;
     refreshCreateAgentName();
   }
 });
@@ -7890,6 +7988,19 @@ document.getElementById("agentTokenClientLabel")
   input.addEventListener("input", renderAgentTokenList);
   input.addEventListener("change", renderAgentTokenList);
 });
+document.getElementById("volunteerFromProjectForm")
+  .addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    api("v1/admin/volunteer-registrations/from-project", { method: "POST",
+      body: JSON.stringify({
+        personName: document.getElementById("vfpName").value.trim(),
+        email: document.getElementById("vfpEmail").value.trim(),
+        sourceProject: document.getElementById("vfpProject").value.trim() || null,
+        kind: document.getElementById("vfpKind").value }) })
+    .then(loadVolunteerRegistrations)
+    .catch(function (e) { window.alert("Chyba: " +
+      ((e.data && e.data.message) || e.message)); });
+  });
 document.getElementById("agentOptinForm").addEventListener("submit",
   function (ev) {
     ev.preventDefault();
@@ -7920,6 +8031,12 @@ document.getElementById("agentOptinForm").addEventListener("submit",
         state.className = "err";
       });
   });
+document.getElementById("agentTokenTeamMember")
+  .addEventListener("change", function (ev) {
+    var opt = ev.target.selectedOptions[0];
+    var personInput = document.getElementById("agentTokenPersonName");
+    if (personInput && opt) personInput.value = opt.dataset.personName || "";
+  });
 document.getElementById("agentTokenSubject")
   .addEventListener("change", function () {
     var nameInput = document.getElementById("agentTokenName");
@@ -7928,7 +8045,9 @@ document.getElementById("agentTokenSubject")
     renderAgentRoleOptions();
   });
 document.getElementById("agentTokenRole")
-  .addEventListener("change", applyAgentRole);
+  .addEventListener("change", function () {
+    applyAgentRole(); refreshCreateAgentName();
+  });
 document.getElementById("agentTokenEditCancel")
   .addEventListener("click", cancelEditAgentToken);
 document.getElementById("agentTokenAllProjects")
@@ -7990,6 +8109,23 @@ document.getElementById("agentTokenForm").addEventListener("submit",
       document.getElementById("agentTokenExpiry").value) || 90;
     var agentName = document.getElementById("agentTokenName")
       .value.trim();
+    var personName = document.getElementById("agentTokenPersonName")
+      .value.trim();
+    var teamSelect = document.getElementById("agentTokenTeamMember");
+    var teamEmail = subject === "agent" && teamSelect ? teamSelect.value : "";
+    var teamOpt = teamSelect && teamSelect.selectedOptions[0];
+    var regName = subject === "volunteer"
+      ? (volunteer && volunteer.name) || ""
+      : (teamOpt && teamOpt.dataset.personName) || "";
+    var personCorrection = Boolean(personName && regName &&
+      personName !== regName);
+    if (personName.length < 2 && !regName) {
+      state.textContent =
+        "Neveřejné jméno se doplní z registrace; vyberte dobrovolníka nebo člena týmu, případně jméno zadejte jako opravu.";
+      state.className = "err";
+      document.getElementById("agentTokenPersonName").focus();
+      return;
+    }
     var clientLabel = document.getElementById("agentTokenClientLabel")
       .value.trim() || "Muse";
     if (editingAgentTokenId) {
@@ -8007,6 +8143,9 @@ document.getElementById("agentTokenForm").addEventListener("submit",
         method: "PUT",
         body: JSON.stringify({
           confirm: true,
+          agentName: agentName || null,
+          personName: personName || null,
+          personNameCorrection: personCorrection,
           role: document.getElementById("agentTokenRole").value || null,
           scopes: scopes,
           allProjects: selected.allProjects,
@@ -8042,12 +8181,12 @@ document.getElementById("agentTokenForm").addEventListener("submit",
     api("v1/admin/agent-tokens", {
       method: "POST",
       body: JSON.stringify({
-        name: agentName || null,
-        agentName: agentName || null,
+        personName: personName || null,
+        personNameCorrection: personCorrection,
         clientLabel: clientLabel,
         subjectType: subject,
         subjectId: subject === "volunteer" ? volunteer.subjectId : null,
-        subjectEmail: subject === "volunteer" ? volunteer.email : null,
+        subjectEmail: subject === "volunteer" ? volunteer.email : (teamEmail || null),
         scopes: scopes,
         role: document.getElementById("agentTokenRole").value || null,
         allProjects: selected.allProjects,
