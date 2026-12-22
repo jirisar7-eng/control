@@ -9,7 +9,7 @@ import { createApp, VERSION } from "../src/server.mjs";
 import { createOrResetAdminUser } from "../src/auth.mjs";
 import { setAdminProjectAccess } from "../src/project-admin.mjs";
 import { CHANGELOG, HELP_TOPICS } from "../src/help.mjs";
-import { ADMIN_HTML } from "../src/admin.mjs";
+import { ADMIN_HTML, LOGIN_HTML } from "../src/admin.mjs";
 import { OPENAPI_ROUTES, openApiDocument } from "../src/openapi.mjs";
 import {
   CAPABILITY_OPERATIONS, validateCapabilityInput,
@@ -421,4 +421,28 @@ test("UI: capability v detailu, OpenAPI odkaz, stav nového projektu, nápověda
   assert.match(ADMIN_HTML, /id="newProjectStatus"/);
   assert.match(ADMIN_HTML, /Připravený — veřejně neaktivní/);
   assert.ok(HELP_TOPICS.some((t) => t.id === "capability-openapi"));
+});
+
+test("přihlášení z /fronta/ míří na /v1/admin/login a vrací na /fronta/", async () => {
+  // Regrese 22. 12. 2026: login stránka na /fronta/ počítala base
+  // jen odebráním /admin, takže POST šel na /fronta/v1/admin/login
+  // (404) a UI ukázalo „špatné heslo“, i když heslo bylo správné.
+  assert.match(LOGIN_HTML, /\(admin\|fronta\)/);
+  assert.match(LOGIN_HTML, /action="\/v1\/admin\/login"/);
+  assert.match(LOGIN_HTML, /location\.assign\(navrat\)/);
+  const { app, base } = await start();
+  try {
+    for (const path of ["/fronta/", "/fronta", "/admin"]) {
+      const page = await req(base, path);
+      assert.equal(page.status, 200, path);
+      assert.match(page.text, /id="loginForm"/, path);
+      assert.match(page.text, /\(admin\|fronta\)/, path);
+    }
+    // Samotné přihlášení na absolutní cestě funguje a session
+    // pak /fronta/ otevře.
+    const s = await login(base, SUPER);
+    const fronta = await req(base, "/fronta/", { cookie: s.cookie });
+    assert.equal(fronta.status, 200);
+    assert.doesNotMatch(fronta.text, /id="loginForm"/);
+  } finally { app.server.close(); }
 });

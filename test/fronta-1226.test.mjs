@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp, VERSION } from "../src/server.mjs";
 import { createOrResetAdminUser } from "../src/auth.mjs";
+import { FRONTA_HTML } from "../src/fronta.mjs";
 
 const SUPER = "super-fronta@tatovacesta.cz";
 const PW = "testovaci-heslo-fronta";
@@ -182,4 +183,13 @@ test("skript z checklistu generuje payload", () => {
   assert.equal(payload.items[0].status, "bezi");
   assert.equal(payload.items[1].status, "hotovo");
   assert.equal(payload.items[0].source, "checklist");
+});
+
+test("fronta: mobilní rozvržení na celou šířku bez přetečení", () => {
+  // Regrese 22. 12. 2026: dlouhý odkaz v kartě roztahoval
+  // stránku a mobil ji zobrazil zmenšenou na levou polovinu.
+  assert.match(FRONTA_HTML, /html,body\{width:100%;overflow-x:hidden\}/);
+  assert.match(FRONTA_HTML, /main\{width:100%;max-width:900px/);
+  assert.match(FRONTA_HTML, /\.title\{[^}]*min-width:0;overflow-wrap:anywhere\}/);
+  assert.match(FRONTA_HTML, /grid-template-columns:minmax\(0,1fr\)/);
 });
