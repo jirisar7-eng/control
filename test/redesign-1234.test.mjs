@@ -8,8 +8,8 @@ import { VERSION } from "../src/server.mjs";
 import { CHANGELOG } from "../src/help.mjs";
 
 test("redesign 1.20.34 jedno menu", () => {
-  assert.equal(VERSION, "1.20.36");
-  assert.equal(CHANGELOG[0].version, "1.20.36");
+  assert.equal(VERSION, "1.20.37");
+  assert.equal(CHANGELOG[0].version, "1.20.37");
   assert.deepEqual(MAIN_MENU.map((s) => s.label),
     ["Přehled", "Projekty", "Lidé a přístupy", "Obsah", "Podpora", "Provoz"]);
   assert.deepEqual(bottomNavItems({}).map((i) => i.label),
@@ -37,7 +37,7 @@ test("veřejné stránky: kořen, přesměrování, fronta, registrace, heslo", 
     const rootHtml = await root.text();
     assert.equal(root.status, 200);
     assert.match(rootHtml, /Synthesis Control/);
-    assert.match(rootHtml, /1\.20\.36/);
+    assert.match(rootHtml, /1\.20\.37/);
     assert.doesNotMatch(rootHtml, /not_found/);
     for (const [from, to] of [["/admin/queue", "/fronta/"], ["/admin/volunteer", "/volunteer"]]) {
       const r = await fetch(base + from, { redirect: "manual" });
@@ -47,7 +47,7 @@ test("veřejné stránky: kořen, přesměrování, fronta, registrace, heslo", 
     const fronta = await (await fetch(base + "/fronta/")).text();
     assert.match(fronta, /Fronta úkolů/);
     assert.match(fronta, /Zapomenuté heslo/);
-    assert.match(fronta, /verze 1\.20\.36/);
+    assert.match(fronta, /verze 1\.20\.37/);
     const reg = await (await fetch(base + "/dobrovolnik-registrace")).text();
     assert.match(reg, /Synthesis Control/);
     assert.match(reg, /href="\/"/);
