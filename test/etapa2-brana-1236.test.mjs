@@ -1,5 +1,5 @@
 /** Etapa 2 přímého napojení Sofie, první balíček
- * (Control 1.20.36; Jiří schválil etapu 2 22. 12. 2026
+ * (Control 1.20.37; Jiří schválil etapu 2 22. 12. 2026
  * 13:56): čtecí/zjišťovací brána projektů + provozní
  * centrum. Jen čtení se scopem control:read, projektová
  * izolace tokenu, prepared/hidden pravdivě, audit
@@ -110,8 +110,8 @@ async function makeToken(f, body = {}) {
 }
 
 test("verze, záložka bez placeholderu, OpenAPI a pravidla", () => {
-  assert.equal(VERSION, "1.20.36");
-  assert.equal(CHANGELOG[0].version, "1.20.36");
+  assert.equal(VERSION, "1.20.37");
+  assert.equal(CHANGELOG[0].version, "1.20.37");
   assert.equal(MUSE_RULES_VERSION, "2026-12-22.7");
   const tab = tabById("provoz", "brana-projektu");
   assert.ok(tab);
