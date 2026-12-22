@@ -13,10 +13,10 @@ import { ADMIN_HTML } from "../src/admin.mjs";
 import { VERSION } from "../src/server.mjs";
 import { CHANGELOG } from "../src/help.mjs";
 
-test("verze 1.20.40 a changelog", () => {
-  assert.equal(VERSION, "1.20.40");
-  assert.equal(CHANGELOG[0].version, "1.20.40");
-  assert.ok(ADMIN_HTML.includes("Administrace · 1.20.40"));
+test("verze 1.20.41 a changelog", () => {
+  assert.equal(VERSION, "1.20.41");
+  assert.equal(CHANGELOG[0].version, "1.20.41");
+  assert.ok(ADMIN_HTML.includes("Administrace · 1.20.41"));
 });
 
 test("záložka Projekt prostě, skupiny karet podle smyslu", () => {

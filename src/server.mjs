@@ -115,6 +115,10 @@ import {
 } from "./muse-page.mjs";
 import { museGuideHtml } from "./muse-guide.mjs";
 import {
+  consumeKlaraActivation, createKlaraActivation, museKlaraHtml,
+  revokeKlaraActivation,
+} from "./muse-klara.mjs";
+import {
   MUSE_RULES_VERSION, museInfoData, museInfoGateHtml, museInfoHtml,
 } from "./muse-info.mjs";
 import {
@@ -202,7 +206,7 @@ import {
   verifyPassword,
 } from "./auth.mjs";
 
-export const VERSION = "1.20.40";
+export const VERSION = "1.20.41";
 export const SERVICE = "synthesis-control";
 
 // Statické HTML administrace (admin ~362 kB) se posílá gzipované,
@@ -2684,6 +2688,123 @@ export function createApp(options = {}) {
         "content-security-policy":
           "default-src 'none'; style-src 'unsafe-inline'; " +
           "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      });
+      return res.end(html);
+    }
+
+    // ---- stránka /muse/Klara (1.20.41, Jiří 22. 12. 2026
+    // 21:32, upřesněno 21:33): aktivační příkaz pro Kláru
+    // a další kolegyně. Základní stránku vidí jen majitel
+    // (session neomezeného administrátora) a Sofie (Hlavní
+    // AI token). Příjemkyně otevře jen svůj příkaz přes
+    // jednorázový odkaz ?aktivace=… (klíč jen jako hash,
+    // expirace, odvolatelnost, audit použití). Ostatním
+    // odmítnout a nic neprozradit. Bez tajemství.
+    if (/^\/muse\/klara(\/aktivace(\/\d+\/zrusit)?)?$/i.test(path)) {
+      const klaraHeaders = {
+        "x-robots-tag": "noindex, nofollow",
+        "x-content-type-options": "nosniff",
+        "referrer-policy": "no-referrer",
+        "x-frame-options": "DENY",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "cache-control": "no-store",
+      };
+      if (rateLimited("muse", req)) {
+        return fail(res, 429, "rate_limited", {}, {
+          ...klaraHeaders, "retry-after": "60" });
+      }
+      const adminAuth = authenticateAdmin(req);
+      const ownerOk = Boolean(adminAuth &&
+        adminAuth.kind === "session" &&
+        adminAuth.projectScope === "all");
+      let sofieOk = false;
+      if (!ownerOk) {
+        const header = req.headers.authorization;
+        const bearer = typeof header === "string" &&
+          header.startsWith("Bearer ") ? header.slice(7).trim() : null;
+        const agentRow = bearer ? resolveAgentToken(db, bearer) : null;
+        sofieOk = Boolean(agentRow && !agentRow.revoked_at &&
+          Date.parse(agentRow.expires_at) > Date.now() &&
+          isMainAiToken(agentRow));
+      }
+      const privileged = ownerOk || sofieOk;
+      const actor = ownerOk ? adminAuth.actor : "sofie";
+      // Generování a odvolání odkazu: jen Jiří + Sofie;
+      // session mutace s CSRF a same-origin kontrolou.
+      if (/\/aktivace/i.test(path)) {
+        if (method !== "POST") {
+          return fail(res, 405, "method_not_allowed", {}, {
+            ...klaraHeaders, allow: "POST" });
+        }
+        if (!privileged) {
+          audit("muse_klara_denied", { detail: {
+            actor: adminAuth?.actor ?? "anonymous",
+            kind: "activation-manage" } });
+          return fail(res, 403, "forbidden", {
+            message: "Tato stránka je jen pro majitele a Sofii.",
+          }, klaraHeaders);
+        }
+        if (ownerOk && (crossSiteRequest(req) ||
+            !csrfTokenValid(adminAuth.sessionToken,
+              req.headers["x-csrf-token"]))) {
+          return fail(res, 403, "csrf_failed", {}, klaraHeaders);
+        }
+        const revokeMatch = path.match(/\/aktivace\/(\d+)\/zrusit$/i);
+        if (revokeMatch) {
+          const revoked = revokeKlaraActivation(db, revokeMatch[1]);
+          audit("muse_klara_activation_revoked", { detail: {
+            actor, id: Number(revokeMatch[1]), revoked } });
+          return sendJson(res, revoked ? 200 : 404,
+            { ok: revoked }, null, klaraHeaders);
+        }
+        const body = await readBody(req).catch(() => null);
+        const created = createKlaraActivation(db, {
+          name: body?.name, createdBy: actor,
+          ttlHours: body?.ttlHours });
+        audit("muse_klara_activation_created", { detail: {
+          actor, id: created.id, name: created.name,
+          expiresAt: created.expiresAt } });
+        return sendJson(res, 201, { ok: true, id: created.id,
+          name: created.name, expiresAt: created.expiresAt,
+          url: `https://control.tatovacesta.cz/muse/Klara` +
+            `?aktivace=${created.token}` }, null, klaraHeaders);
+      }
+      if (method !== "GET") {
+        return fail(res, 405, "method_not_allowed", {}, {
+          ...klaraHeaders, allow: "GET" });
+      }
+      let name = "Klára";
+      let csrfToken = null;
+      if (privileged) {
+        audit("muse_klara_access", { detail: { actor,
+          kind: ownerOk ? "owner-session" : "main-ai-token" } });
+        if (ownerOk) {
+          csrfToken = csrfTokenForSession(adminAuth.sessionToken);
+        }
+      } else {
+        const presented = url.searchParams.get("aktivace");
+        const row = presented
+          ? consumeKlaraActivation(db, presented) : null;
+        if (!row) {
+          audit("muse_klara_denied", { detail: {
+            actor: adminAuth?.actor ?? "anonymous",
+            kind: presented ? "activation-invalid" : "no-access" } });
+          return fail(res, 403, "forbidden", {
+            message: "Tato stránka je jen pro majitele a Sofii.",
+          }, klaraHeaders);
+        }
+        name = row.colleague_name;
+        audit("muse_klara_activation_used", { detail: {
+          id: row.id, name: row.colleague_name } });
+      }
+      const html = museKlaraHtml({ version: VERSION, name, csrfToken });
+      res.writeHead(200, { ...klaraHeaders,
+        "content-type": "text/html; charset=utf-8",
+        "content-length": Buffer.byteLength(html),
+        "content-security-policy":
+          "default-src 'none'; script-src 'unsafe-inline'; " +
+          "style-src 'unsafe-inline'; base-uri 'none'; " +
+          "form-action 'none'; frame-ancestors 'none'",
       });
       return res.end(html);
     }

@@ -256,7 +256,7 @@ test("multi-projekt: přehled projektů, druhý projekt, UI výběr a funkce pod
     // UI: hlavní stránka výběr projektu, sekce Sama jen pro projekt Sama, RBAC poznámka.
     assert.ok(ADMIN_HTML.includes('id="projectCards"'));
     assert.ok(!ADMIN_HTML.includes('id="projectSelect"'));
-    assert.ok(ADMIN_HTML.includes("Administrace · 1.20.40"));
+    assert.ok(ADMIN_HTML.includes("Administrace · 1.20.41"));
     assert.ok(ADMIN_HTML.includes('data-project="sam"'));
     assert.ok(ADMIN_HTML.includes("samProjectActive"));
     assert.ok(ADMIN_HTML.includes("RBAC je výchozí model pro každý projekt"));

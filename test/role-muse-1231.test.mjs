@@ -19,9 +19,9 @@ const PW = "testovaci-heslo-role-muse";
 const SAM = "BEZPECNE_SE_SAMEM";
 
 test("role: předvolby, nejmenší přístup, dobrovolník bez admin", () => {
-  assert.equal(VERSION, "1.20.40");
+  assert.equal(VERSION, "1.20.41");
   assert.equal(MUSE_RULES_VERSION, "2026-12-22.8");
-  assert.equal(CHANGELOG[0].version, "1.20.40");
+  assert.equal(CHANGELOG[0].version, "1.20.41");
   assert.deepEqual(AGENT_ROLES.map((r) => r.id), [
     "dobrovolnik-cteni", "dobrovolnik-podpora", "clen-obsah",
     "clen-provoz", "spravce-projektu", "druha-kolegyne", "hlavni-ai",

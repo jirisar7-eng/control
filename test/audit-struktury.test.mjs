@@ -27,7 +27,7 @@ test("CMS shell: admin lišta, multisite menu, nástěnka a obsah", () => {
     "Projekt", "Obsah", "Stránky webu",
     "Lidé a přístupy", "Přepínače funkcí", "Licence",
     "Uživatelé", "Podpora",
-    "Administrace · 1.20.40",
+    "Administrace · 1.20.41",
   ]) assert.ok(ADMIN_HTML.includes(label), label);
   // Pevné menu: sekce, kterou projekt nemá, se nezobrazuje vůbec (1.20.39).
   assert.ok(ADMIN_HTML.includes(
