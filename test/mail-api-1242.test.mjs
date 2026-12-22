@@ -93,7 +93,7 @@ function fakeSmtp() {
 
 test("mail API: vlastní schránka ano, cizí ne, audit bez tajemství",
   async () => {
-    assert.equal(VERSION, "1.20.44");
+    assert.equal(VERSION, "1.20.45");
     const imap = fakeImap(); const smtp = fakeSmtp();
     await new Promise((r) => imap.server.listen(0, "127.0.0.1", r));
     await new Promise((r) => smtp.server.listen(0, "127.0.0.1", r));
