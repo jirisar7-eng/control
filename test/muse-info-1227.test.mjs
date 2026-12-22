@@ -61,7 +61,7 @@ async function login(base, email) {
 const close = (app) => new Promise((r) => app.server.close(r));
 
 test("bez klíče jen veřejné informace, nic se neaktivuje", async () => {
-  assert.equal(VERSION, "1.20.42");
+  assert.equal(VERSION, "1.20.43");
   const { app, base } = await start();
   try {
     const gate = await req(base, "/muse/info");
