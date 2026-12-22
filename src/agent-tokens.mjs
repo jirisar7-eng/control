@@ -53,6 +53,62 @@ export function agentAdminAllowed(row, method, restSeg) {
   return needed === null || effective.includes(needed);
 }
 export const AGENT_SUBJECT_TYPES = ["agent", "volunteer"];
+
+// Role pro Muse (1.20.31, Jiří 22. 12. 2026 11:32): místo
+// ručního výběru scopes se vybírá osoba a role podle práv
+// a projektu; scopes se odvodí z role (nejmenší přístup).
+// Role je předvolba, ne oprávnění navíc: efektivní práva
+// dál určují uložené scopes a u dobrovolníka průnik s jeho
+// RBAC. Dobrovolnická role nikdy neobsahuje admin scopes
+// ani licences:read; admin role dobrovolníkovi server
+// odmítne (403). Ruční doladění scopes smí jen neomezený
+// admin při vydání (pokročilá volba v UI).
+export const AGENT_ROLES = [
+  { id: "dobrovolnik-cteni", label: "Dobrovolník – čtení",
+    subjectTypes: ["volunteer"],
+    description: "Čtení stavu, obsahu, nápovědy a schránky ve vybraném projektu; bez podpory a bez zápisu.",
+    scopes: ["control:read", "content:read", "help:read",
+      "messages:read"] },
+  { id: "dobrovolnik-podpora", label: "Dobrovolník – podpora",
+    subjectTypes: ["volunteer"],
+    description: "Čtení podpory a ticketů, stavu a nápovědy, schránka zpráv; bez licencí a bez admin zápisu.",
+    scopes: ["control:read", "support:read", "help:read",
+      "messages:read", "messages:write"] },
+  { id: "clen-obsah", label: "Člen týmu – obsah",
+    subjectTypes: ["agent"],
+    description: "Čtení a zápis obsahu a menu vybraných projektů, čtení podpory a schránka; bez přepínačů, licencí a provozu.",
+    scopes: ["control:read", "content:read", "support:read",
+      "help:read", "messages:read", "messages:write",
+      "content:write"] },
+  { id: "clen-provoz", label: "Člen týmu – provoz",
+    subjectTypes: ["agent"],
+    description: "Čtení stavu a auditu, zápis provozu a podpory vybraných projektů; bez obsahu, přepínačů a licencí.",
+    scopes: ["control:read", "support:read", "audit:read",
+      "help:read", "messages:read", "messages:write",
+      "support:write", "operations:write"] },
+  { id: "spravce-projektu", label: "Správce projektu",
+    subjectTypes: ["agent"],
+    description: "Správa vybraných projektů: projekty, přepínače, obsah, licence a podpora; citlivé přepínače dál jen se schvalovacím záznamem.",
+    scopes: ["control:read", "licences:read", "support:read",
+      "content:read", "audit:read", "help:read",
+      "messages:read", "messages:write", "projects:write",
+      "features:write", "content:write", "licences:write",
+      "support:write"] },
+  { id: "hlavni-ai", label: "Hlavní AI (plný přístup)",
+    subjectTypes: ["agent"], allProjects: true,
+    description: "Plný přístup přes API ke všem projektům včetně budoucích; citlivé přepínače dál jen se schvalovacím záznamem, hodnoty tajemství se nikdy nevracejí.",
+    scopes: [...AGENT_SCOPES] },
+];
+export function agentRoleById(id) {
+  return AGENT_ROLES.find((r) => r.id === id) ?? null;
+}
+export function agentRoleView(role) {
+  return role ? { id: role.id, label: role.label,
+    description: role.description,
+    subjectTypes: [...role.subjectTypes],
+    scopes: [...role.scopes],
+    allProjects: role.allProjects === true } : null;
+}
 export const AGENT_TOKEN_DEFAULT_EXPIRY_DAYS = 90;
 export const AGENT_TOKEN_MAX_EXPIRY_DAYS = 365;
 
@@ -210,6 +266,9 @@ export function ensureAgentTokenTables(db) {
   if (!cols.includes("client_label")) {
     db.exec("ALTER TABLE agent_tokens ADD COLUMN client_label TEXT NOT NULL DEFAULT 'Muse'");
   }
+  if (!cols.includes("role")) {
+    db.exec("ALTER TABLE agent_tokens ADD COLUMN role TEXT");
+  }
 }
 
 export function agentTokenHash(value) {
@@ -252,9 +311,22 @@ export function validateAgentTokenInput(body, { samProductId } = {}) {
       ? body.subjectEmail.trim().toLowerCase() : "";
     if (!EMAIL_RE.test(subjectEmail)) return { error: "invalid_subject_email" };
   }
-  const scopes = body.scopes ??
+  const roleId = body.role ?? body.agentRole ?? null;
+  let role = null;
+  if (roleId !== null) {
+    role = typeof roleId === "string" ? agentRoleById(roleId) : null;
+    if (!role) return { error: "invalid_agent_role" };
+    // Dobrovolník smí jen dobrovolnickou roli; agentní
+    // subjekt smí i dobrovolnickou roli jako snížení práv
+    // (úprava existujícího tokenu bez změny hodnoty).
+    if (subjectType === "volunteer" &&
+        !role.subjectTypes.includes("volunteer")) {
+      return { error: "volunteer_role_forbidden" };
+    }
+  }
+  const scopes = body.scopes ?? (role ? [...role.scopes] :
     ["control:read", "licences:read", "support:read",
-     "content:read", "audit:read", "help:read"];
+     "content:read", "audit:read", "help:read"]);
   if (!Array.isArray(scopes) || !scopes.length ||
       scopes.some((s) => !AGENT_SCOPES.includes(s))) {
     return { error: "invalid_scopes" };
@@ -267,7 +339,8 @@ export function validateAgentTokenInput(body, { samProductId } = {}) {
   if (subjectType === "volunteer" && scopes.includes("licences:read")) {
     return { error: "volunteer_licences_read_forbidden" };
   }
-  const allProjects = body.allProjects === true;
+  const allProjects = body.allProjects === undefined && role
+    ? role.allProjects === true : body.allProjects === true;
   if (allProjects && subjectType === "volunteer") {
     return { error: "volunteer_all_projects_forbidden" };
   }
@@ -298,6 +371,8 @@ export function validateAgentTokenInput(body, { samProductId } = {}) {
     scopes: [...new Set(scopes)],
     projectScope: allProjects ? "all" : "restricted",
     projectIds, expiresDays, clientLabel: label.clientLabel,
+    role: role ? role.id : null,
+    roleLabel: role ? role.label : null,
   };
 }
 
@@ -323,6 +398,8 @@ export function agentTokenView(row, now = Date.now()) {
     revokedAt: row.revoked_at,
     selfService: Boolean(row.self_service),
     clientLabel: row.client_label || DEFAULT_CLIENT_LABEL,
+    role: agentRoleById(row.role)?.id ?? null,
+    roleLabel: agentRoleById(row.role)?.label ?? null,
     onboardingApprovalId: row.onboarding_approval_id == null
       ? null : Number(row.onboarding_approval_id),
     status: row.revoked_at ? "revoked" : expired ? "expired" : "active",
