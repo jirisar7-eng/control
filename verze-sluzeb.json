@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "popis": "Samostatné verze služeb Bezpečně se Samem a jejich kompatibilita. Schváleno Jiřím 15. 12. 2026. Každá služba má vlastní verzi; manifest říká, která kombinace spolu běží. Podrobnosti: docs/verze-sluzeb.md (PWA strom).",
-  "aktualizovano": "2026-12-16",
+  "aktualizovano": "2026-12-22",
   "sluzby": {
     "aplikace": {
       "verze": "1.20.5",
@@ -13,8 +13,8 @@
       "popis": "API server (Node + Express + SQLite), /api/*"
     },
     "control": {
-      "verze": "1.20.10",
-      "popis": "Synthesis Control administrace"
+      "verze": "1.20.28",
+      "popis": "Synthesis Control administrace (1.20.28 lokálně připravená, etapa 1 napojení Sofie; produkce zatím 1.20.27 do schválení a nasazení)"
     },
     "web": {
       "verze": "1.20.9",
