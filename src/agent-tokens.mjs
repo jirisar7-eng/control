@@ -94,6 +94,13 @@ export const AGENT_ROLES = [
       "messages:read", "messages:write", "projects:write",
       "features:write", "content:write", "licences:write",
       "support:write"] },
+  { id: "druha-kolegyne", label: "Druhá kolegyně",
+    subjectTypes: ["agent"], allProjects: true,
+    description: "Má vše, ale nemůže vše: čtení všeho včetně auditu a licencí, zápis jen obsahu, podpory a zpráv na všech projektech; nikdy přepínače, licence, projekty, provoz ani admin zápis.",
+    scopes: ["control:read", "licences:read", "support:read",
+      "content:read", "audit:read", "help:read",
+      "messages:read", "messages:write", "content:write",
+      "support:write"] },
   { id: "hlavni-ai", label: "Hlavní AI (plný přístup)",
     subjectTypes: ["agent"], allProjects: true,
     description: "Plný přístup přes API ke všem projektům včetně budoucích; citlivé přepínače dál jen se schvalovacím záznamem, hodnoty tajemství se nikdy nevracejí.",
@@ -539,4 +546,38 @@ export function agentActor(row, volunteerEmail = null) {
       `volunteer:${row.subject_id}`;
   }
   return `agent:${row.name || "sofie"}`;
+}
+
+
+// Popisek identity pro whoami (1.20.38): „agent Sofie“
+// jen pro token sofie; ostatní podle skutečné role
+// tokenu, aby dobrovolník s agentním subjektem (kamil)
+// nebyl označený jako Sofie. Role a agentRole zůstávají
+// strojově čitelné zvlášť.
+export function identityRoleLabel(row, volunteerRole = null) {
+  const role = agentRoleById(row?.role);
+  if (row?.subject_type === "agent" && row?.name === "sofie") {
+    return "agent Sofie";
+  }
+  if (role) {
+    const prefix = role.id.startsWith("dobrovolnik-")
+      ? "dobrovolník"
+      : role.id.startsWith("clen-") ? "člen týmu"
+      : role.id === "spravce-projektu" ? "správce projektu"
+      : role.id === "hlavni-ai" ? "hlavní AI" : "agent";
+    return `${prefix}: ${role.label}`;
+  }
+  if (row?.subject_type === "volunteer") {
+    return `dobrovolník: ${volunteerRole ?? "bez role"}`;
+  }
+  return `agent: ${row?.name || "bez jména"}`;
+}
+
+// Je token hlavní AI (Sofie)? Podle jména, role, nebo
+// staršího plného admin:write (tak se jméno sofie při
+// vydání generuje).
+export function isMainAiToken(row) {
+  return Boolean(row) && row.subject_type === "agent" &&
+    (row.name === "sofie" || row.role === "hlavni-ai" ||
+     agentTokenScopes(row).includes("admin:write"));
 }
