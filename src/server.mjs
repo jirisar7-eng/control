@@ -29,6 +29,11 @@ import { gzipSync } from "node:zlib";
 import { dirname } from "node:path";
 import { ADMIN_HTML, LOGIN_HTML } from "./admin.mjs";
 import {
+  ensureAgentMailTables, encryptMailboxPassword,
+  mailboxForToken, mailboxSecretForToken, imapList, imapRead,
+  smtpSend, mailConfigFromEnv,
+} from "./agent-mail.mjs";
+import {
   FRONTA_HTML, ensureQueueTables, listQueueActions, pushQueue,
   queueMeta,
   validateQueueItem,
@@ -206,7 +211,7 @@ import {
   verifyPassword,
 } from "./auth.mjs";
 
-export const VERSION = "1.20.41";
+export const VERSION = "1.20.42";
 export const SERVICE = "synthesis-control";
 
 // Statické HTML administrace (admin ~362 kB) se posílá gzipované,
@@ -462,6 +467,25 @@ function openDb(dbPath) {
   ensureIdentityTables(db);
   ensureMessageTables(db);
   ensureAgentTokenTables(db);
+  ensureAgentMailTables(db);
+  // 1.20.42: existující tokeny Druhé kolegyně a Hlavní AI
+  // (včetně Sofie s admin:write) dostanou mail scopes, ať
+  // Klára ani Sofie nemusí rotovat token. Idempotentní.
+  for (const t of db.prepare(
+    "SELECT id, role, scopes_json FROM agent_tokens " +
+    "WHERE revoked_at IS NULL").all()) {
+    let scopes = [];
+    try { scopes = JSON.parse(t.scopes_json || "[]"); } catch {}
+    if (["druha-kolegyne", "hlavni-ai"].includes(t.role) ||
+        scopes.includes("admin:write")) {
+      const next = [...new Set([...scopes,
+        "mail:read", "mail:send"])];
+      if (next.length !== scopes.length) {
+        db.prepare("UPDATE agent_tokens SET scopes_json = ? " +
+          "WHERE id = ?").run(JSON.stringify(next), t.id);
+      }
+    }
+  }
   ensureControlVolunteerTables(db);
   ensureAgentPolicyTables(db);
   ensureAgentMessageTables(db);
@@ -709,6 +733,7 @@ export function createApp(options = {}) {
     /(password|passwd|secret|token|authorization|cookie|private|api[_-]?key|session|person_?name)/i;
   const AUDIT_SECRET_VALUE_RE = /(?:syn_(?:prod|test|agent)_[A-Za-z0-9_-]{8,}|Bearer\s+\S+)/;
 
+  const mailCfg = mailConfigFromEnv(options);
   const db = openDb(dbPath);
   seedProduct(db);
   seedPreparedProjects(db, nowIso, audit);
@@ -5879,7 +5904,7 @@ export function createApp(options = {}) {
       // politikou povolený. V 1.20.13 zápis implementovaný
       // není, takže i platné schválení skončí 501.
       if (method !== "GET" && seg[2] !== "messages" &&
-          seg[2] !== "colleagues") {
+          seg[2] !== "colleagues" && seg[2] !== "mail") {
         const rest = seg.slice(2).join("/");
         const action = rest.includes("features")
           ? (rest.includes("sensitive")
@@ -6470,6 +6495,207 @@ export function createApp(options = {}) {
           return sendJson(res, 200, {
             ok: true, requestId, message: messageView(updated),
           });
+        }
+        return agentFail(404, "not_found");
+      }
+      // E-mail vlastní schránky kolegyně (1.20.42, Jiří
+      // 22. 12. 2026 22:29–22:30): Klára i Sofie jen vlastní
+      // schránka vázaná na token, heslo server čte sám
+      // z šifrovaného uložiště a nikdy ho nevrací. Audit bez
+      // těla, předmětu a tajemství.
+      if (seg[2] === "mail") {
+        const mailAudit = (action, extra = {}) => audit(action, {
+          detail: { actor, via: "connector",
+            tokenId: Number(row.id), agentName: row.name,
+            prefix: row.token_prefix, ...extra } });
+        if (method === "POST" && seg[3] === "provision" &&
+            seg.length === 4) {
+          // Provisioning jen Hlavní AI (admin:write).
+          if (!agentTokenScopes(row).includes("admin:write")) {
+            return deny(403, "agent_policy_denied", {
+              rule: "mail_provision_main_ai_only",
+              class: "draft",
+              reason: "Schránku kolegyně zakládá jen Hlavní AI.",
+            });
+          }
+          const body = await readBody(req).catch(() => null);
+          const tokenId = Number(body?.tokenId);
+          const email = String(body?.email ?? "").trim()
+            .toLowerCase();
+          const password = typeof body?.password === "string"
+            ? body.password : "";
+          if (!Number.isInteger(tokenId) || tokenId <= 0 ||
+              !/^[^\s@]+@tatovacesta\.cz$/.test(email) ||
+              password.length < 16) {
+            return agentFail(400, "invalid_mailbox_provision");
+          }
+          const target = db.prepare(
+            "SELECT id, subject_email FROM agent_tokens " +
+            "WHERE id = ? AND revoked_at IS NULL").get(tokenId);
+          if (!target) return agentFail(404, "unknown_token");
+          if (target.subject_email &&
+              target.subject_email.toLowerCase() !== email) {
+            return agentFail(409, "mailbox_email_mismatch");
+          }
+          const enc = encryptMailboxPassword(mailCfg.secret,
+            password);
+          if (!enc) return agentFail(503, "mail_not_configured");
+          const now = nowIso();
+          db.prepare(
+            `INSERT INTO agent_mailboxes
+               (token_id, email, person_name, password_enc,
+                created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?)
+             ON CONFLICT(token_id) DO UPDATE SET
+               email = excluded.email,
+               person_name = excluded.person_name,
+               password_enc = excluded.password_enc,
+               updated_at = excluded.updated_at`,
+          ).run(tokenId, email,
+            typeof body?.personName === "string"
+              ? body.personName.slice(0, 80) : null,
+            enc, now, now);
+          mailAudit("agent_mailbox_provisioned",
+            { mailboxTokenId: tokenId, email });
+          return sendJson(res, 201, { ok: true, requestId,
+            mailbox: { tokenId, email } });
+        }
+        const ownMailbox = () => {
+          const box = mailboxForToken(db, Number(row.id));
+          if (!box) {
+            agentFail(404, "mailbox_not_provisioned", {
+              message: "K tomuto tokenu není vázaná schránka.",
+            });
+            return null;
+          }
+          const secretBox = mailboxSecretForToken(db,
+            Number(row.id), mailCfg.secret);
+          if (!secretBox) {
+            agentFail(503, "mail_not_configured");
+            return null;
+          }
+          return secretBox;
+        };
+        if (method === "GET" && seg[3] === "messages" &&
+            seg.length === 4) {
+          if (!checkScope("mail:read")) return;
+          const box = ownMailbox(); if (!box) return;
+          const limit = capLimit(
+            url.searchParams.get("limit"), 20, 50);
+          try {
+            const out = await imapList(mailCfg, box.email,
+              box.password, limit);
+            touch();
+            mailAudit("agent_mail_listed",
+              { email: box.email, count: out.messages.length });
+            return sendJson(res, 200, { ok: true, requestId,
+              mailbox: box.email, total: out.total,
+              messages: out.messages });
+          } catch {
+            return agentFail(502, "mail_unavailable");
+          }
+        }
+        if (method === "GET" && seg[3] === "messages" &&
+            seg.length === 5) {
+          if (!checkScope("mail:read")) return;
+          const uid = Number(seg[4]);
+          if (!Number.isInteger(uid) || uid <= 0) {
+            return agentFail(400, "invalid_uid");
+          }
+          const box = ownMailbox(); if (!box) return;
+          try {
+            const msg = await imapRead(mailCfg, box.email,
+              box.password, uid);
+            if (!msg) return agentFail(404, "message_not_found");
+            touch();
+            mailAudit("agent_mail_read",
+              { email: box.email, uid });
+            return sendJson(res, 200, { ok: true, requestId,
+              mailbox: box.email, message: msg });
+          } catch {
+            return agentFail(502, "mail_unavailable");
+          }
+        }
+        const sendMail = async (to, subject, bodyText,
+          inReplyTo) => {
+          const hourAgo = new Date(Date.now() - 3_600_000)
+            .toISOString();
+          const sent = db.prepare(
+            "SELECT COUNT(*) AS n FROM agent_mail_sends " +
+            "WHERE token_id = ? AND sent_at > ?")
+            .get(Number(row.id), hourAgo).n;
+          if (sent >= 20) {
+            return agentFail(429, "mail_send_rate_limited");
+          }
+          const box = ownMailbox(); if (!box) return;
+          try {
+            await smtpSend(mailCfg, box.email, box.password, {
+              to, subject, body: bodyText, inReplyTo,
+              fromName: box.personName });
+          } catch {
+            return agentFail(502, "mail_unavailable");
+          }
+          db.prepare(
+            "INSERT INTO agent_mail_sends (token_id, sent_at) " +
+            "VALUES (?, ?)").run(Number(row.id), nowIso());
+          touch();
+          mailAudit("agent_mail_sent", { email: box.email,
+            recipients: to.length,
+            reply: Boolean(inReplyTo) });
+          return sendJson(res, 201, { ok: true, requestId,
+            mailbox: box.email, sent: true });
+        };
+        const validSend = (body) => {
+          const to = Array.isArray(body?.to) ? body.to
+            : typeof body?.to === "string" ? [body.to] : [];
+          const subject = typeof body?.subject === "string"
+            ? body.subject.trim() : "";
+          const bodyText = typeof body?.body === "string"
+            ? body.body : "";
+          if (!to.length || to.length > 5 ||
+              to.some((a) => typeof a !== "string" ||
+                !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a.trim())) ||
+              !subject || subject.length > 200 ||
+              /[\r\n]/.test(subject) ||
+              !bodyText || bodyText.length > 12_000) return null;
+          return { to: to.map((a) => a.trim()), subject,
+            bodyText };
+        };
+        if (method === "POST" && seg[3] === "send" &&
+            seg.length === 4) {
+          if (!checkScope("mail:send")) return;
+          const body = await readBody(req).catch(() => null);
+          const v = validSend(body);
+          if (!v) return agentFail(400, "invalid_mail_send");
+          return sendMail(v.to, v.subject, v.bodyText, null);
+        }
+        if (method === "POST" && seg[3] === "messages" &&
+            seg.length === 6 && seg[5] === "reply") {
+          if (!checkScope("mail:send")) return;
+          if (!checkScope("mail:read")) return;
+          const uid = Number(seg[4]);
+          if (!Number.isInteger(uid) || uid <= 0) {
+            return agentFail(400, "invalid_uid");
+          }
+          const body = await readBody(req).catch(() => null);
+          const box = ownMailbox(); if (!box) return;
+          let orig = null;
+          try {
+            orig = await imapRead(mailCfg, box.email,
+              box.password, uid);
+          } catch {
+            return agentFail(502, "mail_unavailable");
+          }
+          if (!orig) return agentFail(404, "message_not_found");
+          const fromAddr = (orig.from ?? "")
+            .match(/<([^>]+)>/)?.[1] ?? orig.from;
+          const v = validSend({ to: [fromAddr],
+            subject: /^re:/i.test(orig.subject ?? "")
+              ? orig.subject : `Re: ${orig.subject ?? ""}`,
+            body: body?.body });
+          if (!v) return agentFail(400, "invalid_mail_send");
+          return sendMail(v.to, v.subject, v.bodyText,
+            orig.messageId);
         }
         return agentFail(404, "not_found");
       }

@@ -1107,7 +1107,7 @@ ${THEME_HEAD_SCRIPT}
   <div class="logo" aria-hidden="true">S</div>
   <div>
     <h1>Synthesis Control</h1>
-    <div class="muted">Administrace projektů Synthesis · verze 1.20.41</div>
+    <div class="muted">Administrace projektů Synthesis · verze 1.20.42</div>
   </div>
 </header>
 <section class="panel" aria-label="Přihlášení">
@@ -1313,7 +1313,7 @@ ${THEME_HEAD_SCRIPT}
     <div class="logo" aria-hidden="true">S</div>
     <div>
       <h1>Synthesis Control</h1>
-      <div class="sub">Administrace · 1.20.41</div>
+      <div class="sub">Administrace · 1.20.42</div>
     </div>
     <button type="button" class="menubtn" id="menuBtn" aria-expanded="false" aria-controls="drawer" aria-label="Otevřít menu sekcí">☰</button>
   </div>
@@ -7044,7 +7044,7 @@ document.getElementById("apiKeyForm").addEventListener("submit", function (ev) {
 // verzi není (větev 1.20.18).
 var AGENT_SCOPES_UI = ["control:read", "licences:read", "support:read",
   "content:read", "audit:read", "help:read",
-  "messages:read", "messages:write", "admin:write",
+  "messages:read", "messages:write", "mail:read", "mail:send", "admin:write",
   "projects:write", "features:write", "content:write",
   "licences:write", "support:write", "operations:write"];
 var AGENT_SCOPE_LABELS_UI = {
@@ -7089,7 +7089,7 @@ var AGENT_ROLES_UI = [
   { id: "druha-kolegyne", label: "Druhá kolegyně",
     subjectTypes: ["agent"], allProjects: true,
     description: "Čtení všeho včetně auditu a licencí, zápis jen obsahu, podpory a zpráv; nikdy přepínače, licence, projekty ani admin zápis.",
-    scopes: ["control:read", "licences:read", "support:read", "content:read", "audit:read", "help:read", "messages:read", "messages:write", "content:write", "support:write"] },
+    scopes: ["control:read", "licences:read", "support:read", "content:read", "audit:read", "help:read", "messages:read", "messages:write", "content:write", "support:write", "mail:read", "mail:send"] },
   { id: "hlavni-ai", label: "Hlavní AI (plný přístup)",
     subjectTypes: ["agent"], allProjects: true,
     description: "Plný přístup ke všem projektům včetně budoucích; citlivé přepínače jen se schvalovacím záznamem.",

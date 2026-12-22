@@ -12,6 +12,9 @@ export const AGENT_SCOPES = [
   "control:read", "licences:read", "support:read",
   "content:read", "audit:read", "help:read",
   "messages:read", "messages:write",
+  // E-mail vlastní schránky kolegyně (1.20.42): jen
+  // schránka vázaná na token osoby, nikdy cizí.
+  "mail:read", "mail:send",
   // Plná administrativní práva (Jiří 17. 12. 2026 08:06):
   // jen agentní subjekt Sofie, vydává jen neomezený admin;
   // dobrovolník tento scope nikdy nedostane.
@@ -100,7 +103,7 @@ export const AGENT_ROLES = [
     scopes: ["control:read", "licences:read", "support:read",
       "content:read", "audit:read", "help:read",
       "messages:read", "messages:write", "content:write",
-      "support:write"] },
+      "support:write", "mail:read", "mail:send"] },
   { id: "hlavni-ai", label: "Hlavní AI (plný přístup)",
     subjectTypes: ["agent"], allProjects: true,
     description: "Plný přístup přes API ke všem projektům včetně budoucích; citlivé přepínače dál jen se schvalovacím záznamem, hodnoty tajemství se nikdy nevracejí.",
@@ -131,6 +134,7 @@ export const VOLUNTEER_SCOPE_PERMISSIONS = {
   "help:read": "profile.read",
   "messages:read": "profile.read",
   "messages:write": "profile.read",
+  "mail:read": null, "mail:send": null,
   "admin:write": null,
   "projects:write": null, "features:write": null,
   "content:write": null, "licences:write": null,

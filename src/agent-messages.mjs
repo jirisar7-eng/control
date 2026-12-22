@@ -30,6 +30,8 @@ export const SCOPE_LABELS_CS = {
   "help:read": "čtení nápovědy a pravidel",
   "messages:read": "čtení schránky zpráv",
   "messages:write": "odpovědi a první zpráva Sofii ve schránce",
+  "mail:read": "čtení vlastní e-mailové schránky",
+  "mail:send": "odesílání z vlastní e-mailové schránky",
   "admin:write": "plný administrativní zápis přes API",
   "projects:write": "zápis projektů a rozcestníku",
   "features:write": "zápis přepínačů funkcí",

@@ -53,7 +53,7 @@ async function login(base) {
 const close = (app) => new Promise((r) => app.server.close(r));
 
 test("fronta: verze, přihlášení, push, priorita, nový úkol", async () => {
-  assert.equal(VERSION, "1.20.41");
+  assert.equal(VERSION, "1.20.42");
   const { app, base } = await start();
   try {
     // Bez přihlášení jen login, API 401.
