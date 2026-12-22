@@ -61,7 +61,7 @@ async function login(base, email) {
 const close = (app) => new Promise((r) => app.server.close(r));
 
 test("bez klíče jen veřejné informace, nic se neaktivuje", async () => {
-  assert.equal(VERSION, "1.20.28");
+  assert.equal(VERSION, "1.20.29");
   const { app, base } = await start();
   try {
     const gate = await req(base, "/muse/info");
@@ -69,10 +69,10 @@ test("bez klíče jen veřejné informace, nic se neaktivuje", async () => {
     assert.match(gate.text, /Synthesis/);
     assert.match(gate.text, /\/projekty/);
     assert.match(gate.text, /za klíčem/);
-    assert.match(gate.text, /od Jiřího nebo týmu/);
+    assert.match(gate.text, /od správce nebo týmu/);
     // Žádná interní pravidla, stav projektů ani operace.
     assert.doesNotMatch(gate.text, new RegExp(SECRET_RULE));
-    assert.doesNotMatch(gate.text, /První zákon/);
+    assert.doesNotMatch(gate.text, /NO EVIDENCE/);
     assert.doesNotMatch(gate.text, /BEZPECNE_SE_SAMEM/);
     assert.doesNotMatch(gate.text, /admin:write/);
 
@@ -114,7 +114,13 @@ test("admin, tým podle RBAC, agentní token i API klíč", async () => {
     assert.equal(page.status, 200);
     assert.match(page.text, /Pravidla pro Muse/);
     assert.match(page.text, new RegExp(SECRET_RULE));
-    assert.match(page.text, /První zákon/);
+    assert.match(page.text, /checklist/i);
+    // Obecná formulace pro tým a dobrovolníky: role, ne osoby.
+    assert.match(page.text, /majitel projektu/);
+    assert.match(page.text, /dobrovolník/);
+    assert.doesNotMatch(page.text, /Jiří/);
+    assert.doesNotMatch(page.text, /Sofie/);
+    assert.doesNotMatch(page.text, /Kontrolor Karel|Blesk Bára/);
     assert.match(page.text, new RegExp(MUSE_RULES_VERSION));
     assert.match(page.text, /BEZPECNE_SE_SAMEM/);
 
