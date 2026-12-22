@@ -431,6 +431,10 @@ export const HELP_TOPICS = [
 ];
 
 export const CHANGELOG = [
+  { version: "1.20.41", date: "22. 12. 2026", items: [
+    "Stránka /muse/Klara (Jiří 22. 12. 2026 21:32–21:33): aktivační příkaz pro Kláru a všechny další kolegyně Synthesis s tlačítkem Kopírovat. Základní stránku otevře jen majitel (neomezený administrátor) a Sofie (Hlavní AI); ostatním, bez přihlášení i jiným agentům server odmítne a nic neprozradí.",
+    "Příjemkyně otevře jen svůj aktivační příkaz přes jednorázový odkaz /muse/Klara?aktivace=…: klíč se ukládá jen jako hash, odkaz má expiraci, jde odvolat a po prvním použití nefunguje; vytvoření, použití i odmítnutí se audituje bez hodnoty klíče. Hodnota tokenu kolegyně se na stránce nikdy neukazuje, připojení jen přes trezor / zabezpečené vložení.",
+  ] },
   { version: "1.20.40", date: "22. 12. 2026", items: [
     "Druhá kolegyně a zakládání kolegů přes API (Jiří 22. 12. 2026 21:22): nová role Druhá kolegyně (má vše, ale nemůže vše — čtení všeho včetně auditu a licencí, zápis jen obsahu, podpory a zpráv na všech projektech; nikdy přepínače, licence, projekty, provoz ani admin zápis) vybíratelná jedním kliknutím v administraci i přes API.",
     "Hlavní AI (Sofie, plný token) smí přes agentní API zakládat osoby kolegů, schvalovat jejich licence člena týmu a vydávat jejich tokeny; jiný agent to nesmí. Hodnota nově vydaného tokenu se právě jednou vrátí jen Hlavní AI, aby ji okamžitě uložila do trezoru; do auditu a idempotence jde jen redigovaná verze a opakování požadavku hodnotu znovu nevrátí.",
