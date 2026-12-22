@@ -37,3 +37,21 @@ v pushi v Controlu zůstává.
 
 Žádná tajemství ani osobní data do dat fronty. Audit zápisů bez
 obsahu (task_queue_pushed/created/priority).
+
+## Akce „Vykonat hned“ (1.20.29, Jiří 22. 12. 2026 10:55)
+
+Admin u položky klikne „Vykonat hned“ — akce se uloží do
+databáze (`task_queue_actions`: kdo, kdy, položka, stav
+`ceka`/`prevzata`/`hotovo`), položka jde na vrchol fronty
+(priorita 1, zámek admina) a UI ukazuje „Vykonat hned —
+čeká na Sofii“ / „Sofie převzala“. Vytvořit akci smí jen
+přihlášený neomezený administrátor; agentní token dostane 403.
+
+Sofie přes agentní token (mutace s `Idempotency-Key`):
+
+- `GET /v1/agent/admin/queue/actions?status=ceka` — čekající akce
+- `POST /v1/agent/admin/queue/actions/{id}/take` — převzetí
+- `POST /v1/agent/admin/queue/actions/{id}/done` — dokončení
+
+Audit bez obsahu úkolu (`task_queue_execute_now`,
+`task_queue_action_taken`, `task_queue_action_done`).

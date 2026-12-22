@@ -368,6 +368,11 @@ export const HELP_TOPICS = [
 ];
 
 export const CHANGELOG = [
+  { version: "1.20.29", date: "22. 12. 2026", items: [
+    "Tlačítko Vykonat hned u každé položky fronty na /fronta (Jiří 22. 12. 2026 10:55): akce se uloží do databáze Controlu (kdo, kdy, položka, stav čeká/převzata/hotovo), položka jde na vrchol fronty a UI ukazuje Vykonat hned — čeká na Sofii / Sofie převzala. Vytvořit akci smí jen přihlášený administrátor, agentní token ne.",
+    "Sofie čekající akce čte přes API a potvrzuje převzetí i dokončení agentním tokenem s Idempotency-Key; audit bez obsahu úkolu.",
+    "Pravidla na /muse/info přepsaná obecně pro dobrovolníky, členy týmu Synthesis a jejich Muse/agenty (verze pravidel 2026-12-22.1): role místo osob (majitel projektu, správce, člen týmu, dobrovolník, agent), bez osobní historie rozhodnutí. Tvrdé hranice beze změny.",
+  ] },
   { version: "1.20.28", date: "22. 12. 2026", items: [
     "Etapa 1 přímého napojení Sofie (Jiří schválil 21. 12. 2026 22:55): nový projekt jde založit jako připravený (status prepared) přes administraci i agentní zrcadlo — veřejně neaktivní, karta rozcestníku skrytá, aktivace dál výslovná akce neomezeného administrátora. Bez statusu zůstává dosavadní active kvůli kompatibilitě; formulář nového projektu má výchozí připravený.",
     "Capability manifest každého projektu: operace brány (čtení, vyhledávání, obsah, nastavení, provoz, nasazení), datové třídy a co projekt přijímá (licence, přepínače, obsah, podpora), čitelně v detailu projektu. Připravený projekt má vše jen připravované/nedostupné, dětská data a tajemství jsou vždy zakázané a citlivý přepínač dál jen se schvalovacím záznamem — manifest sám nic nepovoluje.",

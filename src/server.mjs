@@ -29,7 +29,8 @@ import { gzipSync } from "node:zlib";
 import { dirname } from "node:path";
 import { ADMIN_HTML, LOGIN_HTML } from "./admin.mjs";
 import {
-  FRONTA_HTML, ensureQueueTables, pushQueue, queueMeta,
+  FRONTA_HTML, ensureQueueTables, listQueueActions, pushQueue,
+  queueMeta,
   validateQueueItem,
 } from "./fronta.mjs";
 import {
@@ -165,7 +166,7 @@ import {
   verifyPassword,
 } from "./auth.mjs";
 
-export const VERSION = "1.20.28";
+export const VERSION = "1.20.29";
 export const SERVICE = "synthesis-control";
 
 // Statické HTML administrace (admin ~362 kB) se posílá gzipované,
@@ -5139,6 +5140,19 @@ export function createApp(options = {}) {
         if (method === "GET" && seg.length === 3) {
           return sendJson(res, 200, { ok: true, ...queueMeta(db) });
         }
+        // Akce „Vykonat hned“ (Jiří 22. 12. 2026 10:55):
+        // admin akci vytvoří, Sofie ji čte a potvrzuje přes
+        // agentní token. Agent akci sám vytvořit nesmí.
+        if (method === "GET" && seg[3] === "actions" &&
+            seg.length === 4) {
+          const status = url.searchParams.get("status");
+          if (status && !["ceka", "prevzata", "hotovo"]
+              .includes(status)) {
+            return fail(res, 400, "invalid_action_status");
+          }
+          return sendJson(res, 200, { ok: true,
+            actions: listQueueActions(db, status) });
+        }
         const body = await readBody(req).catch(() => null);
         if (!isPlainObject(body)) return fail(res, 400, "invalid_body");
         if (method === "POST" && seg[3] === "push") {
@@ -5163,6 +5177,41 @@ export function createApp(options = {}) {
             priorityKept: result.priorityKept } });
           return sendJson(res, 200, { ok: true, ...result,
             ...queueMeta(db) });
+        }
+        if (method === "POST" && seg[3] === "actions" &&
+            seg.length === 6 &&
+            (seg[5] === "take" || seg[5] === "done")) {
+          if (auth.kind !== "agent") {
+            return fail(res, 403, "queue_action_agent_only", {
+              message: "Převzetí a dokončení akce potvrzuje jen Sofie přes agentní token.",
+            });
+          }
+          const action = db.prepare(
+            "SELECT * FROM task_queue_actions WHERE id = ?",
+          ).get(seg[4]);
+          if (!action) return fail(res, 404, "unknown_queue_action");
+          const ts = nowIso();
+          if (seg[5] === "take" && action.status === "ceka") {
+            db.prepare(`UPDATE task_queue_actions
+              SET status = 'prevzata', taken_by = ?, taken_at = ?
+              WHERE id = ?`).run(actorName, ts, action.id);
+            audit("task_queue_action_taken", { detail: {
+              actor: actorName, actionId: action.id,
+              queueId: action.queue_id } });
+          } else if (seg[5] === "done" &&
+              action.status !== "hotovo") {
+            db.prepare(`UPDATE task_queue_actions
+              SET status = 'hotovo', done_by = ?, done_at = ?,
+                taken_by = COALESCE(taken_by, ?),
+                taken_at = COALESCE(taken_at, ?)
+              WHERE id = ?`).run(actorName, ts, actorName, ts,
+              action.id);
+            audit("task_queue_action_done", { detail: {
+              actor: actorName, actionId: action.id,
+              queueId: action.queue_id } });
+          }
+          return sendJson(res, 200, { ok: true,
+            actions: listQueueActions(db), ...queueMeta(db) });
         }
         // Změny od člověka: jen neomezený admin session.
         const humanAdmin = auth.kind === "session" &&
@@ -5196,6 +5245,40 @@ export function createApp(options = {}) {
             actor: actorName, queueId: v.item.id,
             project: v.item.project, executor: v.item.executor } });
           return sendJson(res, 201, { ok: true, ...queueMeta(db) });
+        }
+        if (method === "POST" && seg.length === 5 &&
+            seg[4] === "execute-now") {
+          const row = db.prepare(
+            "SELECT * FROM task_queue WHERE id = ?").get(seg[3]);
+          if (!row) return fail(res, 404, "unknown_queue_item");
+          if (row.status === "hotovo") {
+            return fail(res, 409, "queue_item_done");
+          }
+          const existing = db.prepare(
+            `SELECT * FROM task_queue_actions
+             WHERE queue_id = ? AND action_type = 'execute_now'
+               AND status IN ('ceka','prevzata')`).get(row.id);
+          const ts = nowIso();
+          let actionId = existing?.id;
+          if (!existing) {
+            actionId = `akce-${Date.now().toString(36)}-` +
+              Math.random().toString(36).slice(2, 8);
+            db.prepare(`INSERT INTO task_queue_actions
+              (id, queue_id, action_type, status, created_by,
+               created_at) VALUES (?, ?, 'execute_now', 'ceka',
+               ?, ?)`).run(actionId, row.id, actorName, ts);
+            audit("task_queue_execute_now", { detail: {
+              actor: actorName, actionId, queueId: row.id } });
+          }
+          // Na vrchol fronty: priorita 1 a zámek admina,
+          // řazení akcí navíc před všemi ostatními.
+          db.prepare(`UPDATE task_queue SET priority = 1,
+            priority_locked = 1, priority_set_by = ?,
+            priority_set_at = ?, updated_at = ?, updated_by = ?
+            WHERE id = ?`).run(actorName, ts, ts, actorName,
+            row.id);
+          return sendJson(res, existing ? 200 : 201,
+            { ok: true, actionId, ...queueMeta(db) });
         }
         if (method === "POST" && seg.length === 5 &&
             seg[4] === "priority") {
