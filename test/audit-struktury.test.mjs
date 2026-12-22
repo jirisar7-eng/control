@@ -24,14 +24,14 @@ test("CMS shell: admin lišta, multisite menu, nástěnka a obsah", () => {
   for (const label of [
     'class="panel adminbar"', 'id="adminContext">Všechny projekty<',
     "Všechny projekty", "Projekty", "Projekt: <b",
-    "Vybraný projekt", "Obsah", "Stránky webu",
+    "Projekt", "Obsah", "Stránky webu",
     "Lidé a přístupy", "Přepínače funkcí", "Licence",
     "Uživatelé", "Podpora",
-    "Administrace · 1.20.37",
+    "Administrace · 1.20.40",
   ]) assert.ok(ADMIN_HTML.includes(label), label);
-  // Pevné menu: sekce, kterou projekt nemá, je šedě s vysvětlením.
+  // Pevné menu: sekce, kterou projekt nemá, se nezobrazuje vůbec (1.20.39).
   assert.ok(ADMIN_HTML.includes(
-    '\"id\":\"aplikace\",\"label\":\"Obsah aplikace\"'));
+    '\"id\":\"aplikace\",\"label\":\"Obsah aplikace a média\"'));
   assert.ok(ADMIN_HTML.includes(
     '\"id\":\"menu\",\"label\":\"Menu webu\"'));
 });
