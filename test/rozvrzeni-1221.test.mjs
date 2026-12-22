@@ -13,7 +13,7 @@ import { ADMIN_HTML } from "../src/admin.mjs";
 import { VERSION } from "../src/server.mjs";
 
 test("verze 1.20.22", () => {
-  assert.equal(VERSION, "1.20.44");
+  assert.equal(VERSION, "1.20.45");
   assert.match(ADMIN_HTML, /1\.20\.38/);
 });
 
