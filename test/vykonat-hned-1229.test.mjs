@@ -33,7 +33,7 @@ async function req(base, path, { method = "GET", body, cookie,
 }
 
 test("vykonat hned: admin vytvoří, agent čte a potvrzuje", async () => {
-  assert.equal(VERSION, "1.20.41");
+  assert.equal(VERSION, "1.20.42");
   assert.match(FRONTA_HTML, /Vykonat hned/);
   assert.match(FRONTA_HTML, /čeká na Sofii/);
   assert.match(FRONTA_HTML, /Sofie převzala/);
