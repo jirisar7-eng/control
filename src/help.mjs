@@ -431,6 +431,10 @@ export const HELP_TOPICS = [
 ];
 
 export const CHANGELOG = [
+  { version: "1.20.42", date: "22. 12. 2026", items: [
+    "E-mail kolegyně přes API (Jiří 22. 12. 2026 22:29–22:30): Klára i Sofie čtou a posílají poštu jen z vlastní schránky přes nové scopes mail:read a mail:send, bez přihlašovacích údajů. Schránka je vázaná na token osoby, heslo schránky server drží jen šifrované a nikdy ho nevrací; cizí schránka se přes API otevřít nedá.",
+    "Endpointy /v1/agent/mail/messages (seznam a čtení), /v1/agent/mail/send a odpověď na zprávu; limity odesílání a audit bez těla zpráv a bez tajemství. Provisioning schránky smí jen Hlavní AI.",
+  ] },
   { version: "1.20.41", date: "22. 12. 2026", items: [
     "Stránka /muse/Klara (Jiří 22. 12. 2026 21:32–21:33): aktivační příkaz pro Kláru a všechny další kolegyně Synthesis s tlačítkem Kopírovat. Základní stránku otevře jen majitel (neomezený administrátor) a Sofie (Hlavní AI); ostatním, bez přihlášení i jiným agentům server odmítne a nic neprozradí.",
     "Příjemkyně otevře jen svůj aktivační příkaz přes jednorázový odkaz /muse/Klara?aktivace=…: klíč se ukládá jen jako hash, odkaz má expiraci, jde odvolat a po prvním použití nefunguje; vytvoření, použití i odmítnutí se audituje bez hodnoty klíče. Hodnota tokenu kolegyně se na stránce nikdy neukazuje, připojení jen přes trezor / zabezpečené vložení.",
