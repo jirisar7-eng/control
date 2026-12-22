@@ -79,8 +79,8 @@ const slugs = (entries) => entries.map((e) => e.slug);
 test("seed: Tátova cesta a Sam veřejní, Matematika/Minihry skryté", async () => {
   const f = await fixture();
   try {
-    assert.equal(VERSION, "1.20.30");
-    assert.equal(CHANGELOG[0].version, "1.20.30");
+    assert.equal(VERSION, "1.20.31");
+    assert.equal(CHANGELOG[0].version, "1.20.31");
     assert.ok(HELP_TOPICS.some((t) => t.id === "rozcestnik-projektu"));
     assert.ok(ADMIN_HTML.includes('data-section="rozcestnik"'));
     assert.ok(ADMIN_HTML.includes("Rozcestník projektů"));
