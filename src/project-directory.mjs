@@ -11,10 +11,43 @@
 // projekt dál odmítá veřejné API přepínačů/licencí, v rozcestníku
 // se po výslovném zapnutí ukáže jen s označením „připravujeme“.
 // Archivovaný propojený projekt se veřejně neukáže nikdy.
+//
+// 1.20.25 (Jiří 21. 12. 2026): společná nabídka „Služby
+// Synthesis“ na všech projektech čte z Controlu. Nové pole
+// skupina (sam = rodina Sama, synthesis = hlavní projekty,
+// ostatni = další projekty Synthesis) a pohled
+// ?view=launcher, který navíc vrací veřejné karty bez adresy
+// jako připravované (url: null, status coming_soon) —
+// neklikací, bez falešného odkazu. Skryté karty ven nejdou
+// ani v launcheru, archivované nikdy. Veřejné adresy jen
+// z allowlistu tatovacesta.cz + subdomény (fail-closed
+// i při ručním zásahu do DB); cizí https ven nejde.
 
 export const DIRECTORY_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const DIRECTORY_VISIBILITIES = ["hidden", "public"];
 export const DIRECTORY_BADGES = ["", "coming_soon", "beta", "new"];
+export const DIRECTORY_SKUPINY = ["sam", "synthesis", "ostatni"];
+export const DIRECTORY_DEFAULT_SKUPINA = "synthesis";
+// Známé zařazení existujících karet pro jednorázový backfill
+// při přidání sloupce skupina (1.20.25). Nový/neznámý projekt
+// padá pravdivě do "synthesis", nikdy sám do rodiny Sama.
+export const DIRECTORY_KNOWN_SKUPINY = {
+  "bezpecne-se-samem": "sam",
+  "matematika-se-samem": "sam",
+  "prvni-pomoc-se-samem": "sam",
+  "samovy-minihry": "sam",
+  "cteni-se-samem": "sam",
+  "samuv-svet-kolem-nas": "sam",
+  "samovy-pohadky-a-pisnicky": "sam",
+  "sam-na-cestach": "sam",
+  "rodinny-kalendar-a-ritualy": "sam",
+  "ai-council": "ostatni",
+  "mezi-mesty": "ostatni",
+};
+export function normalizeSkupina(value) {
+  return DIRECTORY_SKUPINY.includes(value)
+    ? value : DIRECTORY_DEFAULT_SKUPINA;
+}
 export const DIRECTORY_DEFAULT_ACCENT = "#176b4d";
 
 // Počáteční karty. Seed běží jen jednou (značka v meta) a je
@@ -30,6 +63,7 @@ export const DIRECTORY_SEED = [
     descriptionSk: "Hlavný web Tátovej cesty: projekty, príbehy a pomoc pre otcov a rodiny.",
     url: "https://tatovacesta.cz/", category: "Web", icon: "🧭",
     accent: "#8a5a12", sortOrder: 10, visibility: "public", badge: "",
+    skupina: "synthesis",
   },
   {
     slug: "bezpecne-se-samem", productId: "BEZPECNE_SE_SAMEM",
@@ -39,7 +73,7 @@ export const DIRECTORY_SEED = [
     url: "https://zachranar.tatovacesta.cz/", category: "Aplikace",
     versionUrl: "https://zachranar.tatovacesta.cz/api/version",
     icon: "🐕", accent: "#176b4d", sortOrder: 20,
-    visibility: "public", badge: "",
+    visibility: "public", badge: "", skupina: "sam",
   },
   {
     slug: "matematika-se-samem", productId: "MATEMATIKA_SE_SAMEM",
@@ -47,7 +81,7 @@ export const DIRECTORY_SEED = [
     descriptionCs: "Škola hrou pro 1.–5. třídu.",
     descriptionSk: "Škola hrou pre 1.–5. ročník.",
     url: "", category: "Aplikace", icon: "🔢", accent: "#2456a6",
-    sortOrder: 30, visibility: "hidden", badge: "coming_soon",
+    sortOrder: 30, visibility: "hidden", badge: "coming_soon", skupina: "sam",
   },
   {
     slug: "samovy-minihry", productId: "SAMOVY_MINIHY",
@@ -55,7 +89,7 @@ export const DIRECTORY_SEED = [
     descriptionCs: "Dětské minihry se Samem.",
     descriptionSk: "Detské minihry so Samom.",
     url: "", category: "Aplikace", icon: "🎲", accent: "#7a3b8f",
-    sortOrder: 40, visibility: "hidden", badge: "coming_soon",
+    sortOrder: 40, visibility: "hidden", badge: "coming_soon", skupina: "sam",
   },
 ];
 
@@ -79,6 +113,8 @@ export function ensureProjectDirectoryTables(db) {
         CHECK (badge IN ('', 'coming_soon', 'beta', 'new')),
       health_url TEXT NOT NULL DEFAULT '',
       version_url TEXT NOT NULL DEFAULT '',
+      skupina TEXT NOT NULL DEFAULT 'synthesis'
+        CHECK (skupina IN ('sam', 'synthesis', 'ostatni')),
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
@@ -98,6 +134,39 @@ export function ensureProjectDirectoryTables(db) {
   if (!cols.includes("version_url")) {
     db.exec("ALTER TABLE project_directory_entries " +
       "ADD COLUMN version_url TEXT NOT NULL DEFAULT ''");
+  }
+  // 1.20.25: skupina pro společnou nabídku Služby Synthesis.
+  // Aditivní idempotentní migrace; návrat kódu sloupec nechá
+  // bez škody být. Neplatná hodnota (ruční zásah do DB) se
+  // srovná na výchozí "synthesis", nikdy na rodinu Sama.
+  if (!cols.includes("skupina")) {
+    db.exec("ALTER TABLE project_directory_entries " +
+      "ADD COLUMN skupina TEXT NOT NULL DEFAULT 'synthesis' " +
+      "CHECK (skupina IN ('sam', 'synthesis', 'ostatni'))");
+  }
+  db.exec(
+    "UPDATE project_directory_entries SET skupina = 'synthesis' " +
+    "WHERE skupina NOT IN ('sam', 'synthesis', 'ostatni')");
+  // Jednorázový backfill známých karet (1.20.25): existující
+  // karty rodiny Sama a dalších projektů dostanou správnou
+  // skupinu, jen dokud jsou na výchozí hodnotě. Značka v meta,
+  // aby pozdější úprava administrátora držela a backfill ji
+  // při restartu nepřepsal. Viditelnost ani adresy se nemění,
+  // nic se nepublikuje.
+  const skupinaBackfilled = db.prepare(
+    "SELECT value FROM meta WHERE key = 'directory_skupina_backfill_v1'",
+  ).get();
+  if (!skupinaBackfilled) {
+    const update = db.prepare(
+      "UPDATE project_directory_entries SET skupina = ? " +
+      "WHERE slug = ? AND skupina = 'synthesis'");
+    for (const [slug, skupina] of
+        Object.entries(DIRECTORY_KNOWN_SKUPINY)) {
+      update.run(skupina, slug);
+    }
+    db.prepare(
+      "INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)",
+    ).run("directory_skupina_backfill_v1", new Date().toISOString());
   }
   // Jednorázový backfill (1.20.19): existující karta Sama
   // z 1.20.17 dostane známý version endpoint backendu, jen
@@ -125,9 +194,9 @@ function insertEntry(db, entry, nowIso) {
     `INSERT OR IGNORE INTO project_directory_entries
        (slug, product_id, name_cs, name_sk, description_cs,
         description_sk, url, category, icon, accent, sort_order,
-        visibility, badge, health_url, version_url,
+        visibility, badge, health_url, version_url, skupina,
         created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     entry.slug, entry.productId ?? null, entry.nameCs,
     entry.nameSk ?? "", entry.descriptionCs ?? "",
@@ -135,7 +204,7 @@ function insertEntry(db, entry, nowIso) {
     entry.category ?? "", entry.icon ?? "", entry.accent ?? "",
     entry.sortOrder ?? 0, entry.visibility ?? "hidden",
     entry.badge ?? "", entry.healthUrl ?? "",
-    entry.versionUrl ?? "", ts, ts,
+    entry.versionUrl ?? "", normalizeSkupina(entry.skupina), ts, ts,
   );
   return Number(info.changes) > 0;
 }
@@ -219,6 +288,9 @@ export function ensureDirectoryEntriesForProducts(db, nowIso) {
       sortOrder: Number(max) + 10,
       visibility: "hidden",
       badge: product.status === "prepared" ? "coming_soon" : "",
+      // Nový projekt bez známého zařazení = synthesis; skupinu
+      // mění neomezený administrátor v rozcestníku.
+      skupina: DIRECTORY_DEFAULT_SKUPINA,
     };
     if (insertEntry(db, entry, nowIso)) created.push(entry);
   }
@@ -250,6 +322,7 @@ export function directoryEntryView(row) {
     badge: row.badge ?? "",
     healthUrl: row.health_url ?? "",
     versionUrl: row.version_url ?? "",
+    skupina: normalizeSkupina(row.skupina),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -284,39 +357,70 @@ export function isHttpsUrl(value) {
   }
 }
 
+// Allowlist veřejných adres (1.20.25): jen https na
+// tatovacesta.cz a jejích subdoménách, bez credentials.
+// Platí pro kartu i health/version endpointy ve veřejném a
+// launcher výstupu; cizí https ven nejde (fail-closed).
+export function isAllowedPublicUrl(value) {
+  if (!isHttpsUrl(value)) return false;
+  try {
+    const hostname = new URL(value).hostname.toLowerCase();
+    return hostname === "tatovacesta.cz" ||
+      hostname.endsWith(".tatovacesta.cz");
+  } catch {
+    return false;
+  }
+}
+
 // Veřejné karty: jen výslovně zapnutá viditelnost, propojený
 // archivovaný produkt nikdy, propojený připravený projekt jen
-// jako „připravujeme“. Karta bez platné https adresy se veřejně
-// neukáže (fail-closed i při ručním zásahu do DB). product_id
-// ven nejde. Jazyk sk padá na češtinu, když slovenský text chybí.
-export function publicDirectoryCards(db, lang = "cs", category = "") {
+// jako „připravujeme“. Výchozí pohled (stránka /projekty,
+// embed, API bez view) dál vrací jen karty s adresou
+// z allowlistu. Pohled launcher (1.20.25) navíc vrací veřejné
+// karty bez adresy jako připravované (url: null, status
+// i badge coming_soon) pro společnou nabídku Služby
+// Synthesis; skryté karty ven nejdou ani tam. product_id ven
+// nejde. Jazyk sk padá na češtinu, když slovenský text chybí.
+export function publicDirectoryCards(db, lang = "cs", category = "",
+    view = "default") {
+  const launcher = view === "launcher";
   const wantedCategory = String(category ?? "").trim().toLowerCase();
   return listDirectoryEntries(db)
     .filter((entry) => entry.visibility === "public")
     .filter((entry) => entry.productStatus !== "archived")
-    .filter((entry) => isHttpsUrl(entry.url))
+    // Karta s adresou mimo allowlist ven nejde celá (ani jako
+    // připravovaná): falešný ani cizí odkaz nabídka nesmí nést.
+    // Karta bez adresy jen v launcheru, jako připravovaná.
+    .filter((entry) => entry.url
+      ? isAllowedPublicUrl(entry.url)
+      : launcher)
     .filter((entry) => !wantedCategory ||
       entry.category.trim().toLowerCase() === wantedCategory)
     .map((entry) => {
       const prepared = entry.productStatus === "prepared";
-      const badge = prepared ? "coming_soon" : entry.badge;
+      const withoutUrl = !entry.url;
+      const comingSoon = prepared || withoutUrl;
+      const badge = comingSoon ? "coming_soon" : entry.badge;
       return {
         slug: entry.slug,
         name: lang === "sk" && entry.nameSk ? entry.nameSk : entry.nameCs,
         description: lang === "sk" && entry.descriptionSk
           ? entry.descriptionSk : entry.descriptionCs,
-        url: entry.url,
+        url: withoutUrl ? null : entry.url,
         category: entry.category,
         icon: entry.icon,
         accent: /^#[0-9a-fA-F]{6}$/.test(entry.accent)
           ? entry.accent.toLowerCase() : DIRECTORY_DEFAULT_ACCENT,
         badge,
-        status: prepared ? "coming_soon" : "active",
+        status: comingSoon ? "coming_soon" : "active",
+        skupina: normalizeSkupina(entry.skupina),
         // Stav služeb (1.20.19): endpointy jen u viditelné
-        // karty a jen platné https; ručně poškozená hodnota
+        // karty a jen z allowlistu; ručně poškozená hodnota
         // v DB se ven nedostane (fail-closed).
-        healthUrl: isHttpsUrl(entry.healthUrl) ? entry.healthUrl : null,
-        versionUrl: isHttpsUrl(entry.versionUrl) ? entry.versionUrl : null,
+        healthUrl: isAllowedPublicUrl(entry.healthUrl)
+          ? entry.healthUrl : null,
+        versionUrl: isAllowedPublicUrl(entry.versionUrl)
+          ? entry.versionUrl : null,
         sortOrder: entry.sortOrder,
       };
     });
@@ -333,7 +437,9 @@ const TEXT_FIELDS = [
 
 // Validace vstupu admin API. partial=true pro PATCH (chybějící
 // pole se nemění), existing je současný záznam pro kontrolu
-// výsledného stavu (veřejný záznam musí mít https adresu).
+// výsledného stavu. Veřejný záznam musí mít název; adresa je
+// nepovinná (bez adresy = připravovaná karta jen v launcheru),
+// ale když je vyplněná, musí být z allowlistu tatovacesta.cz.
 // Vrací { error } nebo { values } s klíči sloupců DB.
 export function validateDirectoryInput(body, { partial = false, existing = null } = {}) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -365,7 +471,7 @@ export function validateDirectoryInput(body, { partial = false, existing = null 
     if (partial && !Object.hasOwn(body, key)) continue;
     const raw = body[key] ?? "";
     if (typeof raw !== "string" || raw.length > 500 ||
-        (raw.trim() && !isHttpsUrl(raw.trim()))) {
+        (raw.trim() && !isAllowedPublicUrl(raw.trim()))) {
       return { error: `invalid_directory_${key}` };
     }
     values[column] = raw.trim();
@@ -399,12 +505,24 @@ export function validateDirectoryInput(body, { partial = false, existing = null 
     }
     values.badge = raw;
   }
-  // Výsledný stav: veřejná karta musí mít název a https adresu.
+  if (!partial || Object.hasOwn(body, "skupina")) {
+    const raw = body.skupina === undefined
+      ? DIRECTORY_DEFAULT_SKUPINA : body.skupina;
+    if (!DIRECTORY_SKUPINY.includes(raw)) {
+      return { error: "invalid_directory_skupina" };
+    }
+    values.skupina = raw;
+  }
+  // Výsledný stav: veřejná karta musí mít název. Bez adresy je
+  // to připravovaná karta (jen launcher, neklikací); adresa
+  // mimo allowlist veřejnou kartu neudělá. Starší záznam
+  // s cizí adresou v DB jde PATCHem bez změny adresy dál
+  // upravovat/skrýt, ven ale adresa nikdy nejde (výstupní
+  // allowlist) — proto se tu kontroluje jen nově zadaná adresa,
+  // ne zděděná hodnota.
   const finalVisibility = values.visibility ?? existing?.visibility ?? "hidden";
-  const finalUrl = values.url ?? existing?.url ?? "";
   const finalName = values.name_cs ?? existing?.nameCs ?? "";
-  if (finalVisibility === "public" &&
-      (!finalName.trim() || !isHttpsUrl(finalUrl))) {
+  if (finalVisibility === "public" && !finalName.trim()) {
     return { error: "directory_public_requires_url" };
   }
   return { values };
