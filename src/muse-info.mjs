@@ -13,7 +13,7 @@
 // Pravidla jsou formulovaná obecně pro dobrovolníky,
 // členy týmu Synthesis a jejich Muse/agenty: role místo
 // osob, bez osobní historie rozhodnutí.
-export const MUSE_RULES_VERSION = "2026-12-22.6";
+export const MUSE_RULES_VERSION = "2026-12-22.7";
 export const MUSE_RULES_DATE = "22. 12. 2026";
 
 export const MUSE_RULES_SECTIONS = [
@@ -99,6 +99,8 @@ export const MUSE_RULES_SECTIONS = [
   ] },
   { id: "api", title: "11. Synthesis API a práce přes konektor", items: [
     "Jedna brána v Controlu: agent mluví jen s Control API, Control předává projektům server-to-server, ověřuje scopes, RBAC a licenci a zapisuje audit s korelačním ID.",
+    "Etapa 2 přímého napojení, první balíček je čtecí/zjišťovací brána (Control 1.20.36): GET /v1/agent/gateway (discovery — co brána umí a neumí), GET /v1/agent/gateway/projects (projekty v rozsahu tokenu, stav, karta rozcestníku, capability souhrn), GET /v1/agent/gateway/projects/{productId} (detail: capability manifest, přepínače, licence souhrn jen se scopem licences:read, služby projektu) a GET /v1/agent/gateway/health (stav služeb ekosystému z registru a živých kontrol). Vše jen čtení se scopem control:read a projektovou izolací tokenu; odpověď nese requestId a correlationId auditního záznamu.",
+    "Brána v prvním balíčku nic nezapisuje, neaktivuje připravený projekt, nepublikuje kartu rozcestníku ani nenasazuje; zápisové metody na /v1/agent/gateway/* server odmítne. Dobrovolník přes bránu vidí jen své projekty, přepínače přes konektor nečte a souhrn licencí bez scopu licences:read nedostane. Prepared a hidden se hlásí pravdivě, nikdy jako veřejně aktivní. Provozní centrum téže brány je v administraci v sekci Provoz › Brána projektů (GET /v1/admin/gateway podle RBAC účtu).",
     "Endpointy jsou /v1/* (agentní, admin, projektové, veřejné). Nové /api/v1/* vedle nich nezakládej, aby nevznikla dvě paralelní API.",
     "Mutace vyžadují Idempotency-Key; opakovaný požadavek vrátí původní výsledek, konflikt 409. Každá odpověď nese requestId, chyby mají stabilní strojový kód, platí rate limity.",
     "Po připojení vždy ověř whoami: identita, scopes, projekty, expirace a adminWrite proti schválení. Zneplatněný token vrací 401 agent_token_invalid, vypršelý 401 agent_token_expired.",
@@ -195,6 +197,10 @@ export function museInfoData({ version, projects = [], access = null }) {
       infoJson: "GET /muse/info.json",
       queue: "GET /v1/agent/admin/queue",
       help: "GET /v1/agent/help",
+      gatewayDiscovery: "GET /v1/agent/gateway",
+      gatewayProjects: "GET /v1/agent/gateway/projects",
+      gatewayProject: "GET /v1/agent/gateway/projects/{productId}",
+      gatewayHealth: "GET /v1/agent/gateway/health",
     },
   };
 }
