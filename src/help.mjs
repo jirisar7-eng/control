@@ -210,6 +210,21 @@ export const HELP_TOPICS = [
         "Když služba neodpovídá, sekce projektu ukáže důvod; globální provozní přehled je v Provoz a audit › Stav služeb.",
       ]},
     ]},
+  { id: "brana-projektu", group: "Provoz a bezpečnost", related: ["provoz", "bezpecnost-identity", "projekty-stavy"], title: "Brána projektů (etapa 2)",
+    summary: "Čtecí brána projektů a provozní centrum v sekci Provoz.",
+    keywords: "brana projektu etapa 2 gateway capability discovery health sofie provozni centrum",
+    sections: [
+      { h: "Co brána je", items: [
+        "Control je jediná brána: projekty se napojují přes API, Sofie mluví jen s Controlem a VPS zůstává jen na nasazení schválených verzí.",
+        "První balíček etapy 2 (1.20.36) je jen čtení a zjišťování: discovery, projekty a capability, detail projektu a stav služeb ekosystému. Brána sama nic nezapisuje, neaktivuje připravený projekt, nepublikuje kartu rozcestníku ani nenasazuje.",
+        "Provozní centrum je v sekci Provoz › Brána projektů a ukazuje jen projekty podle vašeho oprávnění; připravený projekt a skrytá karta se hlásí pravdivě, nikdy jako veřejně aktivní.",
+      ]},
+      { h: "Přístup agenta", items: [
+        "Agent čte bránu přes GET /v1/agent/gateway, /v1/agent/gateway/projects, /v1/agent/gateway/projects/{productId} a /v1/agent/gateway/health, vždy jen se scopem control:read a jen projekty svého tokenu.",
+        "Dobrovolník vidí jen své projekty, přepínače přes konektor nečte a souhrn licencí dostane jen token se scopem licences:read. Každé čtení je v auditu a odpověď nese korelační ID.",
+        "Dětská data a tajemství přes bránu nikdy; citlivý přepínač dál jen se schvalovacím záznamem správce.",
+      ]},
+    ]},
   { id: "bezpecnost-identity", group: "Provoz a bezpečnost", related: ["api-klice", "uzivatele-rbac", "ucet-session"], title: "Bezpečnost: čtyři identity",
     summary: "API klíč projektu ≠ licenční klíč instalace ≠ admin účet člověka ≠ agentní token konektoru.",
     keywords: "bezpecnost identity api klic licence admin ucet rbac tajemstvi",
@@ -416,6 +431,11 @@ export const HELP_TOPICS = [
 ];
 
 export const CHANGELOG = [
+  { version: "1.20.36", date: "22. 12. 2026", items: [
+    "Etapa 2 přímého napojení Sofie, první balíček — čtecí/zjišťovací brána a provozní centrum (Jiří schválil etapu 2 22. 12. 2026 13:56): Control je jediná brána, projekty přes API, Sofie mluví jen s Controlem a VPS zůstává jen na nasazení. Nové jen čtecí endpointy GET /v1/agent/gateway (discovery: co brána umí a neumí), GET /v1/agent/gateway/projects (projekty v rozsahu tokenu, stav, karta rozcestníku, capability souhrn), GET /v1/agent/gateway/projects/{productId} (detail: capability manifest, přepínače, licence souhrn jen se scopem licences:read, služby projektu) a GET /v1/agent/gateway/health (stav služeb ekosystému z registru a živých kontrol). Vše se scopem control:read a projektovou izolací tokenu, prepared/hidden pravdivě, žádná dětská data ani tajemství, každé čtení v auditu s korelačním ID v odpovědi.",
+    "Provozní centrum v administraci: záložka Provoz › Brána projektů místo placeholderu připravujeme — přehled projektů a capability, stav služeb a pravdivý seznam, co brána umí a neumí (GET /v1/admin/gateway podle RBAC účtu, jen čtení). Brána v tomhle balíčku nic nezapisuje, neaktivuje, nepublikuje ani nenasazuje; zápisové operace přijdou až dalším balíčkem po schválení konkrétní verze.",
+    "OpenAPI kontrakt a pravidla /muse/info doplněné o bránu, verze pravidel 2026-12-22.7.",
+  ] },
   { version: "1.20.35", date: "22. 12. 2026", items: [
     "Sloučená verze: redesign 1.20.34 (jedno menu, šest sekcí) a Synthesis ID balíček 1.20.33 (identity, licence a zprávy) nad základem 1.20.32. Projekty dál prepared/hidden, přepínače fail-closed; prostředí id.tatovacesta.cz, migrace účtů a aktivace projektů se touto verzí nenasazují a klíče projektů vydává jen majitel.",
   ] },
