@@ -73,8 +73,8 @@ async function agentToken(base, sup, body) {
 }
 
 test("prepared založení přes admin: skrytý, veřejně neexistuje, aktivace funguje", async () => {
-  assert.equal(VERSION, "1.20.40");
-  assert.equal(CHANGELOG[0].version, "1.20.40");
+  assert.equal(VERSION, "1.20.41");
+  assert.equal(CHANGELOG[0].version, "1.20.41");
   const { app, base } = await start();
   try {
     const sup = await login(base, SUPER);
@@ -352,7 +352,7 @@ test("OpenAPI za klíčem, validní, inventura rout ze server.mjs", async () => 
       { cookie: sup.cookie });
     assert.equal(doc.status, 200);
     assert.equal(doc.json.openapi, "3.1.0");
-    assert.equal(doc.json.info.version, "1.20.40");
+    assert.equal(doc.json.info.version, "1.20.41");
     const paths = Object.keys(doc.json.paths);
     assert.ok(paths.length >= 60, `paths: ${paths.length}`);
     assert.ok(paths.every((p) => p.startsWith("/v1/")));
