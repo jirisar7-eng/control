@@ -12,7 +12,7 @@ test("QA: mobilní lišta s popisky, bez oříznutého kontextu", () => {
   assert.ok(ADMIN_HTML.includes('class="accountcaret"'));
   assert.ok(ADMIN_HTML.includes('<span class="btnlabel">Účet</span>'));
   // Aria popisky tlačítek lišty zůstávají.
-  for (const label of ["Nabídka účtu", "Hledat v administraci (příkazová paleta)",
+  for (const label of ["Nabídka účtu", "Hledat v Controlu",
     "Otevřít nápovědu", "Otevřít centrum oznámení na Přehledu"]) {
     assert.ok(ADMIN_HTML.includes(`aria-label="${label}"`), label);
   }
