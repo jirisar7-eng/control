@@ -77,10 +77,23 @@ export function mailboxSecretForToken(db, tokenId, secret) {
 }
 
 // --- minimální IMAP/SMTP klient (Mailcow/Dovecot/Postfix) ---
-function connect({ host, port, secure, timeoutMs = 15000 }) {
+function normalizeFingerprint(value) {
+  return typeof value === "string"
+    ? value.replace(/[^0-9a-f]/gi, "").toLowerCase() : "";
+}
+function connect({ host, port, secure, timeoutMs = 15000,
+    tlsServername = null, tlsFingerprint256 = null }) {
+  const pin = normalizeFingerprint(tlsFingerprint256);
   return new Promise((resolve, reject) => {
+    // Interni Mailcow (1.20.45): dovecot/postfix jsou zvlast
+    // kontejnery v mailcow siti a certifikat je self-signed
+    // CN=mail.tatovacesta.cz bez SAN. Kdyz je nastaveny pin
+    // otisku, retez se neoveruje, ale otisk certifikatu se
+    // musi presne shodovat jeste pred odeslanim hesla.
     const socket = secure
-      ? tls.connect({ host, port, servername: host })
+      ? tls.connect({ host, port,
+          servername: tlsServername || host,
+          rejectUnauthorized: !pin })
       : net.connect({ host, port });
     let buffer = "";
     const waiters = [];
@@ -99,7 +112,16 @@ function connect({ host, port, secure, timeoutMs = 15000 }) {
       }
     });
     const ready = secure ? "secureConnect" : "connect";
-    socket.once(ready, () => resolve({
+    socket.once(ready, () => {
+      if (secure && pin) {
+        const cert = socket.getPeerCertificate?.() ?? {};
+        if (normalizeFingerprint(cert.fingerprint256) !== pin) {
+          socket.destroy();
+          reject(new Error("mail_tls_fingerprint_mismatch"));
+          return;
+        }
+      }
+      resolve({
       socket,
       readUntil: (test) => new Promise((res, rej) => {
         if (test(buffer)) { const out = buffer; buffer = "";
@@ -114,15 +136,18 @@ function connect({ host, port, secure, timeoutMs = 15000 }) {
       }),
       write: (line) => socket.write(line + "\r\n"),
       close: () => socket.destroy(),
-    }));
+      });
+    });
   });
 }
 const imapQuote = (s) =>
   `"${String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 
 async function imapSession(cfg, email, password, fn) {
-  const c = await connect({ host: cfg.host, port: cfg.imapPort,
-    secure: cfg.secure });
+  const c = await connect({ host: cfg.imapHost || cfg.host,
+    port: cfg.imapPort, secure: cfg.secure,
+    tlsServername: cfg.tlsServername,
+    tlsFingerprint256: cfg.tlsFingerprint256 });
   let n = 0;
   const cmd = async (line) => {
     const tag = `a${++n}`;
@@ -213,8 +238,10 @@ export async function imapRead(cfg, email, password, uid) {
 }
 export async function smtpSend(cfg, email, password,
   { to, subject, body, inReplyTo = null, fromName = null }) {
-  const c = await connect({ host: cfg.host, port: cfg.smtpPort,
-    secure: cfg.secure });
+  const c = await connect({ host: cfg.smtpHost || cfg.host,
+    port: cfg.smtpPort, secure: cfg.secure,
+    tlsServername: cfg.tlsServername,
+    tlsFingerprint256: cfg.tlsFingerprint256 });
   const expect = async (codes) => {
     const out = await c.readUntil((b) =>
       new RegExp(`^(${codes.join("|")})[ ]`, "m").test(b));
@@ -263,6 +290,14 @@ export function mailConfigFromEnv(options = {}, env = process.env) {
     .includes(host);
   return {
     host, secure,
+    imapHost: options.mailImapHost ??
+      env.CONTROL_MAIL_IMAP_HOST ?? host,
+    smtpHost: options.mailSmtpHost ??
+      env.CONTROL_MAIL_SMTP_HOST ?? host,
+    tlsServername: options.mailTlsServername ??
+      env.CONTROL_MAIL_TLS_SERVERNAME ?? null,
+    tlsFingerprint256: options.mailTlsFingerprint256 ??
+      env.CONTROL_MAIL_TLS_FINGERPRINT256 ?? null,
     imapPort: Number(options.mailImapPort ??
       env.CONTROL_MAIL_IMAP_PORT ?? 993),
     smtpPort: Number(options.mailSmtpPort ??
