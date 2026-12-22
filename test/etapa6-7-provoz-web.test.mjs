@@ -213,7 +213,7 @@ test("etapa 6 API: stav jako status stránka, whitelist, RBAC, chyby bez osobní
       "/check/api", "/check/api", "/check/app",
       "/check/mail", "/check/web",
     ]);
-    assert.equal(ops.json.services[4].version, "1.20.40");
+    assert.equal(ops.json.services[4].version, "1.20.41");
     // Whitelist: nic z cizích polí odpovědí ven nejde.
     const raw = JSON.stringify(ops.json);
     assert.ok(!raw.includes("nesmi-ven"));
@@ -291,7 +291,7 @@ test("etapa 6 API: nedostupný zdroj stavu = neověřeno, ne falešný výpadek"
     const byId = Object.fromEntries(
       ops.json.services.map((x) => [x.id, x]));
     assert.equal(byId.control.state, "ok");
-    assert.equal(byId.control.version, "1.20.40");
+    assert.equal(byId.control.version, "1.20.41");
     assert.ok(ops.json.services.filter((x) => x.id !== "control")
       .every((x) => x.state === "unknown" && x.version === null));
     assert.match(ops.json.summary.text, /nepodařilo ověřit/);
