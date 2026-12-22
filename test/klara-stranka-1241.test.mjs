@@ -15,7 +15,7 @@ const SAM = "BEZPECNE_SE_SAMEM";
 
 test("/muse/Klara: majitel a Sofie ano, ostatní ne, odkaz jednorázový",
   async () => {
-    assert.equal(VERSION, "1.20.42");
+    assert.equal(VERSION, "1.20.43");
     const app = createApp({ dbPath: ":memory:" });
     const owner = await createOrResetAdminUser(app.db,
       "majitel@tatovacesta.cz", PW, { scryptParams: { N: 4096 } });
