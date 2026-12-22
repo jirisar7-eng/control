@@ -1,4 +1,37 @@
 import { HELP_TOPICS, CHANGELOG } from "./help.mjs";
+import { GLOBAL_MENU, PROJECT_MENU, OLD_HASH_MAP } from "./rozvrzeni.mjs";
+
+// Pevné menu 1.20.21: jedno menu všude stejně (Globální +
+// Projekt), hierarchické podmenu záložek. Generuje se ze
+// sdílené definice v rozvrzeni.mjs, aby UI a testy držely
+// stejnou strukturu.
+function escHtml(v) {
+  return String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+}
+function menuSectionHtml(section, scope) {
+  const perm = section.perm ? ` data-perm="${section.perm}" hidden` : "";
+  const tabs = section.tabs.map((t) =>
+    `<button type="button" class="subitem" data-tab-link="${t.id}"` +
+    ` data-section-link="${section.id}"` +
+    (t.samOnly ? ` data-sam-only="1"` : "") +
+    (t.perm ? ` data-perm="${t.perm}" hidden` : "") +
+    `>${escHtml(t.label)}</button>`).join("");
+  return `<div class="navgroup" data-nav-scope="${scope}"${perm}>` +
+    `<button type="button" class="navitem" data-section-link="${section.id}"` +
+    ` aria-expanded="false">${escHtml(section.label)}` +
+    `<span class="navbadge" data-badge-for="${section.id}" hidden></span></button>` +
+    (tabs ? `<div class="submenu" data-submenu="${section.id}" hidden>${tabs}</div>` : "") +
+    `</div>`;
+}
+const MENU_HTML =
+  `<div class="navhead">Globální</div>` +
+  GLOBAL_MENU.map((x) => menuSectionHtml(x, "global")).join("") +
+  `<div class="navhead" id="navProjectHead">Projekt: <span id="navProjectName">nevybrán</span></div>` +
+  `<div class="navprojectid" id="navProjectId"></div>` +
+  PROJECT_MENU.map((x) => menuSectionHtml(x, "project")).join("");
+const ROZVRZENI_JSON = JSON.stringify({
+  global: GLOBAL_MENU, project: PROJECT_MENU, oldHash: OLD_HASH_MAP,
+});
 // Administrace Controlu: přihlašovací stránka + plnohodnotné
 // UI (Jiří 15. 12. 2026) s levou responzivní navigací sekcí
 // Přehled / Přepínače / Licence / Dobrovolníci / Uživatelé /
@@ -207,6 +240,18 @@ export const ADMIN_CSS = `
   .projectcard .pstats{color:var(--text2);font-size:.92rem}
   .projectcard .row{margin-top:auto;padding-top:8px}
   .projectcard button.primary{width:100%;min-height:52px}
+  /* Rozcestník projektů (1.20.17): náhled karty jako na veřejné stránce */
+  .directorygrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:14px;margin-top:14px}
+  .directorycard{background:var(--surface);border:1px solid var(--border);
+    border-top:5px solid var(--dir-accent,var(--accent));border-radius:14px;
+    padding:18px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:8px;min-width:0}
+  .directorycard .dirhead{display:flex;gap:12px;align-items:flex-start;min-width:0}
+  .directorycard .diricon{flex:none;width:48px;height:48px;border-radius:12px;display:grid;
+    place-items:center;font-size:1.4rem;background:var(--surface2);border:1px solid var(--border)}
+  .directorycard h3{margin:0;font-size:1.08rem;overflow-wrap:anywhere}
+  .directorycard .dirdesc{color:var(--muted);overflow-wrap:anywhere}
+  .directorycard .dirmeta{color:var(--muted);font-size:.88rem;overflow-wrap:anywhere}
+  .directorycard .row{margin-top:auto;padding-top:8px}
   .globalgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:14px}
   .globalcard{background:var(--surface2);border:1px solid var(--border);border-radius:14px;padding:18px}
   .globalcard h3{margin:0 0 6px}
@@ -552,6 +597,95 @@ export const ADMIN_CSS = `
   .scopechip input{width:22px;height:22px;flex:none;margin:0}
   .scopechip:has(input:checked){background:var(--accent-soft);border-color:var(--accent);color:var(--accent2)}
   .scopechip.sensitive:has(input:checked){background:var(--warn-soft);border-color:var(--warn);color:var(--warn)}
+  /* Agentní tokeny (revize 1.20.19, Jiří 17. 12. 2026 21:07):
+     vizuálně odlišené části vytvoření / seznam / onboarding,
+     projekty zaškrtávátky, velká tlačítka, text min. 15px. */
+  .agent-section{border:1px solid var(--border);border-left:6px solid var(--border-strong);
+    border-radius:14px;padding:18px;margin:16px 0;background:var(--surface);font-size:15px}
+  .agent-section.create{border-left-color:var(--accent);background:var(--accent-soft)}
+  .agent-section.list{border-left-color:var(--text2)}
+  .agent-section.onboarding{border-left-color:#7c3aed;background:var(--surface2)}
+  .agent-section.policy{border-left-color:var(--warn)}
+  .agent-section>h3{margin:0 0 8px;font-size:1.12rem;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .agent-section .step{display:inline-grid;place-items:center;width:32px;height:32px;flex:none;
+    border-radius:50%;background:var(--accent);color:var(--on-accent);font-size:15px;font-weight:800}
+  .agent-section.list .step{background:var(--text2);color:var(--surface)}
+  .agent-section.onboarding .step{background:#7c3aed;color:#fff}
+  .agent-section.policy .step{background:var(--warn);color:#fff}
+  .agent-section .section-lead{margin:0 0 12px;color:var(--text2)}
+  .agent-section .subform{background:var(--surface)}
+  .agent-section.onboarding .subform,.agent-section.policy .subform{background:var(--surface)}
+  .agent-section label,.agent-section .muted,.agent-section p{font-size:15px}
+  .agent-section button{min-height:52px;font-size:15px}
+  .agent-section .scopechips{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:10px}
+  .agent-section .scopechip{border-radius:12px;min-height:56px;padding:12px 14px;font-size:15px;align-items:flex-start}
+  .agent-section .scopechip input{width:26px;height:26px;margin-top:2px}
+  .agent-section .scopechip:has(input:disabled){opacity:.5;cursor:not-allowed}
+  .scope-text{display:grid;gap:1px;min-width:0}
+  .scope-text b{overflow-wrap:anywhere}
+  .scope-text span{color:var(--muted);font-weight:500;font-size:15px}
+  .scopechip.sensitive{border-color:var(--warn)}
+  .checkactions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
+  .checkactions button{flex:1 1 180px}
+  .checkcount{font-weight:700;color:var(--text2);font-size:15px}
+  .projectchecks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:10px;margin:10px 0}
+  .projectcheck{display:flex;gap:12px;align-items:flex-start;min-height:60px;padding:12px 14px;
+    border:1px solid var(--border-strong);border-radius:12px;background:var(--surface);cursor:pointer;font-size:15px}
+  .projectcheck input{width:26px;height:26px;flex:none;margin-top:2px}
+  .projectcheck:has(input:checked){background:var(--accent-soft);border-color:var(--accent)}
+  .projectcheck:has(input:disabled){opacity:.5;cursor:not-allowed}
+  .projectcheck .pname{font-weight:750;color:var(--text);overflow-wrap:anywhere}
+  .projectcheck .pid,.projectcheck .pstatus{color:var(--muted);font-weight:500;font-size:15px;overflow-wrap:anywhere}
+  .projectcheck.allprojects{border-color:var(--warn);background:var(--warn-soft);margin:10px 0}
+  .projectcheck.allprojects:has(input:checked){border-color:var(--warn);background:var(--warn-soft);outline:2px solid var(--warn);outline-offset:-2px}
+  .token-once{border:2px solid var(--warn);background:var(--warn-soft);border-radius:14px;
+    padding:16px;margin:14px 0;font-size:15px}
+  .token-once h4{margin:0 0 8px;font-size:1.05rem}
+  .token-once input{width:100%;min-height:56px;font-size:15px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .token-once .row{margin-top:12px}
+  .token-once .row>button{flex:1 1 180px;min-height:56px}
+  .copy-status{min-height:1.5em;margin:10px 0 0;font-weight:700;font-size:15px}
+  .agent-section .item-card{font-size:15px}
+  .agent-section .item-card .meta-line{margin-top:4px;color:var(--text2);overflow-wrap:anywhere}
+  .agent-section.person{border-left-color:var(--accent)}
+  .agent-section.person .step{background:var(--accent);color:var(--on-accent)}
+  #agentOverviewCards{margin:12px 0 4px}
+  #agentOverviewCards .card span{color:var(--muted);font-weight:560;font-size:15px}
+  #agentOverviewCards .card.attention{border-color:var(--warn);background:var(--warn-soft)}
+  .vol-picker{margin:10px 0}
+  .vol-picker input[type="search"]{width:100%;min-height:56px;font-size:16px}
+  .vol-picker-results{display:grid;gap:10px;margin-top:10px}
+  .vol-picker-card{text-align:left;width:100%;min-height:64px;padding:14px;border:1px solid var(--border-strong);
+    border-radius:12px;background:var(--surface);color:var(--text);font-size:15px;line-height:1.45}
+  .vol-picker-card b{display:block;font-size:16px;overflow-wrap:anywhere}
+  .vol-picker-card .meta-line{display:block;color:var(--text2);overflow-wrap:anywhere}
+  .vol-picker-card[aria-selected="true"]{border-color:var(--accent);background:var(--accent-soft);outline:2px solid var(--accent);outline-offset:-2px}
+  .vol-picker-card:disabled{opacity:.65;cursor:not-allowed;background:var(--surface2)}
+  .vol-picker-card .ineligible{color:var(--danger);font-weight:700}
+  .vol-picker-selected{margin-top:10px}
+  .vol-picker-selected .picked{border:1px solid var(--accent);background:var(--accent-soft);
+    border-radius:12px;padding:14px;font-size:15px}
+  .vol-picker-selected input[readonly]{width:100%;min-height:52px;font-size:16px;margin-top:8px;background:var(--surface)}
+  .agent-summary{border:1px dashed var(--border-strong);border-radius:12px;padding:14px;margin:12px 0;
+    font-size:15px;color:var(--text2);background:var(--surface)}
+  .agent-summary:empty{display:none}
+  .token-group{margin:16px 0}
+  .token-group>h4{margin:0 0 8px;font-size:1.05rem;overflow-wrap:anywhere}
+  .token-group .group-actions{margin:0 0 8px}
+  .expiry-warn{color:var(--warn);font-weight:750}
+  .person-steps{display:grid;gap:8px;margin:12px 0;padding:0;list-style:none}
+  .person-steps li{border:1px solid var(--border);border-radius:12px;padding:12px 14px;font-size:15px;background:var(--surface)}
+  .person-steps li.done{border-color:var(--accent);background:var(--accent-soft)}
+  .copyblock{width:100%;min-height:56px;font-size:15px;margin:8px 0}
+  textarea.copyblock{min-height:96px}
+  .agent-section textarea{width:100%;font-size:16px}
+  @media (max-width:900px){
+    .agent-section{padding:16px 14px}
+    .agent-section .scopechips,.projectchecks{grid-template-columns:1fr}
+    .checkactions button{flex:1 1 42%}
+    .token-once .row>button{flex:1 1 100%}
+  }
   .formactions{position:sticky;bottom:12px;z-index:20;background:var(--surface);
     border:1px solid var(--border);border-radius:14px;padding:10px;box-shadow:var(--shadow-lg);margin-top:14px}
   .formactions .primary{flex:1;min-height:56px}
@@ -690,6 +824,205 @@ export const ADMIN_CSS = `
     .switch{width:72px;height:48px;min-height:48px}
     .switch::after{width:38px;height:38px;top:4px;left:4px}
     .switch[aria-checked="true"]::after{left:28px}
+  }
+
+  /* Rozvržení 1.20.21: pevné menu, záložky, přepínač projektu,
+     command palette skupiny, spodní menu a menu sheet. */
+  .navgroup{margin:0}
+  .navitem{display:flex;align-items:center;gap:8px;width:100%}
+  .navbadge{margin-left:auto;background:var(--warn);color:#fff;border-radius:999px;
+    min-width:22px;height:22px;padding:0 6px;display:inline-flex;align-items:center;
+    justify-content:center;font-size:.78rem;font-weight:750}
+  .submenu{display:flex;flex-direction:column;gap:1px;margin:2px 0 8px 14px;
+    border-left:1px solid rgba(255,255,255,.16);padding-left:8px}
+  .catnav button.subitem{min-height:40px;padding:8px 10px;font-size:.92rem;font-weight:520}
+  .catnav button.subitem[aria-current="page"]{background:rgba(52,211,153,.2);color:#a7f3d0;font-weight:700}
+  .catnav button.greyed{opacity:.45}
+  .catnav button.subitem.greyed::after{content:" — tento projekt nemá";font-size:.78rem;font-weight:500}
+  .sectiontabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+  .sectiontabs button{flex:none;border-radius:999px;padding:10px 16px;min-height:44px;background:var(--surface)}
+  .sectiontabs button[aria-current="page"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:700}
+  .sectiontabs button.greyed{opacity:.55;background:var(--surface2)}
+  .unavailablebox{background:var(--surface2);border:1px dashed var(--border-strong);
+    border-radius:14px;padding:18px;margin-bottom:14px;color:var(--text2)}
+  .switcherwrap{position:relative}
+  .switcherpanel{position:absolute;left:0;top:calc(100% + 8px);z-index:65;
+    width:min(420px,92vw);background:var(--surface);border:1px solid var(--border);
+    border-radius:14px;box-shadow:var(--shadow-lg);padding:12px;color:var(--text)}
+  .switcherpanel input{width:100%;margin-bottom:8px}
+  .switcherlist{display:flex;flex-direction:column;gap:2px;max-height:52vh;overflow:auto}
+  .switcherlist button{display:flex;align-items:center;gap:8px;text-align:left;
+    border-color:transparent;box-shadow:none;min-height:48px;width:100%}
+  .switcherlist button:hover{background:var(--surface2)}
+  .switcherlist .where{margin-left:auto;color:var(--muted);font-size:.82rem}
+  .switcherhead{font-size:.78rem;font-weight:750;text-transform:uppercase;
+    letter-spacing:.05em;color:var(--muted);margin:8px 4px 4px}
+  .palettegroup{font-size:.78rem;font-weight:750;text-transform:uppercase;
+    letter-spacing:.05em;color:var(--muted);margin:12px 4px 4px;list-style:none}
+  .viewchips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+  .viewchips button{border-radius:999px;padding:9px 15px;min-height:44px;background:var(--surface)}
+  .viewchips button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:700}
+  .bulkbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--surface2);
+    border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin:10px 0}
+  .pagination{display:flex;gap:8px;align-items:center;margin:12px 0;flex-wrap:wrap}
+  .pagination button{min-height:44px;min-width:44px}
+  .projecttablewrap{overflow-x:auto}
+  .projecttable{width:100%;border-collapse:collapse;background:var(--surface)}
+  .projecttable th,.projecttable td{padding:10px 12px;text-align:left;
+    border-bottom:1px solid var(--border);vertical-align:middle;white-space:normal}
+  .bottomnav button{position:relative}
+  .bottomnav .ico svg{width:24px;height:24px;display:block;margin:0 auto}
+  .bottomnav .pill{display:flex;align-items:center;justify-content:center;
+    width:52px;height:30px;border-radius:999px;margin:0 auto}
+  .bottomnav button[aria-current="page"]{background:transparent}
+  .bottomnav button[aria-current="page"] .pill{background:var(--accent-soft)}
+  .bottomnav button[aria-current="page"] .blabel{font-weight:800;color:var(--accent2)}
+  .bottomnav .bbadge{position:absolute;top:2px;right:calc(50% - 26px);
+    background:var(--warn);color:#fff;border-radius:999px;min-width:20px;height:20px;
+    padding:0 5px;font-size:.72rem;font-weight:800;display:flex;align-items:center;justify-content:center}
+  .bottomnav button.center .pill{width:54px;height:54px;border-radius:50%;
+    background:var(--accent);color:var(--on-accent);margin-top:-22px;
+    box-shadow:0 8px 18px -6px rgba(4,120,87,.55);border:3px solid var(--surface)}
+  .bottomnav button.center .ico svg{width:26px;height:26px}
+  @media (max-width:760px){
+    .sidebar.open .drawer{display:block;position:fixed;left:0;right:0;bottom:0;z-index:70;
+      max-height:84dvh;overflow:auto;background:linear-gradient(180deg,var(--sidebar2),var(--sidebar));
+      border-radius:20px 20px 0 0;padding:16px 14px calc(18px + env(safe-area-inset-bottom));
+      box-shadow:0 -18px 44px -12px rgba(0,0,0,.5)}
+    .sidebar .catnav{display:flex;flex-direction:column;gap:2px}
+    .sidebar .catnav button{text-align:left;min-height:48px}
+    .sectiontabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}
+    .sectiontabs button{white-space:nowrap}
+    .bottomnav button{min-height:64px;min-width:44px}
+    .projecttablewrap{display:none}
+  }
+
+  .adminbar .projectbar{display:none}
+  .sidebar .brand .sub{white-space:normal}
+  .adminbar .admincontext{display:none}
+  .breadcrumb{flex-wrap:wrap}
+  .breadcrumb .here{white-space:normal;overflow:visible;text-overflow:clip}
+  #projectsHome .toolbar .field:has(#projectStatusFilter){display:none}
+  #projectSwitcherBtn{display:flex;align-items:center;gap:8px;min-height:48px}
+  @media (max-width:760px){
+    .adminbar .accountbar{flex-wrap:wrap}
+    .switcherwrap{flex:1 1 100%;order:-2}
+    #projectSwitcherBtn{width:100%;justify-content:space-between}
+    .adminbar .accountwrap{flex:1 1 auto}
+    .adminbar .iconbtn{flex:1 1 0;min-width:52px}
+    .switcherpanel{width:calc(100vw - 48px)}
+    .adminbar #refresh{display:none}
+  }
+  @media (min-width:761px){
+    .projectgrid.cards-mobile{display:none}
+  }
+
+  /* Lista 1.20.22 (Jiri 18. 12. 2026 19:08): stihla admin lista
+     jako WordPress/Joomla, zadny obri tmavy blok. Jeden radek:
+     prepinac projektu, hledani, oznameni, ucet; Napoveda a
+     Obnovit jako ikony. Drobecky a stav jako drobny text pod
+     listou na svetlem pozadi. */
+  .panel.adminbar{background:#1d2327;border:0;border-radius:8px;
+    padding:4px 10px;margin-bottom:6px;min-height:44px}
+  .adminbar .accountbar{flex-wrap:nowrap;gap:6px;align-items:center}
+  .adminbar .accountbar>button,.adminbar .accountwrap>button,
+  .adminbar #projectSwitcherBtn{min-height:36px;padding:4px 10px;
+    border-radius:6px;font-size:.9rem;background:transparent;
+    border-color:transparent;box-shadow:none;color:#f0f0f1}
+  .adminbar .accountbar>button:hover,.adminbar .accountwrap>button:hover,
+  .adminbar #projectSwitcherBtn:hover{background:#2c3338}
+  .adminbar #projectSwitcherBtn{background:#2c3338;border-color:rgba(255,255,255,.25)}
+  .adminbar .btnlabel{display:none}
+  .adminbar #accountEmail{max-width:180px;overflow:hidden;
+    text-overflow:ellipsis;white-space:nowrap}
+  .adminbar .iconbtn{min-width:36px;min-height:36px;padding:4px 8px;position:relative}
+  .adminbar .notifbadge{position:absolute;top:0;right:0;min-width:18px;height:18px;
+    font-size:.7rem}
+  .adminbar .breadcrumb{margin:6px 2px 0;color:var(--muted);font-size:.86rem;
+    display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  .adminbar .breadcrumb .here{color:var(--text);font-weight:650}
+  .adminbar #msg{margin:2px 2px 0;font-size:.86rem}
+  .adminbar #msg.ok{color:var(--accent2)}
+  .adminbar #msg.err{color:var(--danger)}
+  .adminbar .offlinebar{margin:6px 0 0}
+  /* Drobecky a zprava nejsou uvnitr tmaveho bloku: lista je
+     jen horni radek, zbytek sekce je pruhledny. */
+  .panel.adminbar{background:transparent;padding:0;border-radius:0}
+  .adminbar .accountbar{background:#1d2327;border-radius:8px;padding:4px 10px}
+  .projectpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));
+    gap:12px;margin-top:14px}
+  .projectpick button{text-align:left;padding:16px;border-radius:12px;
+    background:var(--surface);min-height:76px}
+  .projectpick b{display:block;font-size:1rem;margin-bottom:4px}
+  .projectpick .muted{font-size:.86rem}
+  @media (max-width:760px){
+    .adminbar .accountbar{flex-wrap:nowrap}
+    .switcherwrap{flex:1 1 auto;order:0}
+    #projectSwitcherBtn{width:auto}
+    .adminbar .accountwrap{flex:none}
+    .adminbar .iconbtn{flex:none;min-width:44px;min-height:44px}
+    .adminbar .accountbar>button,.adminbar .accountwrap>button,
+    .adminbar #projectSwitcherBtn{min-height:44px}
+    .adminbar #accountEmail{display:none}
+    .adminbar .btnlabel{display:none}
+  }
+
+  /* Etapa 1 (20. 12. 2026): tri rezimy podle hranic GPT.
+     Mobil do 599: spodni menu + sheet 1 sloupec. Tablet
+     600-899: sbalitelny sidebar bez spodniho menu, seznam
+     a detail vedle sebe. Maly desktop 900-1199 uzsi sidebar,
+     desktop 1200+ plny. */
+  @media (max-width:599px){
+    .sidebar .catnav{display:flex;flex-direction:column}
+    .cards{grid-template-columns:1fr 1fr}
+    .projectgrid,.globalgrid{grid-template-columns:1fr}
+  }
+  @media (min-width:600px) and (max-width:899px){
+    .shell{display:grid;grid-template-columns:96px minmax(0,1fr);gap:16px;
+      padding:16px 16px 40px;align-items:start}
+    .bottomnav{display:none}
+    .sidebar{position:sticky;top:16px;max-height:calc(100vh - 32px);
+      overflow:auto;border-radius:10px;padding:14px 8px}
+    .sidebar .brand{flex-direction:column;padding:0 0 12px;margin-bottom:10px;
+      border-bottom:1px solid rgba(255,255,255,.09)}
+    .sidebar .brand h1,.sidebar .brand .sub,.sidebar .sidenote,
+    .sidebar .navhead,.sidebar .navproject,.sidebar .navprojectid{display:none}
+    .sidebar .drawer{display:block;padding-top:0}
+    .sidebar .catnav{display:flex;flex-direction:column;gap:4px}
+    .sidebar .catnav button{min-height:52px;padding:8px 4px;text-align:center;
+      font-size:.68rem;line-height:1.25;white-space:normal;overflow-wrap:anywhere}
+    .sidebar .subnav{display:flex;flex-direction:column;gap:2px}
+    .sidebar .subnav button{min-height:44px;font-size:.68rem;padding:6px 2px}
+    .sidebar .surfacenav{display:flex;flex-direction:column;gap:4px}
+    .sidebar .surfacelink{min-height:48px;font-size:.68rem;justify-content:center;text-align:center}
+    .sidebar .themebtn{font-size:.68rem;min-height:48px;padding:6px 2px}
+    .menubtn{display:inline-flex;min-width:48px;min-height:48px;justify-content:center}
+    .sidebar.open{position:fixed;left:0;top:0;bottom:0;width:280px;z-index:70;
+      max-height:none;border-radius:0;padding:18px 14px}
+    .sidebar.open .brand{flex-direction:row}
+    .sidebar.open .brand h1,.sidebar.open .brand .sub,
+    .sidebar.open .navhead,.sidebar.open .navproject{display:block}
+    .sidebar.open .catnav button,.sidebar.open .subnav button{font-size:.95rem;text-align:left;padding:10px 12px}
+    .main{padding:0}
+    .cards{grid-template-columns:repeat(3,1fr)}
+    .projectgrid,.globalgrid{grid-template-columns:1fr 1fr}
+    .formgrid{grid-template-columns:1fr 1fr}
+    .kv{grid-template-columns:minmax(140px,1fr) 2fr}
+    .health{grid-template-columns:1fr 1fr}
+  }
+  @media (min-width:900px) and (max-width:1199px){
+    .shell{grid-template-columns:216px minmax(0,1fr);gap:18px;padding:18px 18px 48px}
+    .bottomnav{display:none}
+  }
+  @media (min-width:1200px){ .bottomnav{display:none} }
+  /* 1.20.24: nadpis pod fixni/sticky horni listou na mobilu
+     (Jiri screenshot 20. 12. 2026 20:58): obsah ma odsazeni
+     a kotvy scroll-margin vetsi nez vyska list + drobecku. */
+  @media (max-width:599px){
+    html{scroll-padding-top:calc(132px + env(safe-area-inset-top))}
+    .main{padding-top:18px}
+    .panel{scroll-margin-top:calc(132px + env(safe-area-inset-top))}
+    #globalOverview>h3{scroll-margin-top:calc(132px + env(safe-area-inset-top))}
   }
 `;
 
@@ -901,48 +1234,17 @@ ${THEME_HEAD_SCRIPT}
     <div class="logo" aria-hidden="true">S</div>
     <div>
       <h1>Synthesis Control</h1>
-      <div class="sub">CMS administrace projektů</div>
+      <div class="sub">Administrace · 1.20.25</div>
     </div>
     <button type="button" class="menubtn" id="menuBtn" aria-expanded="false" aria-controls="drawer" aria-label="Otevřít menu sekcí">☰</button>
   </div>
   <div class="drawer" id="drawer">
   <!-- Dvoustupňová navigace: hlavní stránka (výběr projektu +
        globální nastavení) a samostatné ovládání projektu. -->
-  <nav class="catnav" aria-label="Hlavní menu administrace">
-    <div class="navhead" data-nav="home">Síťová administrace</div>
-    <button type="button" data-category="projekty" data-nav="home">Projekty (weby)</button>
-    <div class="navhead" data-nav="home">Globální nastavení</div>
-    <button type="button" data-category="bezpecnost" data-nav="home">Bezpečnost a audit</button>
-    <button type="button" data-category="agenttokeny" data-nav="home">Agentní tokeny konektoru</button>
-    <button type="button" data-category="provoz" data-nav="home">Provoz a stav služeb</button>
-    <button type="button" data-category="nastaveni" data-nav="home">Nastavení systému</button>
-    <button type="button" data-category="napoveda" data-nav="home">Nápověda</button>
-    <button type="button" id="backToProjects" data-nav="project" hidden>← Síťová administrace</button>
-    <div class="navhead" data-nav="project" hidden>Administrace projektu</div>
-    <div class="navproject" id="navProjectName" data-nav="project" hidden></div>
-    <div class="navprojectid" id="navProjectId" data-nav="project" hidden></div>
-    <button type="button" data-category="prehled" data-nav="project" hidden>Nástěnka</button>
-    <div class="navhead" data-nav="project" hidden>Obsah</div>
-    <button type="button" data-category="obsah" data-nav="sam" hidden>Obsah a aplikace</button>
-    <button type="button" data-category="web" data-nav="sam" hidden>Stránky a média webu</button>
-    <button type="button" data-category="menu" data-nav="project" hidden>Menu webu</button>
-    <button type="button" data-category="presmerovani" data-nav="project" hidden>Přesměrování</button>
-    <div class="navhead" data-nav="project" hidden>Správa</div>
-    <button type="button" data-category="prepinace" data-nav="project" hidden>Funkce a přepínače</button>
-    <button type="button" data-category="licence" data-nav="project" hidden>Licence a instalace</button>
-    <button type="button" data-category="apiklice" data-nav="project" hidden>Synthesis API klíče</button>
-    <button type="button" data-category="uzivatele" data-nav="sam" hidden>Uživatelé a role</button>
-    <button type="button" data-category="dobrovolnici" data-nav="sam" hidden>Dobrovolníci</button>
-    <button type="button" data-category="tickety" data-nav="sam" hidden>Podpora: tickety a podněty</button>
-    <button type="button" data-category="statistiky" data-nav="sam" hidden>Statistiky</button>
-    <div class="navhead" data-nav="project" hidden>Globální nastavení</div>
-    <button type="button" data-category="bezpecnost" data-nav="project" hidden>Bezpečnost a audit</button>
-    <button type="button" data-category="agenttokeny" data-nav="project" hidden>Agentní tokeny konektoru</button>
-    <button type="button" data-category="provoz" data-nav="project" hidden>Provoz a stav služeb</button>
-    <button type="button" data-category="nastaveni" data-nav="project" hidden>Nastavení systému</button>
-    <button type="button" data-category="napoveda" data-nav="project" hidden>Nápověda</button>
+  <nav class="catnav" aria-label="Hlavní menu administrace: Globální a Projekt">
+${MENU_HTML}
   </nav>
-  <nav class="catnav surfacenav" aria-label="Administrace projektu Bezpečně se Samem: aplikace a web" data-nav="sam" hidden>
+  <nav class="catnav surfacenav" aria-label="Plochy projektu Bezpečně se Samem" id="surfaceNav" hidden>
     <a class="surfacelink" href="admin" aria-current="page">Synthesis Control</a>
     <a class="surfacelink" href="volunteer">Aplikace</a>
     <a class="surfacelink" href="web-admin">Web</a>
@@ -954,29 +1256,39 @@ ${THEME_HEAD_SCRIPT}
 <main class="main" id="obsah" tabindex="-1">
 <section class="panel adminbar" aria-label="Horní admin lišta: účet, projekt a hledání">
   <div class="row accountbar">
-    <span class="admincontext" id="adminContext">Síťová administrace</span>
+    <span class="admincontext" id="adminContext">Globální</span>
+    <div class="switcherwrap">
+      <button type="button" id="projectSwitcherBtn" aria-haspopup="true" aria-expanded="false" aria-controls="projectSwitcherPanel" aria-label="Přepnout projekt"><span class="btnlabel">Projekt</span><b id="projectSwitcherName">Globální</b><span aria-hidden="true">▾</span></button>
+      <div class="switcherpanel" id="projectSwitcherPanel" hidden>
+        <label for="projectSwitcherSearch">Hledat projekt</label>
+        <input id="projectSwitcherSearch" type="search" autocomplete="off" placeholder="Název projektu (i bez diakritiky)…">
+        <div class="switcherlist" id="projectSwitcherList"></div>
+        <p class="muted" style="margin:8px 4px 0;font-size:.86rem">Přepnutí zachová sekci, ve které právě jste.</p>
+      </div>
+    </div>
     <div class="accountwrap">
       <button type="button" id="accountBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="accountMenu" aria-label="Nabídka účtu"><span aria-hidden="true">◎</span><span class="btnlabel">Účet</span><b id="accountEmail">…</b><span class="accountcaret" aria-hidden="true">▾</span></button>
       <div class="accountmenu" id="accountMenu" role="menu" aria-label="Nabídka účtu" hidden>
         <button type="button" role="menuitem" data-account-action="obnovit">Obnovit potvrzený stav</button>
-        <button type="button" role="menuitem" data-account-action="nastaveni">Nastavení systému (globální)</button>
+        <button type="button" role="menuitem" data-account-action="napoveda">Nápověda</button>
+        <button type="button" role="menuitem" data-account-action="nastaveni">Nastavení (globální)</button>
         <button type="button" role="menuitem" data-account-action="heslo">Změna hesla a moje session</button>
-        <button type="button" role="menuitem" data-account-action="provoz">Provoz a stav služeb (globální)</button>
-        <button type="button" role="menuitem" data-account-action="bezpecnost">Bezpečnost a audit (globální)</button>
+        <button type="button" role="menuitem" data-account-action="provoz">Provoz a audit (globální)</button>
+        <button type="button" role="menuitem" data-account-action="bezpecnost">Bezpečnost (globální)</button>
         <button type="button" role="menuitem" id="logout">Odhlásit se</button>
       </div>
     </div>
     <button type="button" id="searchToggle" class="iconbtn" aria-expanded="false" aria-controls="globalSearchForm" aria-label="Hledat v administraci (příkazová paleta)"><span aria-hidden="true">⌕</span><span class="btnlabel">Hledat</span></button>
     <button type="button" id="helpBtn" class="iconbtn" aria-label="Otevřít nápovědu"><span aria-hidden="true">?</span><span class="btnlabel">Nápověda</span></button>
-    <button type="button" id="notificationsBtn" class="iconbtn" aria-label="Otevřít centrum oznámení na hlavní stránce"><span aria-hidden="true">◉</span><span class="btnlabel">Oznámení</span><span class="notifbadge" id="notificationsCount" hidden>0</span></button>
+    <button type="button" id="notificationsBtn" class="iconbtn" aria-label="Otevřít centrum oznámení na Přehledu"><span aria-hidden="true">◉</span><span class="btnlabel">Oznámení</span><span class="notifbadge" id="notificationsCount" hidden>0</span></button>
     <button type="button" id="refresh" class="iconbtn" aria-label="Obnovit potvrzený stav"><span aria-hidden="true">↻</span><span class="btnlabel">Obnovit</span></button>
   </div>
   <nav class="breadcrumb" id="breadcrumb" aria-label="Drobečková navigace">
-    <button type="button" id="breadcrumbHome">Projekty</button>
-    <span aria-hidden="true" id="breadcrumbSep" hidden>›</span>
-    <span id="breadcrumbProject" hidden></span>
-    <span aria-hidden="true" id="breadcrumbSep2" hidden>›</span>
-    <span class="here" id="breadcrumbSection" hidden></span>
+    <span id="breadcrumbRoot">Globální</span>
+    <span aria-hidden="true">›</span>
+    <span class="here" id="breadcrumbSection">Přehled</span>
+    <span aria-hidden="true" id="breadcrumbTabSep" hidden>›</span>
+    <span class="here" id="breadcrumbTab" hidden></span>
   </nav>
   <div class="projectbar">
     <form class="globalsearch" id="globalSearchForm" role="search">
@@ -994,8 +1306,46 @@ ${THEME_HEAD_SCRIPT}
   <p id="msg" role="status"></p>
 </section>
 
+<nav class="sectiontabs" id="sectionTabs" aria-label="Záložky sekce" hidden></nav>
+<section class="unavailablebox" id="unavailableBox" hidden>
+  <h2 id="unavailableTitle">Tuhle část projekt nemá</h2>
+  <p id="unavailableText"></p>
+  <div class="projectpick" id="unavailableProjects"></div>
+  <div class="row"><button type="button" id="unavailableGo">Otevřít nástěnku projektu</button></div>
+</section>
+<section class="panel" id="globalOverview" data-section="prehled-global" data-ready="1" hidden>
+  <h2>Přehled</h2>
+  <p class="muted">Co vyžaduje pozornost napříč projekty, nedávné projekty, stav služeb a rychlé akce. Jedno pevné menu vlevo: Globální nahoře, Projekt pod ním.</p>
+  <h3 id="homeAttentionTitle">Vyžaduje pozornost</h3>
+  <p class="muted">Čekající žádosti, tickety, podněty a citlivé funkce zapnuté nad výchozí stav napříč projekty, na které máte oprávnění. Ukazují se jen počty a názvy, žádná nová osobní data.</p>
+  <p id="homeAttentionState" role="status" style="font-weight:600">Načítám čekající položky…</p>
+  <ul class="tasks" id="homeAttention"></ul>
+  <details id="acknowledgedAttention" hidden>
+    <summary>Citlivé funkce zapnuté adminem / potvrzené</summary>
+    <p class="muted">Potvrzené funkce nesvítí jako upozornění. Po jakékoli změně přepínače se upozornění vrátí. Potvrzení je zapsané v auditu.</p>
+    <ul class="tasks" id="acknowledgedAttentionList"></ul>
+  </details>
+  <h3>Nedávné projekty</h3>
+  <div class="row" id="recentProjectsRow"></div>
+  <h3>Stav služeb</h3>
+  <p class="muted" id="globalServiceState">Stav služeb se načítá v sekci Provoz a audit.</p>
+  <div class="row"><button type="button" data-goto-global="provoz">Otevřít stav služeb</button></div>
+  <h3>Rychlé akce</h3>
+  <div class="row">
+    <button type="button" id="quickNewProject">Nový projekt</button>
+    <button type="button" data-goto-global="agenttokeny">Agenti a konektory</button>
+    <button type="button" data-goto-global="rozcestnik">Veřejný rozcestník</button>
+    <button type="button" id="quickSearch">Hledat (Ctrl/Cmd+K)</button>
+  </div>
+  <h3 id="notificationsTitle">Centrum oznámení</h3>
+  <p class="muted">Oznámení jsou seznam položek vyžadujících pozornost; počet v hlavičce je jejich součet. Nic se neposílá e-mailem ani se neukládá zvlášť.</p>
+  <ul class="tasks" id="notificationList"></ul>
+  <h3>Nedávná aktivita</h3>
+  <p class="muted">Poslední záznamy auditu Controlu bez aktérů, cílů a obsahu zpráv. Celý audit je v sekci Provoz a audit › Audit.</p>
+  <ul class="activity" id="recentActivity"></ul>
+</section>
 <section class="panel" id="projectsHome" data-section="projekty" data-ready="1" hidden>
-  <h2>Vyberte projekt</h2>
+  <h2>Projekty</h2>
   <p class="muted">Synthesis Control je jednotná administrace všech projektů Synthesis. Každý projekt se ovládá samostatně. Společné věci jsou v globálním nastavení. <button type="button" class="chip" data-help-topic="zaciname">? Jak to funguje</button> <button type="button" class="chip" data-help-topic="projekty-stavy">? Stavy projektů</button></p>
   <p id="projectsState" role="status" style="font-weight:600">Načítám projekty…</p>
   <div class="toolbar" aria-label="Hledání a filtr projektů">
@@ -1012,7 +1362,28 @@ ${THEME_HEAD_SCRIPT}
       <button type="button" class="chip" data-status-chip="archived" aria-pressed="false">Archivované</button>
     </div></div>
   </div>
-  <div class="projectgrid" id="projectCards"></div>
+  <div class="viewchips" id="projectViews" role="group" aria-label="Uložené pohledy projektů">
+    <button type="button" data-project-view="vse" aria-pressed="true">Vše</button>
+    <button type="button" data-project-view="aktivni" aria-pressed="false">Aktivní</button>
+    <button type="button" data-project-view="pripravujeme" aria-pressed="false">Připravujeme</button>
+    <button type="button" data-project-view="pozornost" aria-pressed="false">Vyžaduje pozornost</button>
+  </div>
+  <div class="bulkbar" id="projectBulkBar">
+    <span id="projectBulkState">Hromadné akce: zaškrtněte projekty v tabulce.</span>
+    <select id="projectBulkAction" aria-label="Hromadná akce">
+      <option value="archivovat">Archivovat vybrané</option>
+      <option value="obnovit">Obnovit vybrané</option>
+      <option value="aktivovat">Aktivovat vybrané</option>
+    </select>
+    <button type="button" id="projectBulkPreview">Náhled dopadu</button>
+    <span id="projectBulkResult" role="status"></span>
+  </div>
+  <div class="projecttablewrap"><table class="projecttable" id="projectTable" aria-label="Seznam projektů">
+    <thead><tr><th scope="col"><span class="sr-only">Vybrat</span></th><th scope="col">Projekt</th><th scope="col">Stav</th><th scope="col">Instalace</th><th scope="col">Funkce</th><th scope="col">Připojení</th><th scope="col">Akce</th></tr></thead>
+    <tbody id="projectTableBody"></tbody>
+  </table></div>
+  <div class="pagination" id="projectPagination"></div>
+  <div class="projectgrid cards-mobile" id="projectCards"></div>
   <h3>Nový projekt</h3>
   <p class="muted">Založí projekt (produkt) v Controlu: hned má licence instalací, přepínače, menu, přesměrování a audit. Zakládá jen neomezený administrátor. Přepínače funkcí jdou zadat jen při založení, proto je vyplňte rovnou (jeden na řádek: klíč | název, případně | citlivá).</p>
   <form id="newProjectForm" class="subform">
@@ -1041,34 +1412,86 @@ ${THEME_HEAD_SCRIPT}
     <div class="row formactions"><button type="submit" class="primary" id="newProjectBtn">Založit projekt</button></div>
   </form>
   <p id="newProjectState" role="status" style="font-weight:600"></p>
-  <h3 id="homeAttentionTitle">Vyžaduje pozornost</h3>
-  <p class="muted">Čekající žádosti, tickety, podněty a citlivé funkce zapnuté nad výchozí stav napříč projekty, na které máte oprávnění. Ukazují se jen počty a názvy, žádná nová osobní data.</p>
-  <p id="homeAttentionState" role="status" style="font-weight:600">Načítám čekající položky…</p>
-  <ul class="tasks" id="homeAttention"></ul>
-  <h3 id="notificationsTitle">Centrum oznámení</h3>
-  <p class="muted">Oznámení jsou seznam položek vyžadujících pozornost; počet v hlavičce je jejich součet. Nic se neposílá e-mailem ani se neukládá zvlášť.</p>
-  <ul class="tasks" id="notificationList"></ul>
-  <h3>Nedávná aktivita</h3>
-  <p class="muted">Poslední záznamy auditu Controlu bez aktérů, cílů a obsahu zpráv. Celý audit je v globální sekci Bezpečnost a audit.</p>
-  <ul class="activity" id="recentActivity"></ul>
-  <h3>Globální nastavení pro všechny projekty</h3>
-  <div class="globalgrid">
-    <div class="globalcard">
-      <h3>Bezpečnost a audit</h3>
-      <p>Audit všech projektů, citlivé přepínače a export do CSV.</p>
-      <button type="button" data-goto-global="bezpecnost">Otevřít bezpečnost a audit</button>
-    </div>
-    <div class="globalcard">
-      <h3>Nastavení systému</h3>
-      <p>Konfigurace, retence, admin účty, pozvánky, oprávnění k projektům a váš účet. Nový projekt se zakládá u výběru projektu výše.</p>
-      <button type="button" data-goto-global="nastaveni">Otevřít nastavení systému</button>
-    </div>
-    <div class="globalcard">
-      <h3>Provoz a stav služeb</h3>
-      <p>Stav a verze všech služeb s časem kontroly, jednotný provozní přehled a lehká diagnostika. Stejné kontroly jako status.tatovacesta.cz.</p>
-      <button type="button" data-goto-global="provoz">Otevřít provoz a stav služeb</button>
-    </div>
+</section>
+
+<section class="panel" id="directoryBox" data-section="rozcestnik" hidden>
+  <h2>Rozcestník projektů <button type="button" class="chip" data-help-topic="rozcestnik-projektu">? Jak přidat projekt bez nasazení</button></h2>
+  <p class="muted">Veřejná stránka <a href="projekty" target="_blank" rel="noopener">/projekty</a> (slovensky <a href="projekty?lang=sk" target="_blank" rel="noopener">/projekty?lang=sk</a>), veřejné API <a href="v1/public/projects" target="_blank" rel="noopener">/v1/public/projects</a>, společná nabídka Služby Synthesis na projektech (<a href="v1/public/projects?view=launcher" target="_blank" rel="noopener">/v1/public/projects?view=launcher</a>) a vložené rozcestníky na jiných webech se plní z tohoto registru. Každý projekt založený v Controlu tu má automaticky skrytý návrh karty; nový projekt se veřejně přidá jen doplněním odkazu a zapnutím viditelnosti tady, bez nového nasazení na VPS a bez úpravy webu.</p>
+  <p class="muted">Viditelnost není aktivace: připravený projekt se po zapnutí ukáže jen jako „Připravujeme“ a jeho přepínače ani licence dál veřejně neexistují. Veřejná karta bez adresy se ukáže jen v nabídce Služby Synthesis jako připravovaná a neklikací; na stránce /projekty a v API bez view se neukáže. Skrytá karta ven nejde nikam. Archivovaný projekt se veřejně neukáže nikdy. Upravovat a publikovat smí jen neomezený administrátor; omezený účet vidí jen záznamy svých projektů a veřejné ruční záznamy.</p>
+  <p id="directoryState" role="status" style="font-weight:600">Načítám rozcestník…</p>
+  <div class="toolbar" aria-label="Hledání a filtr rozcestníku">
+    <div class="field"><label for="directorySearch">Hledat v rozcestníku</label>
+    <input id="directorySearch" type="search" placeholder="Název, slug, kategorie, odkaz…"></div>
+    <div class="field"><label for="directoryFilter">Filtr</label>
+    <select id="directoryFilter">
+      <option value="">Všechny záznamy</option>
+      <option value="public">Veřejné</option>
+      <option value="hidden">Skryté</option>
+      <option value="manual">Ruční bez projektu</option>
+      <option value="active">Aktivní projekt</option>
+      <option value="prepared">Připravený projekt</option>
+      <option value="archived">Archivovaný projekt</option>
+    </select></div>
   </div>
+  <div class="directorygrid" id="directoryList"></div>
+  <div id="directoryEditWrap">
+  <h3 id="directoryFormTitle">Nový ruční záznam bez projektu</h3>
+  <p class="muted">Ruční záznam je jen karta (typ Tátova cesta na hlavní doméně); přístup na cílový web není potřeba. Záznam propojený na projekt vzniká automaticky a smazat nejde, jen skrýt. Adresa veřejné karty musí být https na tatovacesta.cz nebo její subdoméně; bez adresy je veřejná karta připravovaná jen pro nabídku Služby Synthesis.</p>
+  <form id="directoryForm" class="subform">
+    <input type="hidden" id="directoryEditingSlug" value="">
+    <p class="muted" id="directoryProductInfo" hidden></p>
+    <div class="formgrid">
+      <div class="field"><label for="directorySlug">Slug (malá písmena, číslice, pomlčky)</label>
+      <input id="directorySlug" type="text" autocomplete="off" maxlength="64" placeholder="napr-novy-projekt"></div>
+      <div class="field"><label for="directoryNameCs">Název česky</label>
+      <input id="directoryNameCs" type="text" autocomplete="off" maxlength="120" placeholder="Název projektu"></div>
+      <div class="field"><label for="directoryNameSk">Název slovensky (nepovinný)</label>
+      <input id="directoryNameSk" type="text" autocomplete="off" maxlength="120" placeholder="Názov projektu"></div>
+      <div class="field"><label for="directoryUrl">Odkaz https na tatovacesta.cz (prázdný = připravujeme)</label>
+      <input id="directoryUrl" type="url" autocomplete="off" maxlength="500" placeholder="https://…"></div>
+      <div class="field"><label for="directoryHealthUrl">Health endpoint https pro stav služeb (nepovinný)</label>
+      <input id="directoryHealthUrl" type="url" autocomplete="off" maxlength="500" placeholder="https://…/healthz"></div>
+      <div class="field"><label for="directoryVersionUrl">Version endpoint https pro stav služeb (nepovinný)</label>
+      <input id="directoryVersionUrl" type="url" autocomplete="off" maxlength="500" placeholder="https://…/api/version"></div>
+      <div class="field"><label for="directoryCategory">Kategorie</label>
+      <input id="directoryCategory" type="text" autocomplete="off" maxlength="60" placeholder="Aplikace / Web"></div>
+      <div class="field"><label for="directoryIcon">Ikona (emoji nebo krátký text)</label>
+      <input id="directoryIcon" type="text" autocomplete="off" maxlength="32" placeholder="◆"></div>
+      <div class="field"><label for="directoryAccent">Barva karty (#rrggbb)</label>
+      <input id="directoryAccent" type="text" autocomplete="off" maxlength="7" placeholder="#176b4d"></div>
+      <div class="field"><label for="directorySortOrder">Pořadí (menší dřív)</label>
+      <input id="directorySortOrder" type="number" step="1" min="-10000" max="100000" value="100"></div>
+      <div class="field"><label for="directoryVisibility">Viditelnost</label>
+      <select id="directoryVisibility"><option value="hidden">Skrytá</option><option value="public">Veřejná</option></select></div>
+      <div class="field"><label for="directoryBadge">Označení</label>
+      <select id="directoryBadge"><option value="">Žádné</option><option value="coming_soon">Připravujeme</option><option value="beta">Beta</option><option value="new">Novinka</option></select></div>
+      <div class="field"><label for="directorySkupina">Skupina v nabídce Služby Synthesis</label>
+      <select id="directorySkupina"><option value="synthesis">Synthesis (hlavní projekty)</option><option value="sam">Rodina Sama</option><option value="ostatni">Další projekty Synthesis</option></select></div>
+    </div>
+    <div class="field" style="margin-top:12px"><label for="directoryDescriptionCs">Popis česky (nejvýš 500 znaků)</label>
+    <textarea id="directoryDescriptionCs" rows="2" maxlength="500"></textarea></div>
+    <div class="field"><label for="directoryDescriptionSk">Popis slovensky (nepovinný)</label>
+    <textarea id="directoryDescriptionSk" rows="2" maxlength="500"></textarea></div>
+    <div class="row formactions">
+      <button type="submit" class="primary" id="directorySaveBtn">Uložit záznam</button>
+      <button type="button" id="directoryNewBtn">Nový ruční záznam</button>
+    </div>
+  </form>
+  <p id="directoryFormState" role="status" style="font-weight:600"></p>
+  </div>
+  <h3>Vložení rozcestníku na jiný web</h3>
+  <p class="muted">Úryvek se na konkrétní web vkládá jednou a musí to udělat někdo, kdo tam má přístup; pak už se seznam na tom webu aktualizuje sám z Controlu. Platí pro hlavní doménu i pro každý další web nebo portál, který se na Control napojí později. Cíl, jazyk, kategorie i adresa API jdou změnit přes data atributy (data-synthesis-projects, data-lang, data-category, data-api).</p>
+  <div class="field"><label for="directoryEmbedSnippet">Kopírovatelný vkládací úryvek</label>
+  <textarea id="directoryEmbedSnippet" class="codebox" rows="3" readonly></textarea></div>
+  <div class="row"><button type="button" id="directoryEmbedCopy">Zkopírovat úryvek</button></div>
+</section>
+
+
+<section class="panel" id="storeBox" data-section="rozcestnik" hidden>
+  <h2>Obchod (free store)</h2>
+  <p class="muted">Control je jediný zdroj pravdy pro obchod: obchodní profil produktu a záznam vydání tvoří vydávací manifest, ze kterého vlna generuje F-Droid metadata, GitHub Release a upload checklisty Uptodown/APKPure. Nic se tu samo nepublikuje ven. Připravit profil a návrh vydání smí neomezený administrátor nebo plný token Sofie; schválit, označit publikované a stáhnout smí jen člověk-neomezený administrátor přihlášený tady v Controlu — agentní token sám nevydává. Schválení váže přesný versionCode a SHA-256 artefaktu. Veřejně (status, nabídka Služby Synthesis, <a href="v1/public/store" target="_blank" rel="noopener">/v1/public/store</a>) se ukáže jen publikovaná verze a odkazy do obchodů, nikdy SHA ani chyby.</p>
+  <p id="storeState" role="status" style="font-weight:600">Načítám obchod…</p>
+  <div id="storeList"></div>
 </section>
 
 <section class="panel" id="overview" data-section="prehled" hidden>
@@ -1163,6 +1586,25 @@ ${THEME_HEAD_SCRIPT}
   <div id="organizationsBox"></div>
 </section>
 
+<section class="panel" id="synthesisLicencesBox" data-section="licence" hidden>
+  <h2>Licence napříč Synthesis</h2>
+  <p class="muted">Jeden Synthesis ID účet, licence pro všechny projekty napříč Synthesis. Control je centrální autorita licencí celého ekosystému; rozsah ALL = všechny projekty, nebo seznam projektů.</p>
+  <p id="synthesisLicencesState" role="status" style="font-weight:600">Načítám licence…</p>
+  <div id="synthesisLicencesList"></div>
+  <h3>Nová licence napříč Synthesis</h3>
+  <form id="synthesisLicenceForm" class="subform"><div class="formgrid">
+    <div class="field"><label for="licAccountRef">Synthesis ID účet (reference)</label>
+    <input id="licAccountRef" type="text" autocomplete="off" maxlength="200"></div>
+    <div class="field"><label for="licEdition">Edice</label>
+    <select id="licEdition"><option>COMMUNITY</option><option>FAMILY</option><option>SCHOOL</option><option>ORGANIZATION</option></select></div>
+    <div class="field"><label for="licProjects">Rozsah projektů</label>
+    <select id="licProjects"><option value="ALL">Všechny projekty (ALL)</option><option value="current">Jen aktuální projekt</option></select></div>
+    <div class="field"><label for="licExpiry">Platnost</label>
+    <select id="licExpiry"><option value="">Bez expirace</option><option value="365">365 dní</option><option value="730">730 dní</option></select></div>
+  </div>
+  <div class="row formactions"><button type="submit" class="primary">Vydat licenci</button></div></form>
+</section>
+
 <section class="panel" id="installationsBox" data-section="licence" hidden>
   <h2>Licenční klíče (instalace) <button type="button" class="chip" data-help-topic="licence">? Licence</button></h2>
   <p class="muted">Aktivní licenční klíče jsou pseudonymní instalace. Neobsahují jméno, adresu, polohu ani údaje dítěte.</p>
@@ -1198,6 +1640,8 @@ ${THEME_HEAD_SCRIPT}
       <input id="apiKeyName" type="text" autocomplete="off" maxlength="120"></div>
       <div class="field"><label for="apiKeyEnv">Prostředí</label>
       <select id="apiKeyEnv"><option value="production">Produkce</option><option value="test">Test</option></select></div>
+      <div class="field"><label for="apiKeyExpiry">Platnost klíče</label>
+      <select id="apiKeyExpiry"><option value="">Bez expirace</option><option value="90">90 dní</option><option value="180">180 dní</option><option value="365">365 dní</option><option value="730">730 dní</option></select></div>
     </div>
     <fieldset style="border:none;margin:0;padding:0">
       <legend style="font-weight:600;color:var(--text2)">Scopes — oprávnění klíče (nejmenší přístup)</legend>
@@ -1210,66 +1654,157 @@ ${THEME_HEAD_SCRIPT}
 </section>
 
 <section class="panel" id="agentTokensBox" data-section="agenttokeny" hidden>
-  <h2>Agentní tokeny konektoru</h2>
+  <h2>Agenti a konektory</h2>
   <p class="muted"><button type="button" class="chip" data-help-topic="konektor-co-je">? Co konektor je</button> <button type="button" class="chip" data-help-topic="konektor-pripojeni">? Připojení krok za krokem</button> <button type="button" class="chip" data-help-topic="konektor-politika">? Politika a tvrdé zákazy</button> <button type="button" class="chip" data-help-topic="konektor-schranka">? Schránka zpráv</button> <button type="button" class="chip" data-help-topic="role-sofie">? Role Sofie</button></p>
-  <p class="muted">Čtvrtá identita pro AI agenta (Sofii) a dobrovolníky s vlastním Muse. Token není projektový API klíč, licence ani přihlášení člověka. Hodnota se ukazuje právě jednou, v databázi je jen hash. Konektor smí jen číst; citlivé přepínače, publikace, správa klíčů a účtů, mazání ani dětská data přes něj nikdy nejdou — server to odmítne i při tvrzeném schválení v chatu.</p>
-  <p id="agentTokensState" role="status" style="font-weight:600">Načítám agentní tokeny…</p>
-  <div id="agentTokensList"></div>
-  <h3>Nový agentní token</h3>
-  <form id="agentTokenForm" class="subform">
-    <div class="formgrid">
-      <div class="field"><label for="agentTokenName">Název (např. sofie)</label>
-      <input id="agentTokenName" type="text" autocomplete="off" maxlength="120" value="sofie"></div>
-      <div class="field"><label for="agentTokenSubject">Subjekt</label>
-      <select id="agentTokenSubject"><option value="agent">AI agent (Sofie)</option><option value="volunteer">Dobrovolník (vlastní token)</option></select></div>
-      <div class="field"><label for="agentTokenSubjectId">ID účtu dobrovolníka (jen dobrovolník)</label>
-      <input id="agentTokenSubjectId" type="text" inputmode="numeric" autocomplete="off"></div>
-      <div class="field"><label for="agentTokenSubjectEmail">E-mail dobrovolníka (jen dobrovolník)</label>
-      <input id="agentTokenSubjectEmail" type="email" autocomplete="off"></div>
-      <div class="field"><label for="agentTokenProjects">Projekty (ID oddělená čárkou, nebo ALL)</label>
-      <input id="agentTokenProjects" type="text" autocomplete="off" value="BEZPECNE_SE_SAMEM"></div>
-      <div class="field"><label for="agentTokenExpiry">Expirace (dní, max. 365)</label>
-      <input id="agentTokenExpiry" type="number" min="1" max="365" value="90"></div>
+  <p class="muted">Čtvrtá identita pro AI agenta (Sofii) a dobrovolníky s vlastním Muse. Token není projektový API klíč, licence ani přihlášení člověka. Hodnota se ukazuje právě jednou při vytvoření nebo rotaci a jen tam jde zkopírovat; v databázi je jen hash a v seznamu se hodnota nikdy nezobrazuje. Dobrovolníka vybíráte ze seznamu — ID ani e-mail se ručně nepíšou, e-mail se po výběru doplní sám a je jen ke čtení.</p>
+  <p class="muted">OAuth ani MCP v této verzi nejsou: patří do samostatné větve 1.20.18, která čeká nezávislý bezpečnostní audit a po něm rebase. Tady proto žádné OAuth tlačítko ani granty nenajdete — připojení běží dál přes agentní token.</p>
+
+  <h3>Přehled</h3>
+  <div class="cards" id="agentOverviewCards" aria-live="polite">
+    <div class="card"><b>…</b><span>Načítám přehled tokenů a schválení…</span></div>
+  </div>
+
+  <div class="agent-section onboarding" id="agentOnboardingSection" data-tabpart="agenti:onboarding">
+    <h3><span class="step" aria-hidden="true">1</span> Onboarding dobrovolníků ke konektoru</h3>
+    <p class="section-lead">Schvaluje jen neomezený administrátor přihlášený e-mailem a heslem. Vyberte dobrovolníka ze seznamu: způsobilost (role, e-smlouva, školení) i preset práv ověří server u backendu Sama. Nezpůsobilí jsou v seznamu označení s důvodem a pro schválení nejdou vybrat. Schválení určuje maximální práva (preset role předzaškrtnutý, zúžení možné, nad preset nejde), projekt jen Bezpečně se Samem, štítek klienta, maximální expiraci tokenu a platnost schválení. Dobrovolník si token vydá sám na stránce Můj Muse konektor; hodnotu vidíte nikdy, jen metadata. Zneplatnění schválení okamžitě zneplatní i jeho samoobslužný token. Vstup pro dobrovolníka i jeho Muse je veřejná stránka /muse (alias /connect).</p>
+    <form id="agentOnboardingForm" class="subform">
+      <div class="vol-picker" id="onboardingPicker">
+        <div class="field"><label for="onboardingPickerSearch">Vyberte dobrovolníka ze seznamu</label>
+        <input id="onboardingPickerSearch" type="search" autocomplete="off" placeholder="Hledat podle jména nebo e-mailu…"></div>
+        <div class="vol-picker-results" id="onboardingPickerResults" role="listbox" aria-label="Výsledky hledání dobrovolníků"></div>
+        <div class="vol-picker-selected" id="onboardingPickerSelected" aria-live="polite"></div>
+      </div>
+      <div class="formgrid">
+        <div class="field"><label for="onboardingClientLabel">Štítek klienta</label>
+        <input id="onboardingClientLabel" type="text" autocomplete="off" maxlength="40" value="Muse" list="agentClientLabels">
+        <datalist id="agentClientLabels"><option value="Muse"></option><option value="ChatGPT"></option><option value="Codex"></option><option value="Gemini"></option></datalist></div>
+        <div class="field"><label for="onboardingAgentName">Název agenta (automaticky, lze upravit)</label>
+        <input id="onboardingAgentName" type="text" autocomplete="off" maxlength="60" placeholder="Vyberte dobrovolníka…">
+        <span class="muted" id="onboardingAgentNamePreview" role="status">Název se vygeneruje z dobrovolníka a klienta.</span></div>
+        <div class="field"><label for="onboardingMaxTokenDays">Max. expirace tokenu (dní)</label>
+        <input id="onboardingMaxTokenDays" type="number" min="1" max="365" value="90"></div>
+        <div class="field"><label for="onboardingApprovalDays">Platnost schválení (dní)</label>
+        <input id="onboardingApprovalDays" type="number" min="1" max="365" value="30"></div>
+      </div>
+      <fieldset style="border:none;margin:0;padding:0">
+        <legend style="font-weight:700;color:var(--text2);font-size:15px">Maximální práva — preset podle role, zúžení možné</legend>
+        <div class="scopechips" id="onboardingScopeChips"></div>
+        <p class="muted" id="onboardingScopesHint">Nejdřív vyberte dobrovolníka; preset práv podle jeho role se předzaškrtne. Práva nad preset jsou vypnutá a server je odmítne. licences:read a admin:write dobrovolník nikdy nedostane.</p>
+      </fieldset>
+      <div class="agent-summary" id="onboardingSummary" aria-live="polite"></div>
+      <div class="row formactions"><button type="submit" class="primary">Schválit onboarding</button></div>
+    </form>
+    <p id="agentOnboardingState" role="status" style="font-weight:600">Načítám schválení onboardingu…</p>
+    <div id="agentOnboardingList"></div>
+  </div>
+
+  <div class="agent-section create" id="agentTokenCreateSection" data-tabpart="agenti:tokeny">
+    <h3><span class="step" aria-hidden="true">2</span> Vytvoření tokenu</h3>
+    <p class="section-lead">Pro Sofii, nebo výjimečně přímo pro dobrovolníka vybraného ze seznamu (běžná cesta dobrovolníka je samoobslužné vydání po schválení výše). Vyberte projekty a práva zaškrtávátky — žádná ručně psaná ID. Vytváří, rotuje a zneplatňuje jen neomezený administrátor.</p>
+    <form id="agentTokenForm" class="subform">
+      <div class="formgrid">
+        <div class="field"><label for="agentTokenName">Název agenta (automaticky, lze upravit)</label>
+        <input id="agentTokenName" type="text" autocomplete="off" maxlength="60" value="sofie">
+        <span class="muted" id="agentTokenNamePreview" role="status">Pro Sofii je výchozí název sofie; druhý aktivní token se stejným názvem server odmítne.</span></div>
+        <div class="field"><label for="agentTokenSubject">Subjekt</label>
+        <select id="agentTokenSubject"><option value="agent">AI agent (Sofie)</option><option value="volunteer">Dobrovolník (vlastní token)</option></select></div>
+        <div class="field"><label for="agentTokenClientLabel">Štítek klienta</label>
+        <input id="agentTokenClientLabel" type="text" autocomplete="off" maxlength="40" value="Muse" list="agentClientLabels"></div>
+        <div class="field"><label for="agentTokenExpiry">Expirace (dní, max. 365)</label>
+        <input id="agentTokenExpiry" type="number" min="1" max="365" value="90"></div>
+      </div>
+      <div class="vol-picker" id="agentTokenPicker" hidden>
+        <div class="field"><label for="agentTokenPickerSearch">Vyberte dobrovolníka ze seznamu</label>
+        <input id="agentTokenPickerSearch" type="search" autocomplete="off" placeholder="Hledat podle jména nebo e-mailu…"></div>
+        <div class="vol-picker-results" id="agentTokenPickerResults" role="listbox" aria-label="Výsledky hledání dobrovolníků"></div>
+        <div class="vol-picker-selected" id="agentTokenPickerSelected" aria-live="polite"></div>
+      </div>
+      <fieldset style="border:none;margin:0;padding:0">
+        <legend style="font-weight:700;color:var(--text2);font-size:15px">Projekty tokenu</legend>
+        <label class="projectcheck allprojects">
+          <input id="agentTokenAllProjects" type="checkbox">
+          <span><span class="pname">Všechny projekty (ALL)</span><br>
+          <span class="pstatus">Včetně projektů založených v budoucnu. Jen pro AI agenta (Sofii); dobrovolník ALL nikdy nedostane.</span></span>
+        </label>
+        <div class="projectchecks" id="agentTokenProjectChecks">
+          <p class="muted">Načítám projekty…</p>
+        </div>
+        <p class="muted" id="agentTokenProjectsHint" role="status">Výchozí je jen Bezpečně se Samem. Zaškrtněte další projekty podle účelu tokenu.</p>
+      </fieldset>
+      <fieldset style="border:none;margin:0;padding:0">
+        <legend style="font-weight:700;color:var(--text2);font-size:15px">Práva tokenu (scopes) — nejmenší přístup</legend>
+        <div class="checkactions">
+          <button type="button" id="agentTokenScopesAll">Vybrat všechna práva</button>
+          <button type="button" id="agentTokenScopesNone">Zrušit výběr</button>
+          <span class="checkcount" id="agentTokenScopesCount" role="status"></span>
+        </div>
+        <div class="scopechips" id="agentTokenScopeChips"></div>
+        <p class="muted" id="agentTokenScopesHint">U dobrovolníka platí průnik práv a jeho RBAC role; token práva nikdy nerozšiřuje a licences:read ani admin:write dobrovolník nedostane. „Vybrat všechna práva“ u dobrovolníka vybere jen práva, která smí mít.</p>
+      </fieldset>
+      <div class="row formactions"><button type="submit" class="primary" id="agentTokenCreateBtn">Vytvořit agentní token</button></div>
+    </form>
+    <div id="agentTokenOnce" hidden></div>
+  </div>
+
+  <div class="agent-section list" id="agentTokenListSection" data-tabpart="agenti:tokeny">
+    <h3><span class="step" aria-hidden="true">3</span> Seznam tokenů</h3>
+    <p class="section-lead">Jen metadata: prefix, práva, projekty a stav, seskupené podle osoby a klienta. Hodnota tokenu se tady nezobrazuje a nejde zkopírovat — ztracený token rotujte, nebo vytvořte nový a starý zneplatněte. Kliknutím na osobu otevřete její detail.</p>
+    <div class="toolbar">
+      <div class="field"><label for="agentTokenSearch">Hledat osobu nebo klienta</label>
+      <input id="agentTokenSearch" type="search" autocomplete="off" placeholder="Jméno, e-mail, název, klient, prefix…"></div>
+      <div class="field"><label for="agentTokenStatusFilter">Stav</label>
+      <select id="agentTokenStatusFilter"><option value="">Všechny stavy</option><option value="active">Aktivní</option><option value="expired">Vypršelé</option><option value="revoked">Zneplatněné</option></select></div>
+      <div class="field"><label for="agentTokenExpiryFilter">Expirace a použití</label>
+      <select id="agentTokenExpiryFilter"><option value="">Vše</option><option value="expiring">Před expirací (do 14 dní)</option><option value="never-used">Nikdy nepoužité aktivní</option></select></div>
     </div>
-    <fieldset style="border:none;margin:0;padding:0">
-      <legend style="font-weight:600;color:var(--text2)">Scopes — jen čtení, nejmenší přístup</legend>
-      <div class="scopechips" id="agentTokenScopeChips"></div>
-      <p class="muted">U dobrovolníka platí průnik scopes a jeho RBAC role; token práva nikdy nerozšiřuje. Vytváří, rotuje a zneplatňuje jen neomezený administrátor.</p>
-    </fieldset>
-    <div class="row formactions"><button type="submit" class="primary" id="agentTokenCreateBtn">Vytvořit agentní token</button></div>
-  </form>
-  <div id="agentTokenOnce" hidden></div>
-  <h3>Politika konektoru</h3>
-  <p class="muted" id="agentPolicyState" role="status">Načítám politiku…</p>
-  <form id="agentPolicyForm" class="subform">
-    <div class="formgrid">
-      <div class="field"><label for="agentPolicyMaxList">Max. položek seznamu</label>
-      <input id="agentPolicyMaxList" type="number" min="1" max="1000"></div>
-      <div class="field"><label for="agentPolicyMaxAudit">Max. řádků auditu</label>
-      <input id="agentPolicyMaxAudit" type="number" min="1" max="1000"></div>
-      <div class="field"><label for="agentPolicySupportBodies">Těla ticketů pro agenta</label>
-      <select id="agentPolicySupportBodies"><option value="false">Ne, jen metadata</option><option value="true">Ano (bez kontaktů)</option></select></div>
-    </div>
-    <p class="muted">Zápis i koncepty přes konektor jsou v této verzi vypnuté a tvrdé zákazy politikou vypnout nejdou. Změna se verzuje a audituje.</p>
-    <div class="row formactions"><button type="submit" class="primary">Uložit politiku</button></div>
-  </form>
-  <h3>Schválení zápisu</h3>
-  <p class="muted">Schválení musí existovat jako záznam tady v Controlu pro konkrétní token, akci, projekt a čas. Tvrzení v chatu nebo v požadavku nestačí. Zápisové operace zatím nejsou implementované, záznamy se připravují dopředu.</p>
-  <div id="agentApprovalsList"></div>
-  <h3>Schránka zpráv pro Muse dobrovolníků</h3>
-  <p class="muted">Control je relé, ne chat mezi Muse: Sofie založí zprávu konkrétnímu dobrovolníkovi s opt-inem, jeho Muse si ji vyzvedne přes vlastní token a může odpovědět. Jen interní projektová komunikace, žádné osobní údaje ani tajemství; zpráva není příkaz k akci mimo politiku.</p>
-  <form id="agentOptinForm" class="subform">
-    <div class="formgrid">
-      <div class="field"><label for="agentOptinSubjectId">ID účtu dobrovolníka</label>
-      <input id="agentOptinSubjectId" type="text" inputmode="numeric" autocomplete="off"></div>
-      <div class="field"><label for="agentOptinEmail">E-mail dobrovolníka</label>
-      <input id="agentOptinEmail" type="email" autocomplete="off"></div>
-      <div class="field"><label for="agentOptinValue">Opt-in schránky</label>
-      <select id="agentOptinValue"><option value="true">Zapnutý</option><option value="false">Vypnutý</option></select></div>
-    </div>
-    <div class="row formactions"><button type="submit" class="primary">Uložit opt-in</button></div>
-  </form>
-  <div id="agentMessagesList"></div>
+    <div id="agentDuplicateNamesWarning" role="alert"></div>
+    <p id="agentTokensState" role="status" style="font-weight:600">Načítám agentní tokeny…</p>
+    <div class="row"><button type="button" id="emergencyRevokeBtn" class="danger">Nouzově zneplatnit všechny agentní tokeny</button></div>
+    <p class="muted">Nouzová revokace okamžitě zneplatní všechny agentní tokeny včetně Sofie; nové pak vydá jen neomezený administrátor.</p>
+    <div id="agentTokensList"></div>
+  </div>
+
+  <div class="agent-section person" id="agentPersonSection" data-tabpart="agenti:tokeny agenti:onboarding agenti:schranka" hidden>
+    <h3><span class="step" aria-hidden="true">4</span> Detail osoby</h3>
+    <div id="agentPersonDetail" aria-live="polite"></div>
+  </div>
+
+  <div class="agent-section policy" id="agentPolicySection" data-tabpart="agenti:politika agenti:schranka">
+    <h3><span class="step" aria-hidden="true">5</span> Politika, schválení a schránka</h3>
+    <h4>Politika konektoru</h4>
+    <p class="muted" id="agentPolicyState" role="status">Načítám politiku…</p>
+    <form id="agentPolicyForm" class="subform">
+      <div class="formgrid">
+        <div class="field"><label for="agentPolicyMaxList">Max. položek seznamu</label>
+        <input id="agentPolicyMaxList" type="number" min="1" max="1000"></div>
+        <div class="field"><label for="agentPolicyMaxAudit">Max. řádků auditu</label>
+        <input id="agentPolicyMaxAudit" type="number" min="1" max="1000"></div>
+        <div class="field"><label for="agentPolicySupportBodies">Těla ticketů pro agenta</label>
+        <select id="agentPolicySupportBodies"><option value="false">Ne, jen metadata</option><option value="true">Ano (bez kontaktů)</option></select></div>
+      </div>
+      <p class="muted">Běžný zápis a koncepty dobrovolníka přes konektor jsou vypnuté; admin zápisy Sofie (admin:write) běží přes zrcadlo admin API a citlivé přepínače jen se schvalovacím záznamem. Správu tokenů, politiky, schválení a opt-inů agent nikdy neprovádí (hard_deny) a tvrdé zákazy politikou vypnout nejdou. Změna politiky se verzuje a audituje a smí ji jen neomezený administrátor přihlášený session.</p>
+      <div class="row formactions"><button type="submit" class="primary">Uložit politiku</button></div>
+    </form>
+    <h4>Schválení zápisu</h4>
+    <p class="muted">Schválení musí existovat jako záznam tady v Controlu pro konkrétní token, akci, projekt a čas. Tvrzení v chatu nebo v požadavku nestačí. Citlivý přepínač přes zrcadlo admin API projde jen s platným záznamem; tvrdě zakázané akce (účty, role, tokeny, politika) nejdou schválit ani záznamem.</p>
+    <div id="agentApprovalsList"></div>
+    <h4>Schránka zpráv pro Muse dobrovolníků</h4>
+    <p class="muted">Control je relé, ne chat mezi Muse: zpráva konkrétnímu dobrovolníkovi s opt-inem se posílá z detailu osoby výše, jeho Muse si ji vyzvedne přes vlastní token a může odpovědět. Jen interní projektová komunikace, žádné osobní údaje ani tajemství; zpráva není příkaz k akci mimo politiku. Opt-in si dobrovolník zapíná sám; tady ho jen evidujete výběrem ze seznamu.</p>
+    <form id="agentOptinForm" class="subform">
+      <div class="vol-picker" id="agentOptinPicker">
+        <div class="field"><label for="agentOptinPickerSearch">Vyberte dobrovolníka ze seznamu</label>
+        <input id="agentOptinPickerSearch" type="search" autocomplete="off" placeholder="Hledat podle jména nebo e-mailu…"></div>
+        <div class="vol-picker-results" id="agentOptinPickerResults" role="listbox" aria-label="Výsledky hledání dobrovolníků"></div>
+        <div class="vol-picker-selected" id="agentOptinPickerSelected" aria-live="polite"></div>
+      </div>
+      <div class="formgrid">
+        <div class="field"><label for="agentOptinValue">Opt-in schránky</label>
+        <select id="agentOptinValue"><option value="true">Zapnutý</option><option value="false">Vypnutý</option></select></div>
+      </div>
+      <div class="row formactions"><button type="submit" class="primary">Uložit opt-in</button></div>
+    </form>
+    <div id="agentMessagesList"></div>
+  </div>
 </section>
 
 <section class="panel" id="volunteersBox" data-section="dobrovolnici" data-project="sam" hidden>
@@ -1324,6 +1859,7 @@ ${THEME_HEAD_SCRIPT}
 <section class="panel" id="ticketsBox" data-section="tickety" data-project="sam" hidden>
   <h2>Tickety a podněty <button type="button" class="chip" data-help-topic="podpora">? Podpora</button></h2>
   <p id="ticketsState" role="status" style="font-weight:600"></p>
+  <div data-tabpart="podpora:tickety podpora:podnety podpora:sablony">
   <h3>Přehled podpory</h3>
   <p class="muted">Jen počty, žádná nová osobní data. Ticket řeší jen ověřený dospělý účet s účinným oprávněním k ticketům; odpověď jde jen dospělému odesílateli přes systém, nikdy dítěti. Žádné dětské profily, hovory ani trezor tu nejsou.</p>
   <div class="cards supportcards" id="supportCards"></div>
@@ -1341,9 +1877,13 @@ ${THEME_HEAD_SCRIPT}
     <button type="submit" class="primary">Hledat</button>
   </form>
   <div id="ticketsList"></div>
+  </div>
+  <div data-tabpart="podpora:sablony">
   <h3>Šablony odpovědí podpory</h3>
   <p class="muted">Předvyplněné texty odpovědí CZ+SK. Vidí a používá je jen účet s oprávněním odpovídat na tickety (tickets.reply) na ploše Aplikace; zakládat, upravovat a archivovat je smí jen vyšší role — tady administrátor Controlu, na ploše Aplikace administrátor dobrovolníků (tickets.templates.manage). Do šablony nepatří žádné osobní údaje, povolené placeholdery jsou jen {{cislo_ticketu}} a {{nazev_aplikace}}. Šablona nic sama neposílá: odpověď odejde až po potvrzení řešitele jen dospělému odesílateli ticketu přes systém, nikdy dítěti. Mutace se auditují bez obsahu šablony.</p>
   <div id="ticketTemplatesBox"></div>
+  </div>
+  <div data-tabpart="podpora:podnety">
   <h3>Podněty rodičů</h3>
   <p class="muted">Veřejně se ukáže jen schválený podnět se souhlasem se zveřejněním, vždy bez kontaktu. Kontakt je vidět jen u čekajících a po rozhodnutí se smaže.</p>
   <form class="toolbar" id="feedbackFilter">
@@ -1354,6 +1894,7 @@ ${THEME_HEAD_SCRIPT}
     <button type="submit" class="primary">Hledat</button>
   </form>
   <div id="feedbackList"></div>
+  </div>
 </section>
 
 <section class="panel" id="statsBox" data-section="statistiky" data-project="sam" hidden>
@@ -1381,7 +1922,7 @@ ${THEME_HEAD_SCRIPT}
     <p class="muted">Editor na ploše Aplikace: koncept → schválení jiným editorem → publikace, kategorie, štítky, plánování, náhled a revize. Vyžaduje oprávnění app.content.write / app.content.publish.</p>
     <div class="row"><a class="btnlink" href="volunteer">Otevřít plochu Aplikace</a></div>
   </div>
-  <div class="item-card">
+  <div class="item-card" data-tabpart="obsah:media obsah:aplikace">
     <div><b>Obrázky a média obsahu</b> <span class="pill">obsluhovatelné</span></div>
     <p class="muted">Knihovna médií na plochách Aplikace i Web: nahrání PNG/JPEG/WebP/GIF do 2 MB, povinný alternativní text, vložení do obsahu a náhledový obrázek.</p>
     <div class="row"><a class="btnlink" href="volunteer">Knihovna médií (Aplikace)</a><a class="btnlink" href="web-admin">Knihovna médií (Web)</a></div>
@@ -1392,10 +1933,10 @@ ${THEME_HEAD_SCRIPT}
   </div>
   <div class="item-card">
     <div><b>Výukové moduly, světy a aktivity</b> <span class="badge pending">zatím nejde z Controlu</span></div>
-    <p class="muted">Katalog modulů, témat a aktivit je součástí balíčku aplikace, bez editačního API. Související funkce (např. volný hovor, synchronizace) se zapínají a vypínají v Přepínačích.</p>
+    <p class="muted">Katalog modulů, témat a aktivit je součástí balíčku aplikace, bez editačního API. Související funkce (např. volný hovor, synchronizace) se zapínají a vypínají v Licence a klíče › Přepínače funkcí.</p>
     <div class="row"><button type="button" data-goto="prepinace">Přepínače funkcí</button></div>
   </div>
-  <div class="item-card">
+  <div class="item-card" data-tabpart="obsah:media obsah:aplikace">
     <div><b>Obrázky aktivit a ilustrace se Samem</b> <span class="badge pending">zatím nejde z Controlu</span></div>
     <p class="muted">Obrázky aktivit jsou součástí balíčku aplikace. Knihovna médií výše slouží jen obsahu (novinky, web), obrázky aktivit přes ni vyměnit nejde.</p>
   </div>
@@ -1416,7 +1957,7 @@ ${THEME_HEAD_SCRIPT}
   </div>
   <div class="item-card">
     <div><b>Tickety a podněty</b> <span class="pill">obsluhovatelné</span></div>
-    <p class="muted">Přehled podpory, stav a mazání ticketů, administrátorské přiřazení oprávněnému řešiteli i schvalování podnětů přímo tady v Controlu; odpověď na ticket vč. vložení šablony podpory a interní poznámka jsou na ploše Aplikace s oprávněním pro tickety a odpověď jde jen dospělému odesílateli přes systém; šablony se spravují tady v sekci Tickety a podněty.</p>
+    <p class="muted">Přehled podpory, stav a mazání ticketů, administrátorské přiřazení oprávněnému řešiteli i schvalování podnětů přímo tady v Controlu; odpověď na ticket vč. vložení šablony podpory a interní poznámka jsou na ploše Aplikace s oprávněním pro tickety a odpověď jde jen dospělému odesílateli přes systém; šablony se spravují tady v Podpoře, záložka Šablony.</p>
     <div class="row"><button type="button" data-goto="tickety">Tickety v Controlu</button><a class="btnlink" href="volunteer">Plocha Aplikace</a></div>
   </div>
   <div class="item-card">
@@ -1584,12 +2125,15 @@ ${THEME_HEAD_SCRIPT}
 </section>
 
 <section class="panel" id="securityBox" data-section="bezpecnost" hidden>
-  <h2>Bezpečnost a audit <button type="button" class="chip" data-help-topic="bezpecnost-identity">? Čtyři identity</button> <button type="button" class="chip" data-help-topic="audit">? Audit</button></h2>
+  <h2>Provoz a audit <button type="button" class="chip" data-help-topic="bezpecnost-identity">? Čtyři identity</button> <button type="button" class="chip" data-help-topic="audit">? Audit</button></h2>
   <p class="muted">Každá mutace v Controlu i na backendu se audituje (kdo, co, nad čím) bez obsahu zpráv, kontaktů a tajemství. Dobrovolník vidí jen svou práci podle oprávnění a žádná role neopravňuje ke kontaktu s dítětem; dětské profily, hovory, sync ani trezor v Controlu nejsou.</p>
+  <div data-tabpart="provoz-audit:bezpecnost">
   <h3>Bezpečnostní přehled citlivých přepínačů</h3>
-  <p class="muted">Potvrzený stav ze serveru pro projekty, na které máte oprávnění: zapnuto/vypnuto, výchozí stav a upozornění, když je citlivá funkce nad výchozím nastavením. Změna jde jen v Přepínačích vybraného projektu po potvrzení s dopady; freeCall, safetyExit ani převod profilů se tímto přehledem nezapínají a verdikt BLOCKED pro veřejnou betu trvá.</p>
+  <p class="muted">Potvrzený stav ze serveru pro projekty, na které máte oprávnění: zapnuto/vypnuto, výchozí stav a upozornění, když je citlivá funkce nad výchozím nastavením. Změna jde jen v Licence a klíče › Přepínače funkcí vybraného projektu po potvrzení s dopady; freeCall, safetyExit ani převod profilů se tímto přehledem nezapínají a verdikt BLOCKED pro veřejnou betu trvá.</p>
   <div id="sensitiveSummary"></div>
   <div id="sensitiveFeatures"></div>
+  </div>
+  <div data-tabpart="provoz-audit:audit">
   <h3>Audit Controlu</h3>
   <form class="toolbar" id="controlAuditFilter">
     <div class="field"><label for="controlAuditAction">Akce obsahuje</label>
@@ -1613,16 +2157,20 @@ ${THEME_HEAD_SCRIPT}
   </form>
   <ul class="audit" id="backendAuditList"></ul>
   </div>
+  </div>
 </section>
 
 <section class="panel" id="settingsBox" data-section="nastaveni" hidden>
-  <h2>Nastavení systému <button type="button" class="chip" data-help-topic="nastaveni-systemu">? Pozvánky a retence</button> <button type="button" class="chip" data-help-topic="ucet-session">? Můj účet</button></h2>
-  <p class="muted">Globální nastavení pro všechny projekty: admin účty, pozvánky, oprávnění k projektům a váš účet. Nový projekt se zakládá na hlavní stránce u výběru projektu. Nastavení backendu Bezpečně se Samem se ukazuje jen v projektu Bezpečně se Samem.</p>
-  <div id="samSettingsWrap" hidden>
+  <h2>Nastavení <button type="button" class="chip" data-help-topic="nastaveni-systemu">? Pozvánky a retence</button> <button type="button" class="chip" data-help-topic="ucet-session">? Můj účet</button></h2>
+  <p class="muted">Globální nastavení pro všechny projekty: admin účty, pozvánky, oprávnění k projektům a váš účet. Nový projekt se zakládá v sekci Projekty. Nastavení backendu Bezpečně se Samem je v Licence a klíče › Nastavení backendu projektu Bezpečně se Samem.</p>
+  <div id="samSettingsWrap" data-tabpart="integrace:backend nastaveni:retence" hidden>
+  <div data-tabpart="integrace:backend">
   <h3>Nastavení backendu Bezpečně se Samem</h3>
-  <p class="muted">Stav konfigurace jen jako „nastaveno / nenastaveno“ — hodnoty tajemství se nikdy nezobrazují. Přepínače funkcí se mění v sekci Přepínače, limity profilů v sekci Licence.</p>
+  <p class="muted">Stav konfigurace jen jako „nastaveno / nenastaveno“ — hodnoty tajemství se nikdy nezobrazují. Přepínače funkcí se mění v Licence a klíče › Přepínače funkcí, limity profilů v Licence a klíče › Licence.</p>
   <p id="settingsState" role="status" style="font-weight:600"></p>
   <div id="settingsList"></div>
+  </div>
+  <div data-tabpart="nastaveni:retence">
   <h3>Retence</h3>
   <div id="retentionList"></div>
   <div class="row" style="margin-top:12px">
@@ -1630,6 +2178,8 @@ ${THEME_HEAD_SCRIPT}
   </div>
   <p class="muted">Úklid smaže jen záznamy po době retence (podněty, tickety, události, audit a další podle pravidel) a zapíše se do auditu. Před spuštěním se zeptá na potvrzení.</p>
   </div>
+  </div>
+  <div data-tabpart="nastaveni:system">
   <h3>Přehled rolí a oprávnění</h3>
   <p class="muted">RBAC a nejmenší přístup jsou výchozí pro všechny projekty. Server oprávnění vynucuje při každém požadavku, ne jen v tomto rozhraní; každá mutace je v auditu.</p>
   <div class="rolesgrid" id="rolesOverview">
@@ -1638,6 +2188,8 @@ ${THEME_HEAD_SCRIPT}
     <div class="rolecard"><h4>Dobrovolník (Bezpečně se Samem)</h4><p>Není administrátor Controlu. Pracovní plocha jen podle role a individuálních oprávnění z backendu Sama; přepínače, licence ani admin účty nevidí. Žádná role neopravňuje ke kontaktu s dítětem.</p></div>
     <div class="rolecard"><h4>Uživatel Bezpečně se Samem</h4><p>Účet dospělého v aplikaci; do Controlu nemá přístup. Dětské profily, hovory ani trezor se v Controlu nezobrazují.</p></div>
   </div>
+  </div>
+  <div data-tabpart="nastaveni:admin-ucty">
   <h3>Admin účty a oprávnění k projektům</h3>
   <p class="muted">Účet má buď přístup ke všem projektům, nebo jen k vybraným; server to vynucuje při každém požadavku a změna platí okamžitě i pro běžící session. Spravuje jen neomezený administrátor, vlastní oprávnění si změnit nemůžete a posledního neomezeného administrátora nejde omezit. Nový účet vzniká pozvánkou níže; veřejná registrace není a CLI na serveru zůstává jen nouzová cesta.</p>
   <p id="adminAccountsState" role="status" style="font-weight:600"></p>
@@ -1681,6 +2233,8 @@ ${THEME_HEAD_SCRIPT}
   </div>
   <h4>Čekající a minulé pozvánky</h4>
   <div id="invitesList"></div>
+  </div>
+  <div data-tabpart="nastaveni:muj-ucet">
   <h3>Účet administrátora</h3>
   <p class="muted">Změna hesla a session vašeho účtu Controlu. Heslo se nikam neukládá v čitelné podobě a do auditu se zapisuje jen to, že ke změně došlo. Po změně hesla se ostatní session odhlásí.</p>
   <p id="accountState" role="status" style="font-weight:600"></p>
@@ -1704,6 +2258,7 @@ ${THEME_HEAD_SCRIPT}
   <ul class="sessionlist" id="accountSessions"></ul>
   <div class="row" style="margin-top:12px">
     <button type="button" class="danger" id="revokeOtherSessions">Odhlásit ostatní session</button>
+  </div>
   </div>
 </section>
 <section class="panel" id="helpBox" data-section="napoveda" data-ready="1" hidden>
@@ -1745,17 +2300,12 @@ ${THEME_HEAD_SCRIPT}
   <p class="muted" style="margin:8px 0 0;font-size:.88rem">Šipky nahoru/dolů vybírají, Enter otevře zvýrazněný výsledek. Esc zavře. Hledají se projekty, sekce, akce a nápověda, ne osobní údaje.</p>
   <ul class="searchresults" id="paletteResults" aria-live="polite"></ul>
 </dialog>
-<nav class="bottomnav" aria-label="Hlavní sekce">
-  <button type="button" data-category="projekty" data-nav="home"><span class="ico" aria-hidden="true">▦</span>Projekty</button>
-  <button type="button" data-category="provoz" data-nav="home"><span class="ico" aria-hidden="true">●</span>Provoz</button>
-  <button type="button" data-category="bezpecnost" data-nav="home"><span class="ico" aria-hidden="true">⛨</span>Bezpečnost</button>
-  <button type="button" data-category="nastaveni" data-nav="home"><span class="ico" aria-hidden="true">⚙</span>Nastavení</button>
-  <button type="button" data-category="prehled" data-nav="project" hidden><span class="ico" aria-hidden="true">⌂</span>Nástěnka</button>
-  <button type="button" data-category="prepinace" data-nav="project" hidden><span class="ico" aria-hidden="true">⚙</span>Funkce</button>
-  <button type="button" data-category="licence" data-nav="project" hidden><span class="ico" aria-hidden="true">▤</span>Licence</button>
-  <button type="button" data-category="dobrovolnici" data-nav="sam" hidden aria-label="Dobrovolníci"><span class="ico" aria-hidden="true">☺</span>Tým</button>
-  <button type="button" data-category="menu" data-nav="nonsam" hidden><span class="ico" aria-hidden="true">☰</span>Menu webu</button>
-  <button type="button" id="bottomMenuBtn" aria-expanded="false" aria-controls="drawer"><span class="ico" aria-hidden="true">☰</span>Menu</button>
+<nav class="bottomnav" aria-label="Hlavní navigace">
+  <button type="button" data-bottom="prehled"><span class="pill"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg></span></span><span class="blabel">Přehled</span><span class="bbadge" id="bottomAttentionBadge" hidden>0</span></button>
+  <button type="button" data-bottom="projekty"><span class="pill"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg></span></span><span class="blabel">Projekty</span></button>
+  <button type="button" data-bottom="hledat" class="center" aria-label="Hledat v Controlu"><span class="pill"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg></span></span><span class="blabel">Hledat</span></button>
+  <button type="button" data-bottom="projekt" id="bottomProjectBtn" aria-label="Aktuální projekt"><span class="pill"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="7" cy="8" r="2.2"/><circle cx="12" cy="6" r="2.2"/><circle cx="17" cy="8" r="2.2"/><path d="M12 11c3.2 0 6 2.6 6 5.4 0 2-1.6 3.1-3.6 2.7-1.5-.3-3.3-.3-4.8 0C7.6 19.5 6 18.4 6 16.4 6 13.6 8.8 11 12 11z"/></svg></span></span><span class="blabel" id="bottomProjectLabel">Projekt</span></button>
+  <button type="button" data-bottom="menu" id="bottomMenuBtn" aria-expanded="false" aria-controls="drawer"><span class="pill"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span></span><span class="blabel">Menu</span></button>
 </nav>
 </div>
 
@@ -1765,6 +2315,7 @@ var base = location.pathname.replace(/\\/admin\\/?$/, "/");
 var msg = document.getElementById("msg");
 var csrfToken = null; // z /v1/admin/session, jen v paměti stránky
 var HELP_TOPICS = ${JSON.stringify(HELP_TOPICS)};
+var ROZVRZENI = ${ROZVRZENI_JSON};
 var CHANGELOG = ${JSON.stringify(CHANGELOG)};
 
 function setMsg(text, cls) { msg.textContent = text; msg.className = cls || ""; }
@@ -1895,6 +2446,93 @@ function projectMatchesFilter(prod, query, status) {
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   return !q || projectSearchText(prod).includes(q);
 }
+var projectView = "vse";
+var projectPage = 1;
+var projectSelected = {};
+function projectAttentionIds() {
+  var ids = {};
+  try {
+    attentionItems().forEach(function (i) { if (i.projectId) ids[i.projectId] = true; });
+  } catch (e) {}
+  return ids;
+}
+function renderProjectTable(visible, statsById) {
+  var body = document.getElementById("projectTableBody");
+  var pager = document.getElementById("projectPagination");
+  if (!body || !pager) return;
+  body.textContent = ""; pager.textContent = "";
+  var perPage = 10;
+  var pages = Math.max(1, Math.ceil(visible.length / perPage));
+  if (projectPage > pages) projectPage = pages;
+  var slice = visible.slice((projectPage - 1) * perPage, projectPage * perPage);
+  slice.forEach(function (prod) {
+    var stats = statsById[prod.productId] || {};
+    var on = (prod.features || []).filter(function (x) { return x.enabled; }).length;
+    var tr = el("tr");
+    var tdCheck = el("td");
+    var check = document.createElement("input");
+    check.type = "checkbox";
+    check.checked = Boolean(projectSelected[prod.productId]);
+    check.setAttribute("aria-label", "Vybrat projekt " + prod.name + " pro hromadnou akci");
+    check.addEventListener("change", function () {
+      if (check.checked) projectSelected[prod.productId] = true;
+      else delete projectSelected[prod.productId];
+      renderBulkState();
+    });
+    tdCheck.appendChild(check); tr.appendChild(tdCheck);
+    var tdName = el("td");
+    tdName.appendChild(el("b", prod.name));
+    tdName.appendChild(el("div", prod.productId, "muted"));
+    tr.appendChild(tdName);
+    tr.appendChild(el("td", prod.status === "archived" ? "archivovaný" :
+      prod.status === "prepared" ? "připravujeme" : "aktivní"));
+    tr.appendChild(el("td", String(stats.installationsTotal == null ? "—" : stats.installationsTotal)));
+    tr.appendChild(el("td", on + "/" + (prod.features || []).length));
+    tr.appendChild(el("td", connectionState(stats).label));
+    var tdAct = el("td");
+    var row = el("div", null, "row");
+    var open = el("button", prod.status === "archived" ? "Archivovaný" : "Otevřít", "primary");
+    open.type = "button"; open.disabled = prod.status === "archived";
+    if (open.disabled) open.title = "Archivovaný projekt nejde otevřít; obnovení je v detailu.";
+    open.addEventListener("click", function () { openProject(prod.productId); });
+    row.appendChild(open);
+    row.appendChild(detailButton("Detail", function () { openProjectDetail(prod); }));
+    tdAct.appendChild(row); tr.appendChild(tdAct);
+    body.appendChild(tr);
+  });
+  if (!slice.length) {
+    var tr2 = el("tr");
+    var td2 = el("td", "Žádný projekt neodpovídá pohledu a hledání.");
+    td2.colSpan = 7; tr2.appendChild(td2); body.appendChild(tr2);
+  }
+  var prev = el("button", "← Předchozí"); prev.type = "button";
+  prev.disabled = projectPage <= 1;
+  prev.addEventListener("click", function () { projectPage--; renderProjectCards(); });
+  var next = el("button", "Další →"); next.type = "button";
+  next.disabled = projectPage >= pages;
+  next.addEventListener("click", function () { projectPage++; renderProjectCards(); });
+  pager.appendChild(prev);
+  pager.appendChild(el("span", "Stránka " + projectPage + " z " + pages +
+    " · projektů " + visible.length));
+  pager.appendChild(next);
+  renderBulkState();
+}
+function renderBulkState() {
+  var state = document.getElementById("projectBulkState");
+  var btn = document.getElementById("projectBulkPreview");
+  var count = Object.keys(projectSelected).length;
+  if (state) {
+    state.textContent = ownScope !== "all"
+      ? "Hromadné akce smí jen neomezený administrátor; váš účet je omezený, proto jsou vypnuté."
+      : count ? "Vybráno projektů: " + count + "."
+      : "Hromadné akce: zaškrtněte projekty v tabulce.";
+  }
+  if (btn) {
+    btn.disabled = ownScope !== "all" || !count;
+    btn.title = ownScope !== "all"
+      ? "Hromadné akce smí jen neomezený administrátor." : "";
+  }
+}
 function renderProjectCards() {
   var box = document.getElementById("projectCards");
   var state = document.getElementById("projectsState");
@@ -1905,13 +2543,19 @@ function renderProjectCards() {
   if (!products.length) {
     state.textContent = "Zatím žádný projekt, na který byste měli oprávnění. Nový projekt založí neomezený administrátor formulářem níže; pozvaný účet bez projektu žádný projekt nevidí, dokud mu ho správce nepřidá.";
     state.className = "warn";
+    renderProjectTable([], {});
     return;
   }
   var searchEl = document.getElementById("projectSearch");
   var statusEl = document.getElementById("projectStatusFilter");
+  var attentionIds = projectAttentionIds();
   var visible = products.filter(function (prod) {
-    return projectMatchesFilter(prod,
-      searchEl ? searchEl.value : "", statusEl ? statusEl.value : "");
+    if (!projectMatchesFilter(prod,
+      searchEl ? searchEl.value : "", statusEl ? statusEl.value : "")) return false;
+    if (projectView === "aktivni") return !prod.status || prod.status === "active";
+    if (projectView === "pripravujeme") return prod.status === "prepared";
+    if (projectView === "pozornost") return Boolean(attentionIds[prod.productId]);
+    return true;
   });
   var favs = favoriteProjects(); var recent = recentProjects();
   // Desítky projektů: statistiky a oblíbené přes Map/Set místo
@@ -1940,6 +2584,7 @@ function renderProjectCards() {
     box.appendChild(el("p",
       "Žádný projekt neodpovídá hledání a filtru stavu. Zkuste jiný text nebo všechny stavy.",
       "muted"));
+    renderProjectTable([], statsById);
     return;
   }
   var fragment = document.createDocumentFragment();
@@ -1996,6 +2641,7 @@ function renderProjectCards() {
     fragment.appendChild(card);
   });
   box.appendChild(fragment);
+  renderProjectTable(visible, statsById);
 }
 
 function applyConfirmedFeature(productId, feature) {
@@ -2166,7 +2812,7 @@ function renderFeatures() {
   var box = document.getElementById("features");
   box.textContent = "";
   if (!currentProject) {
-    box.appendChild(el("p", "Nejdřív vyberte projekt na hlavní stránce.", "muted"));
+    box.appendChild(el("p", "Nejdřív vyberte projekt v sekci Projekty nebo přepínačem nahoře.", "muted"));
   }
   products.filter(function (p) { return p.productId === currentProject; })
     .forEach(function (p) {
@@ -3173,125 +3819,364 @@ function openFeedbackDetail(f) {
   });
 }
 
-// ---- Dvoustupňové ovládání (Jiří 15. 12. 2026 20:50) ----
-// Hlavní stránka Controlu je výběr projektu + tlačítka na
-// globální nastavení pro všechny projekty. Po výběru projektu
-// se ukazuje samostatné ovládání jen toho projektu; sekce
-// navázané na backend Sama jen pro projekt Bezpečně se Samem.
-// Globální sekce (bezpečnost/audit, nastavení systému) jdou
-// otevřít z hlavní stránky i z projektu, projektový kontext
-// se tím nemaže.
+// ---- Pevné menu a kontext (1.20.21, etapy 1–3) ----
+// Jedno menu všude stejně: Globální (Přehled, Projekty, Agenti
+// a konektory, Provoz a audit, Nastavení) + Projekt (Nástěnka,
+// Obsah, Lidé a role, Podpora, Licence a klíče). Sloučená
+// témata jsou záložky uvnitř sekce. Staré hash odkazy se
+// přesměrují podle mapy; API ani oprávnění se nemění.
 var SAM_PROJECT = "BEZPECNE_SE_SAMEM";
 var currentProject = "";
 try { currentProject = localStorage.getItem("synthesis-control-project") || ""; } catch (e) {}
-var CATEGORIES = ["projekty", "prehled", "prepinace", "licence", "dobrovolnici", "uzivatele", "tickety", "statistiky", "obsah", "web", "menu", "presmerovani", "apiklice", "provoz", "bezpecnost", "agenttokeny", "nastaveni", "napoveda"];
-var GLOBAL_CATEGORIES = ["provoz", "bezpecnost", "agenttokeny", "nastaveni", "napoveda"];
+var GLOBAL_MENU = ROZVRZENI.global;
+var PROJECT_MENU = ROZVRZENI.project;
+var OLD_HASH = ROZVRZENI.oldHash;
+var ALL_MENU = GLOBAL_MENU.concat(PROJECT_MENU);
+var CATEGORIES = ["projekty", "rozcestnik", "prehled", "prepinace", "licence", "dobrovolnici", "uzivatele", "tickety", "statistiky", "obsah", "web", "menu", "presmerovani", "apiklice", "provoz", "bezpecnost", "agenttokeny", "nastaveni", "napoveda"];
+var GLOBAL_CATEGORIES = ["rozcestnik", "provoz", "bezpecnost", "agenttokeny", "nastaveni", "napoveda"];
 var SAM_CATEGORIES = ["dobrovolnici", "uzivatele", "tickety", "statistiky", "obsah", "web"];
-var CATEGORY_LABELS = {
-  projekty: "Projekty (weby)", prehled: "Nástěnka",
-  prepinace: "Funkce a přepínače",
-  licence: "Licence a instalace", dobrovolnici: "Dobrovolníci",
-  uzivatele: "Uživatelé a role",
-  tickety: "Podpora: tickety a podněty", statistiky: "Statistiky",
-  obsah: "Obsah a aplikace", web: "Stránky a média webu", menu: "Menu webu",
-  presmerovani: "Přesměrování", apiklice: "Synthesis API klíče", provoz: "Provoz a stav služeb",
-  bezpecnost: "Bezpečnost a audit", agenttokeny: "Agentní tokeny konektoru",
-  nastaveni: "Nastavení systému", napoveda: "Nápověda"
-};
-var viewMode = "home"; // "home" = výběr projektu, "project" = ovládání projektu
+var viewMode = "home";
+var currentSection = "prehled";
+var currentTab = "";
 var currentCategory = "projekty";
 function samProjectActive() { return currentProject === SAM_PROJECT; }
 function projectName(productId) {
   var p = products.filter(function (x) { return x.productId === productId; })[0];
   return p ? p.name : productId;
 }
+function menuSection(id) {
+  return ALL_MENU.filter(function (x) { return x.id === id; })[0] || null;
+}
+function menuTab(sectionId, tabId) {
+  var sec = menuSection(sectionId);
+  if (!sec) return null;
+  return sec.tabs.filter(function (t) { return t.id === tabId; })[0] || null;
+}
+function isGlobalSection(id) {
+  return GLOBAL_MENU.some(function (x) { return x.id === id; });
+}
+function defaultTabOf(sectionId) {
+  var sec = menuSection(sectionId);
+  return sec && sec.tabs.length ? sec.tabs[0].id : "";
+}
+function panelCategory(sectionId, tabId) {
+  if (sectionId === "prehled") return "projekty";
+  var t = menuTab(sectionId, tabId);
+  return t ? t.panel : sectionId;
+}
+// Panely pro sekci+záložku (stávající panely, nic nemizí).
+function panelsFor(sectionId, tabId) {
+  var key = sectionId + "/" + tabId;
+  var map = {
+    "prehled/": ["globalOverview"],
+    "projekty/seznam": ["projectsHome"],
+    "projekty/rozcestnik": ["directoryBox", "storeBox"],
+    "agenti/tokeny": ["agentTokensBox"],
+    "agenti/onboarding": ["agentTokensBox"],
+    "agenti/politika": ["agentTokensBox"],
+    "agenti/schranka": ["agentTokensBox"],
+    "provoz-audit/stav": ["operationsBox"],
+    "provoz-audit/bezpecnost": ["securityBox"],
+    "provoz-audit/audit": ["securityBox"],
+    "nastaveni/system": ["settingsBox"],
+    "nastaveni/admin-ucty": ["settingsBox"],
+    "nastaveni/retence": ["settingsBox"],
+    "nastaveni/muj-ucet": ["settingsBox"],
+    "nastaveni/napoveda": ["helpBox"],
+    "nastenka/prehled": ["overview"],
+    "nastenka/statistiky": ["statsBox"],
+    "obsah/stranky": ["webBox"],
+    "obsah/aplikace": ["contentBox"],
+    "obsah/menu": ["menuBox"],
+    "obsah/presmerovani": ["redirectsBox"],
+    "obsah/media": ["contentBox"],
+    "lide/dobrovolnici": ["volunteersBox"],
+    "lide/uzivatele": ["usersBox"],
+    "podpora/tickety": ["ticketsBox"],
+    "podpora/podnety": ["ticketsBox"],
+    "podpora/sablony": ["ticketsBox"],
+    "moduly/licence": ["synthesisLicencesBox", "samLicensesBox"],
+    "moduly/instalace": ["installationsBox"],
+    "moduly/prepinace": ["featuresBox"],
+    "integrace/api-klice": ["apiKeysBox"],
+    "integrace/backend": ["settingsBox"]
+  };
+  return map[key] || [];
+}
+function tabIsUnavailable(sectionId, tabId) {
+  var t = menuTab(sectionId, tabId);
+  if (sectionId === "moduly" && tabId === "licence" && !samProjectActive()) return true;
+  return Boolean(t && t.samOnly && !samProjectActive());
+}
+function resolveTarget(name, tabArg) {
+  // Nový tvar sekce/záložka, nová sekce, nebo stará kategorie.
+  if (!name) return { section: "prehled", tab: "" };
+  if (String(name).indexOf("/") > 0) {
+    var parts = String(name).split("/");
+    return { section: parts[0], tab: parts[1] || defaultTabOf(parts[0]) };
+  }
+  if (!tabArg && OLD_HASH[name]) {
+    return { section: OLD_HASH[name].section, tab: OLD_HASH[name].tab };
+  }
+  if (menuSection(name)) {
+    return { section: name, tab: tabArg || defaultTabOf(name) };
+  }
+  if (name === "heslo") return { section: "nastaveni", tab: "muj-ucet" };
+  return { section: "prehled", tab: "" };
+}
+function attentionTotal() {
+  try {
+    return attentionItems().reduce(function (sum, i) { return sum + i.count; }, 0);
+  } catch (e) { return 0; }
+}
+function attentionBySection() {
+  var counts = {};
+  try {
+    attentionItems().forEach(function (i) {
+      var t = resolveTarget(i.category);
+      counts[t.section] = (counts[t.section] || 0) + i.count;
+    });
+  } catch (e) {}
+  return counts;
+}
+function shortProjectLabel(name) {
+  if (!name) return "Projekt";
+  if (name === "Bezpečně se Samem") return "Sam";
+  var first = String(name).split(/\s+/)[0];
+  return first.length > 10 ? first.slice(0, 9) + "…" : first;
+}
 function renderNav() {
-  document.querySelectorAll("[data-nav]").forEach(function (n) {
-    var scope = n.dataset.nav;
-    n.hidden = scope === "home" ? viewMode !== "home"
-      : scope === "project" ? viewMode !== "project"
-      : scope === "sam" ? !(viewMode === "project" && samProjectActive())
-      : scope === "nonsam" ? !(viewMode === "project" && !samProjectActive())
-      : false;
+  var inProject = Boolean(currentProject);
+  var pname = inProject ? projectName(currentProject) : "";
+  var counts = attentionBySection();
+  // Položky bez oprávnění se nezobrazí (jen oprávnění, ne kontext).
+  document.querySelectorAll("[data-perm]").forEach(function (n) {
+    n.hidden = ownScope !== "all";
   });
-  var bottom = document.querySelector(".bottomnav");
-  if (bottom) {
-    var visible = Array.prototype.filter.call(bottom.children, function (b) {
-      return !b.hidden;
-    }).length;
-    bottom.style.gridTemplateColumns = "repeat(" + Math.max(visible, 1) + ",1fr)";
-  }
-  var inProject = viewMode === "project" && Boolean(currentProject);
-  var isGlobal = GLOBAL_CATEGORIES.indexOf(currentCategory) >= 0;
-  var sep = document.getElementById("breadcrumbSep");
-  var here = document.getElementById("breadcrumbProject");
-  if (sep) sep.hidden = !(inProject || isGlobal);
-  if (here) {
-    here.hidden = !(inProject || isGlobal);
-    here.textContent = inProject ? projectName(currentProject)
-      : isGlobal ? "Globální nastavení" : "";
-  }
-  var sep2 = document.getElementById("breadcrumbSep2");
-  var section = document.getElementById("breadcrumbSection");
-  var showSection = currentCategory !== "projekty" && (inProject || isGlobal);
-  if (sep2) sep2.hidden = !showSection;
-  if (section) {
-    section.hidden = !showSection;
-    section.textContent = showSection
-      ? (CATEGORY_LABELS[currentCategory] || currentCategory) : "";
-  }
+  document.querySelectorAll("[data-section-link]").forEach(function (b) {
+    var sec = b.dataset.sectionLink;
+    var isTab = b.hasAttribute("data-tab-link");
+    var active = isTab
+      ? (sec === currentSection && b.dataset.tabLink === currentTab)
+      : sec === currentSection;
+    if (active) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+    if (!isTab) b.setAttribute("aria-expanded", sec === currentSection ? "true" : "false");
+    var grey = false;
+    if (isTab) {
+      var t = menuTab(sec, b.dataset.tabLink);
+      grey = Boolean(t && t.samOnly && inProject && !samProjectActive());
+    }
+    b.classList.toggle("greyed", grey);
+  });
+  document.querySelectorAll("[data-submenu]").forEach(function (n) {
+    n.hidden = n.dataset.submenu !== currentSection;
+  });
+  document.querySelectorAll("[data-badge-for]").forEach(function (n) {
+    var c = counts[n.dataset.badgeFor] || 0;
+    n.hidden = !c;
+    n.textContent = c ? String(c) : "";
+  });
   var navName = document.getElementById("navProjectName");
+  if (navName) navName.textContent = inProject ? pname : "nevybrán";
   var navId = document.getElementById("navProjectId");
-  if (navName) navName.textContent = inProject ? projectName(currentProject) : "";
-  if (navId) navId.textContent = inProject ? currentProject : "";
+  if (navId) navId.textContent = inProject ? currentProject : "Vyberte projekt v sekci Projekty nebo přepínačem nahoře.";
+  var surface = document.getElementById("surfaceNav");
+  if (surface) surface.hidden = !samProjectActive();
+  var ctx = document.getElementById("adminContext");
+  if (ctx) ctx.textContent = isGlobalSection(currentSection)
+    ? "Globální" : "Projekt: " + (pname || "nevybrán");
+  var swName = document.getElementById("projectSwitcherName");
+  if (swName) swName.textContent = inProject ? pname : "Globální";
+  // Drobečky: Globální › sekce / <projekt> › sekce › záložka
+  var sec = menuSection(currentSection);
+  var root = document.getElementById("breadcrumbRoot");
+  if (root) root.textContent = isGlobalSection(currentSection) ? "Globální" : (pname || "Projekt");
+  var bsec = document.getElementById("breadcrumbSection");
+  if (bsec) bsec.textContent = sec ? sec.label : currentSection;
+  var t = menuTab(currentSection, currentTab);
+  var btab = document.getElementById("breadcrumbTab");
+  var bsep = document.getElementById("breadcrumbTabSep");
+  var showTab = Boolean(t && sec && sec.tabs.length > 1);
+  if (btab) { btab.hidden = !showTab; btab.textContent = showTab ? t.label : ""; }
+  if (bsep) bsep.hidden = !showTab;
   var title = document.getElementById("overviewTitle");
-  if (title) title.textContent = inProject
-    ? "Nástěnka projektu " + projectName(currentProject) : "Nástěnka projektu";
-  var adminContext = document.getElementById("adminContext");
-  if (adminContext) adminContext.textContent = inProject
-    ? projectName(currentProject) : "Síťová administrace";
+  if (title && inProject) {
+    var chip = title.querySelector("[data-help-topic]");
+    title.textContent = "Nástěnka projektu " + pname + " ";
+    if (chip) title.appendChild(chip);
+  }
   var samExtra = document.getElementById("samOverviewExtra");
   if (samExtra) samExtra.hidden = !samProjectActive();
   var samLinks = document.getElementById("samQuicklinks");
   if (samLinks) samLinks.hidden = !samProjectActive();
   var backendAudit = document.getElementById("backendAuditWrap");
-  if (backendAudit) backendAudit.hidden = !samProjectActive();
-  var samSettings = document.getElementById("samSettingsWrap");
-  if (samSettings) samSettings.hidden = !samProjectActive();
+  if (backendAudit) backendAudit.hidden = !samProjectActive() || currentTab !== "audit";
   ["menuProjectLabel", "redirectProjectLabel"].forEach(function (id) {
     var n = document.getElementById(id);
-    if (n) n.textContent = currentProject ? projectName(currentProject) : "—";
+    if (n) n.textContent = currentProject ? pname : "—";
+  });
+  renderSectionTabs();
+  renderBottomNav();
+  renderRecentProjects();
+}
+function renderSectionTabs() {
+  // 1.20.22: zalozky jsou jen v levem menu (podmenu sekce),
+  // nahore se neopakuji.
+  var bar = document.getElementById("sectionTabs");
+  if (!bar) return;
+  bar.hidden = true; bar.textContent = ""; return;
+  var sec = menuSection(currentSection);
+  bar.textContent = "";
+  if (!sec || sec.tabs.length < 2) { bar.hidden = true; return; }
+  bar.hidden = false;
+  sec.tabs.forEach(function (t) {
+    if (t.perm && ownScope !== "all") return;
+    var b = el("button", t.label);
+    b.type = "button";
+    b.dataset.tab = t.id;
+    if (t.id === currentTab) b.setAttribute("aria-current", "page");
+    if (tabIsUnavailable(currentSection, t.id) && currentProject) {
+      b.classList.add("greyed");
+      b.title = "Tuhle část má jen projekt Bezpečně se Samem.";
+    }
+    b.addEventListener("click", function () {
+      showCategory(currentSection, false, t.id);
+      window.scrollTo(0, 0);
+    });
+    bar.appendChild(b);
   });
 }
-function showCategory(name, keepHash) {
-  if (CATEGORIES.indexOf(name) < 0) name = "projekty";
-  if (name !== "projekty" && GLOBAL_CATEGORIES.indexOf(name) < 0) {
-    // Projektová sekce bez vybraného projektu neexistuje:
-    // hlavní stránka je výběr projektu.
-    if (!currentProject) name = "projekty";
-    else if (SAM_CATEGORIES.indexOf(name) >= 0 && !samProjectActive()) name = "prehled";
-    else viewMode = "project";
+function renderBottomNav() {
+  var total = attentionTotal();
+  var badge = document.getElementById("bottomAttentionBadge");
+  if (badge) { badge.hidden = !total; badge.textContent = String(total); }
+  var label = document.getElementById("bottomProjectLabel");
+  var pname = currentProject ? projectName(currentProject) : "";
+  if (label) label.textContent = shortProjectLabel(pname);
+  var pbtn = document.getElementById("bottomProjectBtn");
+  if (pbtn) pbtn.setAttribute("aria-label",
+    pname ? "Aktuální projekt " + pname : "Aktuální projekt, zatím nevybrán");
+  var active = currentSection === "prehled" ? "prehled"
+    : currentSection === "projekty" ? "projekty"
+    : !isGlobalSection(currentSection) ? "projekt" : "menu";
+  document.querySelectorAll("[data-bottom]").forEach(function (b) {
+    if (b.dataset.bottom === active) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  });
+}
+function renderRecentProjects() {
+  var row = document.getElementById("recentProjectsRow");
+  if (!row) return;
+  row.textContent = "";
+  var recent = recentProjects()
+    .map(function (id) { return products.filter(function (p) { return p.productId === id; })[0]; })
+    .filter(Boolean).slice(0, 6);
+  if (!recent.length) {
+    row.appendChild(el("span", "Zatím žádný nedávno otevřený projekt.", "muted"));
+    return;
   }
-  if (name === "projekty") viewMode = "home";
-  currentCategory = name;
+  recent.forEach(function (p) {
+    var b = el("button", p.name);
+    b.type = "button";
+    b.addEventListener("click", function () { openProject(p.productId); });
+    row.appendChild(b);
+  });
+}
+function showCategory(name, keepHash, tabArg) {
+  // Opakované vykreslení po načtení dat drží sekci i záložku.
+  if (keepHash && name === currentCategory && currentSection) {
+    name = currentSection; tabArg = currentTab;
+  }
+  var target = resolveTarget(name, tabArg);
+  var section = target.section;
+  var tab = target.tab || defaultTabOf(section);
+  if (!menuSection(section)) { section = "prehled"; tab = ""; }
+  if (tab && !menuTab(section, tab)) tab = defaultTabOf(section);
+  // Projektová sekce bez vybraného projektu: menu zůstává,
+  // obsah vysvětlí výběr projektu místo tichého přesměrování.
+  currentSection = section;
+  currentTab = tab;
+  currentCategory = panelCategory(section, tab);
+  viewMode = isGlobalSection(section) ? "home" : "project";
   var detailBox = document.getElementById("detailBox");
   if (detailBox && !detailState) detailBox.hidden = true;
-  if (detailBox && detailState && name !== detailState.category) {
+  if (detailBox && detailState && currentCategory !== detailState.category &&
+      !(detailState.category === "projekty" && section === "projekty")) {
     detailBox.hidden = true;
     detailState = null;
   }
+  var unavailable = !isGlobalSection(section) &&
+    (!currentProject || tabIsUnavailable(section, tab));
+  var panels = panelsFor(section, tab);
   document.querySelectorAll("[data-section]").forEach(function (sec) {
-    sec.hidden = Boolean(detailState) ||
-      sec.dataset.section !== name || !sec.dataset.ready ||
-      (sec.dataset.project === "sam" && !samProjectActive());
+    sec.hidden = Boolean(detailState) || unavailable ||
+      panels.indexOf(sec.id) < 0 || !sec.dataset.ready;
   });
+  // Části panelů podle záložky (jedno téma na obrazovku).
+  var partKey = section + ":" + tab;
+  document.querySelectorAll("[data-tabpart]").forEach(function (n) {
+    var parts = n.dataset.tabpart.split(/\s+/);
+    if (parts.indexOf(partKey) >= 0) {
+      if (n.id !== "agentPersonSection" && n.id !== "samSettingsWrap") n.hidden = false;
+      if (n.id === "samSettingsWrap") n.hidden = false;
+    } else {
+      n.hidden = true;
+    }
+  });
+  var ubox = document.getElementById("unavailableBox");
+  if (ubox) {
+    ubox.hidden = Boolean(detailState) || !unavailable;
+    if (unavailable) {
+      var ut = document.getElementById("unavailableTitle");
+      var ux = document.getElementById("unavailableText");
+      var secLabel = menuSection(section) ? menuSection(section).label : section;
+      var tabLabel = menuTab(section, tab) ? menuTab(section, tab).label : "";
+      var pick = document.getElementById("unavailableProjects");
+      var goBtn = document.getElementById("unavailableGo");
+      if (!currentProject) {
+        if (ut) ut.textContent = secLabel + (tabLabel ? " › " + tabLabel : "") +
+          ": vyberte projekt";
+        if (ux) ux.textContent = "Sekce " + secLabel + " patří konkrétnímu projektu. " +
+          "Klikněte na projekt a sekce se otevře rovnou v něm.";
+        if (goBtn) goBtn.hidden = true;
+        if (pick) {
+          pick.textContent = "";
+          products.filter(function (p) { return p.status !== "archived"; })
+            .forEach(function (p) {
+              var card = el("button");
+              card.type = "button";
+              var head = el("b", p.name);
+              var sub = el("span",
+                (p.status === "active" ? "Aktivní" : "Připravujeme") +
+                " · otevřít " + secLabel, "muted");
+              card.appendChild(head); card.appendChild(sub);
+              card.addEventListener("click", function () {
+                openProject(p.productId);
+              });
+              pick.appendChild(card);
+            });
+          if (!pick.children.length) {
+            pick.appendChild(el("p",
+              "Zatím tu není žádný projekt, který by šel otevřít.", "muted"));
+          }
+        }
+      } else {
+        if (goBtn) goBtn.hidden = false;
+        if (pick) pick.textContent = "";
+        if (ut) ut.textContent = (tabLabel || secLabel) + " — tento projekt tuhle část nemá";
+        if (ux) ux.textContent = "Část „" + (tabLabel || secLabel) + "“ má jen projekt " +
+          "Bezpečně se Samem. Projekt " + projectName(currentProject) +
+          " ji nemá, proto je v menu šedě a obsah se tu nezobrazuje. Nic tím nezmizelo: " +
+          "po přepnutí na Bezpečně se Samem bude zase dostupná.";
+      }
+    }
+  }
   renderNav();
-  document.querySelectorAll(".catnav button[data-category], .bottomnav button[data-category]").forEach(function (b) {
-    if (!b.hidden && b.dataset.category === name) b.setAttribute("aria-current", "page");
-    else b.removeAttribute("aria-current");
-  });
-  if (!keepHash && location.hash !== "#" + name) {
-    history.replaceState(null, "", "#" + name);
+  if (!keepHash) {
+    var hash = section === "prehled" ? "#uvod"
+      : "#" + section + (tab ? "/" + tab : "");
+    if (location.hash !== hash) history.replaceState(null, "", hash);
   }
 }
 function clearProject() {
@@ -3299,9 +4184,11 @@ function clearProject() {
   try { localStorage.removeItem("synthesis-control-project"); } catch (e) {}
 }
 function goHome(category) {
-  clearProject();
-  viewMode = "home";
-  showCategory(category || "projekty");
+  // Globální kontext: projekt se nemaže, jen se ukáže globální
+  // sekce (přepínač dál ukazuje aktuální projekt).
+  var target = category ? resolveTarget(category) : { section: "prehled", tab: "" };
+  if (!isGlobalSection(target.section)) target = { section: "prehled", tab: "" };
+  showCategory(target.section, false, target.tab);
   setDrawer(false);
   window.scrollTo(0, 0);
   load();
@@ -3315,14 +4202,25 @@ function openProject(productId, category) {
     return;
   }
   detailState = null;
+  var keepSection = !category && !isGlobalSection(currentSection)
+    ? { section: currentSection, tab: currentTab } : null;
   currentProject = productId || "";
   try {
     if (currentProject) localStorage.setItem("synthesis-control-project", currentProject);
   } catch (e) {}
   viewMode = "project";
   recordRecentProject(currentProject);
-  showCategory(category || "prehled");
+  if (category) {
+    var t = resolveTarget(category);
+    showCategory(t.section, false, t.tab);
+  } else if (keepSection) {
+    // Přepnutí projektu zachová sekci i záložku.
+    showCategory(keepSection.section, false, keepSection.tab);
+  } else {
+    showCategory("nastenka", false, "prehled");
+  }
   setDrawer(false);
+  closeSwitcher();
   window.scrollTo(0, 0);
   load();
 }
@@ -3331,41 +4229,163 @@ function setDrawer(open) {
   if (sb) sb.classList.toggle("open", open);
   ["menuBtn", "bottomMenuBtn"].forEach(function (id) {
     var b = document.getElementById(id);
-    if (b) { b.setAttribute("aria-expanded", open ? "true" : "false"); b.setAttribute("aria-label", open ? "Zavřít menu sekcí" : "Otevřít menu sekcí"); }
+    if (b) { b.setAttribute("aria-expanded", open ? "true" : "false"); b.setAttribute("aria-label", open ? "Zavřít menu" : "Otevřít menu"); }
   });
 }
-document.querySelectorAll(".catnav button[data-category], .bottomnav button[data-category]").forEach(function (b) {
+document.querySelectorAll("[data-section-link]").forEach(function (b) {
   b.addEventListener("click", function () {
-    if (b.dataset.category === "projekty") { goHome(); return; }
-    showCategory(b.dataset.category); setDrawer(false); window.scrollTo(0, 0);
+    var sec = b.dataset.sectionLink;
+    var tab = b.dataset.tabLink || defaultTabOf(sec);
+    showCategory(sec, false, tab);
+    setDrawer(false);
+    window.scrollTo(0, 0);
   });
 });
-["backToProjects", "breadcrumbHome"].forEach(function (id) {
-  var b = document.getElementById(id);
-  if (b) b.addEventListener("click", function () { goHome(); });
+document.querySelectorAll("[data-bottom]").forEach(function (b) {
+  b.addEventListener("click", function () {
+    var id = b.dataset.bottom;
+    if (id === "prehled") { goHome("prehled"); return; }
+    if (id === "projekty") { showCategory("projekty", false, "seznam"); window.scrollTo(0, 0); return; }
+    if (id === "hledat") { openPalette(); return; }
+    if (id === "projekt") {
+      if (currentProject) {
+        showCategory(isGlobalSection(currentSection) ? "nastenka" : currentSection,
+          false, isGlobalSection(currentSection) ? "prehled" : currentTab);
+      } else {
+        showCategory("projekty", false, "seznam");
+        setMsg("Nejdřív vyberte projekt.", "warn");
+      }
+      window.scrollTo(0, 0);
+      return;
+    }
+    if (id === "menu") {
+      var sb = document.querySelector(".sidebar");
+      setDrawer(!(sb && sb.classList.contains("open")));
+    }
+  });
+});
+var unavailableGo = document.getElementById("unavailableGo");
+if (unavailableGo) unavailableGo.addEventListener("click", function () {
+  if (currentProject) showCategory("nastenka", false, "prehled");
+  else showCategory("projekty", false, "seznam");
+  window.scrollTo(0, 0);
 });
 document.querySelectorAll("[data-goto-global]").forEach(function (b) {
   b.addEventListener("click", function () {
-    showCategory(b.dataset.gotoGlobal); window.scrollTo(0, 0);
+    var t = resolveTarget(b.dataset.gotoGlobal);
+    showCategory(t.section, false, t.tab);
+    window.scrollTo(0, 0);
   });
 });
-["menuBtn", "bottomMenuBtn"].forEach(function (id) {
+["menuBtn"].forEach(function (id) {
   var b = document.getElementById(id);
   if (b) b.addEventListener("click", function () {
     var sb = document.querySelector(".sidebar");
-    var open = !(sb && sb.classList.contains("open"));
-    setDrawer(open);
-    if (open) window.scrollTo(0, 0);
+    setDrawer(!(sb && sb.classList.contains("open")));
   });
 });
-document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") setDrawer(false); });
+document.addEventListener("keydown", function (ev) {
+  if (ev.key === "Escape") { setDrawer(false); closeSwitcher(); }
+});
+// ---- Přepínač projektu: hledání bez diakritiky, nedávné
+// první, odznaky pozornosti, položka Globální ----
+function projectAttentionCount(productId) {
+  try {
+    return attentionItems()
+      .filter(function (i) { return i.projectId === productId; })
+      .reduce(function (sum, i) { return sum + i.count; }, 0);
+  } catch (e) { return 0; }
+}
+function renderSwitcher(query) {
+  var list = document.getElementById("projectSwitcherList");
+  if (!list) return;
+  list.textContent = "";
+  var q = searchNormalize(query || "").trim();
+  function matches(p) {
+    if (!q) return true;
+    return searchNormalize(p.name + " " + p.productId + " " + (p.description || "")).indexOf(q) >= 0;
+  }
+  var globalBtn = el("button", null);
+  globalBtn.type = "button";
+  globalBtn.appendChild(el("span", "Globální — všechny projekty"));
+  globalBtn.appendChild(el("span", isGlobalSection(currentSection) ? "aktuální" : "", "where"));
+  globalBtn.addEventListener("click", function () { closeSwitcher(); goHome("prehled"); });
+  list.appendChild(globalBtn);
+  var recentIds = recentProjects();
+  var recent = recentIds
+    .map(function (id) { return products.filter(function (p) { return p.productId === id; })[0]; })
+    .filter(function (p) { return p && matches(p); });
+  var rest = products.filter(function (p) {
+    return matches(p) && recentIds.indexOf(p.productId) < 0;
+  }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name), "cs"); });
+  function addGroup(title, items) {
+    if (!items.length) return;
+    list.appendChild(el("div", title, "switcherhead"));
+    items.forEach(function (p) {
+      var b = el("button", null);
+      b.type = "button";
+      b.appendChild(el("span", p.name));
+      var att = projectAttentionCount(p.productId);
+      var meta = (p.status === "prepared" ? "připravujeme" :
+        p.status === "archived" ? "archivovaný" : "aktivní") +
+        (att ? " · pozornost " + att : "") +
+        (p.productId === currentProject ? " · aktuální" : "");
+      b.appendChild(el("span", meta, "where"));
+      b.disabled = p.status === "archived";
+      if (b.disabled) b.title = "Archivovaný projekt nejde otevřít; obnovení je v detailu projektu.";
+      b.addEventListener("click", function () { openProject(p.productId); });
+      list.appendChild(b);
+    });
+  }
+  addGroup("Nedávné", recent);
+  addGroup("Všechny projekty", rest);
+  if (!recent.length && !rest.length) {
+    list.appendChild(el("p", "Žádný projekt neodpovídá hledání.", "muted"));
+  }
+}
+function closeSwitcher() {
+  var panel = document.getElementById("projectSwitcherPanel");
+  var btn = document.getElementById("projectSwitcherBtn");
+  if (panel) panel.hidden = true;
+  if (btn) btn.setAttribute("aria-expanded", "false");
+}
+var switcherBtn = document.getElementById("projectSwitcherBtn");
+if (switcherBtn) switcherBtn.addEventListener("click", function () {
+  var panel = document.getElementById("projectSwitcherPanel");
+  var open = Boolean(panel && panel.hidden);
+  if (panel) panel.hidden = !open;
+  switcherBtn.setAttribute("aria-expanded", open ? "true" : "false");
+  if (open) {
+    renderSwitcher("");
+    var input = document.getElementById("projectSwitcherSearch");
+    if (input) { input.value = ""; setTimeout(function () { input.focus(); }, 30); }
+  }
+});
+var switcherSearch = document.getElementById("projectSwitcherSearch");
+if (switcherSearch) switcherSearch.addEventListener("input", function (ev) {
+  renderSwitcher(ev.target.value);
+});
+document.addEventListener("click", function (ev) {
+  var wrap = document.querySelector(".switcherwrap");
+  if (wrap && !wrap.contains(ev.target)) closeSwitcher();
+});
 function routeFromHash() {
   var hash = location.hash.replace("#", "");
-  // Bez hashe je hlavní stránka výběr projektu, i když byl
-  // projekt dřív vybraný; hluboký odkaz na sekci projektu
-  // vybraný projekt obnoví.
-  if (!hash || hash === "projekty") { clearProject(); viewMode = "home"; }
-  showCategory(hash || "projekty", true);
+  if (!hash) { showCategory("prehled", true); return; }
+  if (hash === "uvod") { showCategory("prehled", true); return; }
+  if (hash === "prehled") {
+    // Nový globální Přehled; starý odkaz #prehled mířil na
+    // nástěnku projektu — s vybraným projektem a mimo čerstvé
+    // kliknutí v UI (to volá showCategory přímo) přesměrovat.
+    if (currentProject && currentSection !== "prehled") {
+      showCategory("nastenka", false, "prehled");
+    } else {
+      showCategory("prehled", true);
+    }
+    return;
+  }
+  var target = resolveTarget(hash);
+  showCategory(target.section, false, target.tab);
 }
 window.addEventListener("hashchange", routeFromHash);
 routeFromHash();
@@ -3950,6 +4970,7 @@ var recentAuditEntries = [];
 var homeAttentionLoaded = false;
 var AUDIT_ACTION_LABELS = {
   feature_toggled: "Změna přepínače funkce",
+  feature_attention_acknowledged: "Potvrzení citlivé funkce (vím o tom)",
   product_created: "Založení projektu",
   product_updated: "Úprava projektu",
   product_archived: "Archivace projektu",
@@ -3983,7 +5004,10 @@ var AUDIT_ACTION_LABELS = {
   menu_items_reordered: "Změna pořadí menu",
   redirect_created: "Vytvoření přesměrování",
   redirect_updated: "Úprava přesměrování",
-  redirect_deleted: "Smazání přesměrování"
+  redirect_deleted: "Smazání přesměrování",
+  directory_entry_created: "Vytvoření karty rozcestníku",
+  directory_entry_updated: "Úprava karty rozcestníku",
+  directory_entry_deleted: "Smazání karty rozcestníku"
 };
 function samAccessible() {
   return products.some(function (p) {
@@ -4023,14 +5047,64 @@ function attentionItems() {
   products.forEach(function (p) {
     if (p.status === "archived") return;
     (p.features || []).forEach(function (f) {
-      if (f.sensitive && f.enabled && !f.defaultEnabled) {
+      // Potvrzené "vím o tom" (1.20.24) nesvítí na Přehledu,
+      // v oznámeních ani v odznaku spodního menu; potvrzení
+      // platí jen pro tento stav a verzi přepínače.
+      if (f.sensitive && f.enabled && !f.defaultEnabled &&
+          !f.attentionAcknowledged && !f.attentionApproved) {
         items.push({ label: "Citlivá funkce zapnutá nad výchozí stav: " + f.name +
           " (" + p.name + ")", count: 1, category: "prepinace",
-          projectId: p.productId });
+          projectId: p.productId, featureKey: f.key,
+          featureVersion: f.version, acknowledgeable: ownScope === "all" });
       }
     });
   });
   return items;
+}
+function acknowledgedAttentionItems() {
+  var items = [];
+  products.forEach(function (p) {
+    if (p.status === "archived") return;
+    (p.features || []).forEach(function (f) {
+      if (f.sensitive && f.enabled && !f.defaultEnabled &&
+          (f.attentionAcknowledged || f.attentionApproved)) {
+        var src = f.attentionAcknowledged || f.attentionApproved;
+        items.push({ label: f.name + " (" + p.name + ")",
+          projectId: p.productId, featureKey: f.key,
+          acknowledgedBy: src.by,
+          acknowledgedAt: src.at,
+          approvedByToggle: Boolean(f.attentionApproved) &&
+            !f.attentionAcknowledged });
+      }
+    });
+  });
+  return items;
+}
+function acknowledgeAttention(item, btn) {
+  if (btn) btn.disabled = true;
+  api("v1/admin/products/" + encodeURIComponent(item.projectId) +
+      "/features/" + encodeURIComponent(item.featureKey) + "/acknowledge",
+    { method: "POST",
+      body: JSON.stringify({ expectedVersion: item.featureVersion }) })
+    .then(function (data) {
+      products.forEach(function (p) {
+        if (p.productId !== item.projectId) return;
+        (p.features || []).forEach(function (f) {
+          if (f.key === item.featureKey && data.feature) {
+            f.attentionAcknowledged = data.feature.attentionAcknowledged;
+          }
+        });
+      });
+      renderHomeAttention();
+      renderNav();
+      renderBottomNav();
+      renderProjectCards();
+    })
+    .catch(function (e) {
+      if (btn) btn.disabled = false;
+      showMsg("Potvrzení se nepovedlo: " +
+        ((e.data && (e.data.message || e.data.error)) || e.message), "err");
+    });
 }
 function renderHomeAttention() {
   var box = document.getElementById("homeAttention");
@@ -4075,9 +5149,31 @@ function renderHomeAttention() {
           openProject(item.projectId, item.category);
         });
         right.appendChild(go);
+        if (item.acknowledgeable && item.featureKey) {
+          var ack = el("button", "Vím o tom"); ack.type = "button";
+          ack.setAttribute("aria-label", "Vím o tom: " + item.label);
+          ack.addEventListener("click", function () {
+            acknowledgeAttention(item, ack);
+          });
+          right.appendChild(ack);
+        }
         li.appendChild(right);
         target.appendChild(li);
       });
+    });
+  }
+  var ackBox = document.getElementById("acknowledgedAttention");
+  var ackList = document.getElementById("acknowledgedAttentionList");
+  if (ackBox && ackList) {
+    var acked = acknowledgedAttentionItems();
+    ackBox.hidden = !acked.length;
+    ackList.textContent = "";
+    acked.forEach(function (item) {
+      var li = el("li");
+      li.appendChild(el("span", item.label + " — " +
+        (item.approvedByToggle ? "zapnuto neomezeným adminem " : "potvrzeno ") +
+        fmtDate(item.acknowledgedAt) + " (" + item.acknowledgedBy + ")"));
+      ackList.appendChild(li);
     });
   }
   renderOverviewAttention();
@@ -4117,6 +5213,8 @@ function loadHomeAttention() {
   return Promise.all(jobs).then(function () {
     homeAttentionLoaded = true;
     renderHomeAttention();
+    renderNav();
+    renderProjectCards();
   });
 }
 
@@ -4639,6 +5737,9 @@ function renderOperations() {
   dot.setAttribute("aria-hidden", "true");
   summary.appendChild(dot);
   summary.appendChild(el("span", d.summary.text));
+  var globalSvc = document.getElementById("globalServiceState");
+  if (globalSvc) globalSvc.textContent = d.summary.text +
+    " Poslední kontrola: " + fmtDate(d.checkedAt) + ".";
   (d.services || []).forEach(function (svc) {
     var card = el("div", null, "svc " + svc.state);
     var head = el("div", null, "svc-head");
@@ -5050,7 +6151,7 @@ function renderSensitiveFeatures() {
       summary.appendChild(el("p",
         "Pozor: " + above.length + " citlivá funkce je nad výchozím " +
         "nastavením. Zkontrolujte, že je to vědomé rozhodnutí; změna " +
-        "jde jen v Přepínačích projektu po potvrzení s dopady.", "warn"));
+        "jde jen v Licence a klíče › Přepínače funkcí projektu po potvrzení s dopady.", "warn"));
     } else {
       summary.appendChild(el("p",
         "Žádná citlivá funkce není nad výchozím nastavením.", "ok"));
@@ -5248,6 +6349,55 @@ function showApiKeyOnce(value, warning) {
   box.appendChild(input);
   input.focus(); input.select();
 }
+function loadSynthesisLicences() {
+  var state = document.getElementById("synthesisLicencesState");
+  var list = document.getElementById("synthesisLicencesList");
+  if (!state || !list) return;
+  api("v1/admin/licences").then(function (data) {
+    document.getElementById("synthesisLicencesBox").dataset.ready = "1";
+    showCategory(currentCategory, true);
+    list.textContent = "";
+    state.textContent = "Licencí napříč Synthesis: " + data.licences.length;
+    data.licences.forEach(function (l) {
+      var card = el("div", null, "item-card");
+      card.appendChild(el("b", l.edition + " · " + l.status + " · " +
+        (l.projects.indexOf("ALL") >= 0 ? "všechny projekty" : l.projects.join(", "))));
+      card.appendChild(el("div", "Účet: " + (l.accountRef || "—") +
+        " · vydána " + fmtDate(l.issuedAt) +
+        (l.expiresAt ? " · platí do " + fmtDate(l.expiresAt) : " · bez expirace"), "muted"));
+      if (l.status === "active" && data.canManage) {
+        var row = el("div", null, "row");
+        var btn = el("button", "Zneplatnit licenci", "danger"); btn.type = "button";
+        btn.addEventListener("click", function () {
+          if (!window.confirm("Zneplatnit licenci " + l.id + " napříč projekty?")) return;
+          api("v1/admin/licences/" + encodeURIComponent(l.id) + "/revoke",
+            { method: "POST", body: JSON.stringify({ confirm: true }) })
+            .then(loadSynthesisLicences)
+            .catch(function (e) { state.textContent = "Chyba: " + ((e.data && e.data.message) || e.message); });
+        });
+        row.appendChild(btn); card.appendChild(row);
+      }
+      list.appendChild(card);
+    });
+  }).catch(function (e) {
+    state.textContent = "Licence se nepodařilo načíst: " + ((e.data && e.data.message) || e.message);
+    state.className = "err";
+  });
+}
+document.getElementById("synthesisLicenceForm").addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  var state = document.getElementById("synthesisLicencesState");
+  var projects = document.getElementById("licProjects").value === "ALL"
+    ? ["ALL"] : [currentProject];
+  api("v1/admin/licences", { method: "POST", body: JSON.stringify({
+    accountRef: document.getElementById("licAccountRef").value.trim(),
+    edition: document.getElementById("licEdition").value,
+    projects: projects,
+    expiresDays: document.getElementById("licExpiry").value
+      ? Number(document.getElementById("licExpiry").value) : null
+  })}).then(loadSynthesisLicences)
+    .catch(function (e) { state.textContent = "Licenci se nepodařilo vydat: " + ((e.data && e.data.message) || e.message); state.className = "err"; });
+});
 function loadApiKeys() {
   var box = document.getElementById("apiKeysBox");
   var state = document.getElementById("apiKeysState");
@@ -5268,13 +6418,17 @@ function loadApiKeys() {
         card.appendChild(el("b",
           (k.name || "Bez názvu") + " · " + k.prefix + "… · " +
           (k.environment === "test" ? "test" : "produkce") + " · " +
-          (k.status === "revoked" ? "zneplatněný" : "aktivní")));
+          (k.status === "revoked" ? "zneplatněný"
+            : k.status === "expired" ? "expirovaný" : "aktivní") +
+          (k.expiringSoon ? " · brzy expiruje" : "")));
         card.appendChild(el("div",
           "Scopes: " + k.scopes.join(", ") +
           " · schopnosti: " + (k.capabilities.join(", ") || "zatím nehlášené") +
           " · vytvořen " + fmtDate(k.createdAt) +
-          " · poslední použití " + fmtDate(k.lastUsedAt), "muted"));
-        if (k.status !== "revoked") {
+          " · poslední použití " + fmtDate(k.lastUsedAt) +
+          (k.expiresAt ? " · platí do " + fmtDate(k.expiresAt)
+            : " · bez expirace"), "muted"));
+        if (k.status === "active") {
           var row = el("div", null, "row");
           var rotate = el("button", "Rotovat klíč"); rotate.type = "button";
           rotate.addEventListener("click", function () {
@@ -5330,6 +6484,8 @@ document.getElementById("apiKeyForm").addEventListener("submit", function (ev) {
     body: JSON.stringify({
       name: document.getElementById("apiKeyName").value.trim(),
       environment: document.getElementById("apiKeyEnv").value,
+      expiresDays: document.getElementById("apiKeyExpiry").value
+        ? Number(document.getElementById("apiKeyExpiry").value) : null,
       scopes: scopes
     })
   }).then(function (res) {
@@ -5342,116 +6498,1081 @@ document.getElementById("apiKeyForm").addEventListener("submit", function (ev) {
   });
 });
 
-// ---- Agentní tokeny konektoru (1.20.13) ----
+// ---- Agentní tokeny konektoru (1.20.13; UI předělání
+// 1.20.20, Jiří 17. 12. 2026 22:33 + automatický název
+// agenta 22:37): přehled, picker dobrovolníků místo
+// ručního ID (e-mail se doplní sám, jen ke čtení), preset
+// práv podle role, seznam seskupený podle osoby a
+// klienta, detail osoby, štítek klienta. Oprávnění dál
+// vynucuje server: picker/detail/zprávu smí jen neomezený
+// admin session, ALL i admin:write jen AI agent,
+// dobrovolník jen Sam a průnik s RBAC, OAuth v této
+// verzi není (větev 1.20.18).
 var AGENT_SCOPES_UI = ["control:read", "licences:read", "support:read",
   "content:read", "audit:read", "help:read",
+  "messages:read", "messages:write", "admin:write",
+  "projects:write", "features:write", "content:write",
+  "licences:write", "support:write", "operations:write"];
+var AGENT_SCOPE_LABELS_UI = {
+  "control:read": "čtení stavu Controlu a projektů",
+  "licences:read": "čtení licencí (jen Sofie)",
+  "support:read": "čtení podpory a ticketů",
+  "content:read": "čtení obsahu",
+  "audit:read": "čtení auditu",
+  "help:read": "čtení nápovědy",
+  "messages:read": "čtení schránky zpráv",
+  "messages:write": "psaní do schránky zpráv",
+  "admin:write": "plná administrace — všechny oblasti (jen Sofie, citlivé)",
+  "projects:write": "zápis projektů (jen Sofie)",
+  "features:write": "zápis přepínačů (jen Sofie, citlivé se schválením)",
+  "content:write": "zápis obsahu a menu (jen Sofie)",
+  "licences:write": "zápis licencí a klíčů (jen Sofie)",
+  "support:write": "zápis podpory (jen Sofie)",
+  "operations:write": "zápis provozu a ostatní administrace (jen Sofie)"
+};
+var VOLUNTEER_FORBIDDEN_SCOPES_UI = ["licences:read", "admin:write", "projects:write", "features:write", "content:write", "licences:write", "support:write", "operations:write"];
+var ONBOARDING_SCOPES_UI = ["control:read", "support:read",
+  "content:read", "audit:read", "help:read",
   "messages:read", "messages:write"];
+var agentTokensCache = [];
+var agentApprovalsCache = [];
+var agentDuplicateNamesCache = [];
+var volunteerPickers = {};
+
+function agentStatusLabel(status) {
+  return status === "revoked" ? "zneplatněný"
+    : status === "expired" ? "vypršelý" : "aktivní";
+}
+function approvalStatusLabel(status) {
+  return status === "revoked" ? "zneplatněné"
+    : status === "expired" ? "prošlé" : "aktivní";
+}
+function slugifyAgentPartUi(value) {
+  return String(value || "").normalize("NFD")
+    .replace(/[\\u0300-\\u036f]/g, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
+    .replace(/-{2,}/g, "-");
+}
+function activeAgentNamesUi() {
+  var names = {};
+  agentTokensCache.forEach(function (t) {
+    if (t.status === "active" && t.name) names[t.name] = true;
+  });
+  agentApprovalsCache.forEach(function (a) {
+    if (a.status === "active" && a.agentName) names[a.agentName] = true;
+  });
+  return names;
+}
+// Automatický název agenta: osoba + klient, slug bez
+// diakritiky, kolize s aktivními názvy řeší -2, -3…
+// Server tvar i unikátnost vynutí znovu.
+function generateAgentNameUi(person, clientLabel) {
+  var emailLocal = person && person.email
+    ? String(person.email).split("@")[0] : "";
+  var base = slugifyAgentPartUi(person && person.name) ||
+    slugifyAgentPartUi(emailLocal) || "dobrovolnik";
+  var client = slugifyAgentPartUi(clientLabel) || "muse";
+  if (base !== client && base.slice(-client.length - 1) !== "-" + client) {
+    base = base + "-" + client;
+  }
+  var reserved = ["sofie", "admin", "administrator", "system",
+    "synthesis", "control", "root", "support"];
+  if (reserved.indexOf(base.split("-")[0]) >= 0) {
+    base = "dobrovolnik-" + base;
+  }
+  base = base.slice(0, 56).replace(/-+$/, "");
+  var taken = activeAgentNamesUi();
+  if (!taken[base]) return base;
+  for (var n = 2; n < 1000; n++) {
+    var candidate = base.slice(0, 52) + "-" + n;
+    if (!taken[candidate]) return candidate;
+  }
+  return base;
+}
+function updateAgentNamePreview(inputId, previewId, generated) {
+  var input = document.getElementById(inputId);
+  var preview = document.getElementById(previewId);
+  if (!input || !preview) return;
+  if (!input.dataset.manual) input.value = generated || "";
+  var value = input.value.trim();
+  var taken = activeAgentNamesUi();
+  preview.textContent = !value
+    ? "Název se vygeneruje z dobrovolníka a klienta."
+    : taken[value]
+      ? "Pozor: aktivní token nebo schválení „" + value +
+        "“ už existuje; server duplicitní název odmítne (409)."
+      : "Název agenta: " + value +
+        " (slug bez diakritiky, unikátní mezi aktivními).";
+  preview.className = taken[value] ? "warn" : "muted";
+}
+
+// ---- Sdílený picker dobrovolníka (onboarding, vytvoření
+// tokenu, opt-in). Výběr drží jen JS stav; žádné ruční
+// pole ID/e-mailu ve formuláři není, e-mail je po výběru
+// jen ke čtení.
+function initVolunteerPicker(prefix, options) {
+  var search = document.getElementById(prefix + "PickerSearch");
+  var results = document.getElementById(prefix + "PickerResults");
+  var selectedBox = document.getElementById(prefix + "PickerSelected");
+  if (!search || !results || !selectedBox) return null;
+  var picker = { selected: null, timer: null, seq: 0,
+    requireEligible: Boolean(options && options.requireEligible),
+    onSelect: options && options.onSelect };
+  volunteerPickers[prefix] = picker;
+  function renderSelected() {
+    selectedBox.textContent = "";
+    if (!picker.selected) return;
+    var v = picker.selected;
+    var box = el("div", null, "picked");
+    box.appendChild(el("b", "Vybraný dobrovolník: " +
+      (v.name || v.email || v.subjectId)));
+    box.appendChild(el("div",
+      "Role " + (v.role || "—") + " · e-smlouva " +
+      (v.agreement ? v.agreement.label : "neznámá") +
+      " · školení " + (v.training ? v.training.label : "neznámé") +
+      " · opt-in schránky " + (v.messageOptIn ? "zapnutý" : "vypnutý"),
+      "meta-line"));
+    var emailInput = document.createElement("input");
+    emailInput.type = "email"; emailInput.readOnly = true;
+    emailInput.value = v.email || "";
+    emailInput.setAttribute("aria-label",
+      "E-mail vybraného dobrovolníka (jen ke čtení)");
+    box.appendChild(emailInput);
+    var row = el("div", null, "row");
+    var clear = el("button", "Zrušit výběr");
+    clear.type = "button";
+    clear.addEventListener("click", function () {
+      picker.selected = null;
+      renderSelected();
+      Array.prototype.forEach.call(results.children, function (card) {
+        card.setAttribute("aria-selected", "false");
+      });
+      if (picker.onSelect) picker.onSelect(null);
+    });
+    row.appendChild(clear);
+    box.appendChild(row);
+    selectedBox.appendChild(box);
+  }
+  picker.renderSelected = renderSelected;
+  function renderResults(data) {
+    results.textContent = "";
+    if (!data.volunteers.length) {
+      results.appendChild(el("p",
+        "Žádný dobrovolník neodpovídá hledání.", "muted"));
+      return;
+    }
+    data.volunteers.forEach(function (v) {
+      var card = el("button", null, "vol-picker-card");
+      card.type = "button";
+      card.setAttribute("role", "option");
+      card.setAttribute("aria-selected",
+        picker.selected && picker.selected.subjectId === v.subjectId
+          ? "true" : "false");
+      var blocked = picker.requireEligible && !v.eligible;
+      card.disabled = blocked;
+      card.appendChild(el("b", (v.name || v.email || v.subjectId) +
+        (v.name && v.email ? " · " + v.email : "")));
+      card.appendChild(el("span",
+        "Role " + (v.role || "—") + " · e-smlouva " +
+        (v.agreement ? v.agreement.label : "neznámá") +
+        " · školení " + (v.training ? v.training.label : "neznámé") +
+        " · opt-in " + (v.messageOptIn ? "zapnutý" : "vypnutý"),
+        "meta-line"));
+      card.appendChild(el("span",
+        "Schválení: " + (v.approval
+          ? approvalStatusLabel(v.approval.status) + " (" +
+            (v.approval.clientLabel || "Muse") + ")"
+          : "žádné") +
+        " · tokeny aktivní/celkem " + v.tokens.active + "/" +
+        v.tokens.total +
+        (v.presetScopes && v.presetScopes.length
+          ? " · preset práv: " + v.presetScopes.join(", ") : ""),
+        "meta-line"));
+      if (!v.eligible) {
+        card.appendChild(el("span",
+          "Nezpůsobilý pro schválení: " +
+          (v.ineligibilityReasons || []).join(" "),
+          "meta-line ineligible"));
+      }
+      card.addEventListener("click", function () {
+        picker.selected = v;
+        Array.prototype.forEach.call(results.children, function (c) {
+          c.setAttribute("aria-selected", "false");
+        });
+        card.setAttribute("aria-selected", "true");
+        renderSelected();
+        if (picker.onSelect) picker.onSelect(v);
+      });
+      results.appendChild(card);
+    });
+    if (data.total > data.volunteers.length) {
+      results.appendChild(el("p",
+        "Zobrazeno " + data.volunteers.length + " z " + data.total +
+        "; hledání zpřesněte jménem nebo e-mailem.", "muted"));
+    }
+  }
+  function load() {
+    var seq = ++picker.seq;
+    var q = search.value.trim();
+    results.textContent = "";
+    results.appendChild(el("p", "Hledám dobrovolníky…", "muted"));
+    api("v1/admin/agent-volunteers?q=" + encodeURIComponent(q) +
+      "&limit=25&offset=0").then(function (data) {
+        if (seq !== picker.seq) return;
+        renderResults(data);
+      }).catch(function (e) {
+        if (seq !== picker.seq) return;
+        results.textContent = "";
+        results.appendChild(el("p",
+          "Seznam dobrovolníků se nepodařilo načíst: " +
+          ((e.data && e.data.message) || e.message), "err"));
+      });
+  }
+  picker.load = load;
+  search.addEventListener("input", function () {
+    window.clearTimeout(picker.timer);
+    picker.timer = window.setTimeout(load, 250);
+  });
+  search.addEventListener("focus", function () {
+    if (!results.children.length) load();
+  });
+  return picker;
+}
+function agentTokenSubjectIsVolunteer() {
+  var subject = document.getElementById("agentTokenSubject");
+  return Boolean(subject && subject.value === "volunteer");
+}
+function agentScopeChip(scope, checked) {
+  var label = el("label", null, "scopechip" +
+    (scope === "admin:write" || scope === "messages:write"
+      ? " sensitive" : ""));
+  var input = document.createElement("input");
+  input.type = "checkbox"; input.value = scope;
+  input.checked = Boolean(checked);
+  label.appendChild(input);
+  var text = el("span", null, "scope-text");
+  text.appendChild(el("b", scope));
+  text.appendChild(el("span", AGENT_SCOPE_LABELS_UI[scope] || ""));
+  label.appendChild(text);
+  return label;
+}
+function updateAgentScopesCount() {
+  var count = document.getElementById("agentTokenScopesCount");
+  var hint = document.getElementById("agentTokenScopesHint");
+  if (!count) return;
+  var inputs = Array.prototype.slice.call(document.querySelectorAll(
+    "#agentTokenScopeChips input"));
+  var enabled = inputs.filter(function (x) { return !x.disabled; });
+  var checked = enabled.filter(function (x) { return x.checked; });
+  count.textContent = "Vybráno práv: " + checked.length +
+    " z " + enabled.length + (agentTokenSubjectIsVolunteer()
+      ? " povolených pro dobrovolníka" : "");
+  if (hint) {
+    var hasAdminWrite = checked.some(function (x) {
+      return x.value === "admin:write";
+    });
+    hint.textContent = hasAdminWrite
+      ? "Pozor: admin:write znamená plná administrativní práva Sofie přes konektor. Citlivé přepínače dál jen se schvalovacím záznamem a klíče Synthesis ID nikdy."
+      : agentTokenSubjectIsVolunteer()
+        ? "U dobrovolníka platí průnik práv a jeho RBAC role; token práva nikdy nerozšiřuje a licences:read ani admin:write dobrovolník nedostane. „Vybrat všechna práva“ vybere jen práva, která smí mít."
+        : "Nejmenší přístup: zaškrtněte jen práva podle účelu tokenu. „Vybrat všechna práva“ zahrnuje i citlivé admin:write.";
+    hint.className = hasAdminWrite ? "warn" : "muted";
+  }
+}
 function renderAgentScopeChips() {
   var box = document.getElementById("agentTokenScopeChips");
-  if (!box || box.children.length) return;
-  AGENT_SCOPES_UI.forEach(function (scope) {
-    var label = el("label", null, "scopechip");
+  if (!box) return;
+  if (!box.children.length) {
+    AGENT_SCOPES_UI.forEach(function (scope) {
+      box.appendChild(agentScopeChip(scope,
+        scope === "control:read" || scope === "help:read"));
+    });
+    box.addEventListener("change", updateAgentScopesCount);
+  }
+  updateAgentTokenSubjectUi();
+}
+function agentProjectStatusLabel(prod) {
+  return prod.status === "archived" ? "archivovaný — nelze vybrat"
+    : prod.status === "prepared"
+      ? "připravený projekt (veřejně neaktivní)" : "aktivní projekt";
+}
+function updateAgentProjectsHint() {
+  var hint = document.getElementById("agentTokenProjectsHint");
+  var all = document.getElementById("agentTokenAllProjects");
+  if (!hint) return;
+  if (all && all.checked) {
+    hint.textContent = "Vybráno: všechny projekty (ALL) včetně budoucích. Jednotlivé projekty jsou proto vypnuté.";
+    hint.className = "warn";
+    return;
+  }
+  var checked = Array.prototype.slice.call(document.querySelectorAll(
+    "#agentTokenProjectChecks input:checked"));
+  hint.textContent = checked.length
+    ? "Vybraných projektů: " + checked.length + "."
+    : "Není vybraný žádný projekt — token bez projektu vytvořit nejde.";
+  hint.className = checked.length ? "muted" : "err";
+}
+function renderAgentProjectChecks() {
+  var box = document.getElementById("agentTokenProjectChecks");
+  if (!box) return;
+  var previous = {};
+  var hadPrevious = false;
+  Array.prototype.forEach.call(
+    box.querySelectorAll("input"), function (input) {
+      hadPrevious = true;
+      if (input.checked) previous[input.value] = true;
+    });
+  box.textContent = "";
+  if (!products.length) {
+    box.appendChild(el("p",
+      "Projekty se zatím nenačetly. Obnovte stránku; bez seznamu projektů token nevytvářejte.",
+      "warn"));
+    updateAgentProjectsHint();
+    return;
+  }
+  var sorted = products.slice().sort(function (a, b) {
+    if (a.productId === SAM_PROJECT) return -1;
+    if (b.productId === SAM_PROJECT) return 1;
+    return String(a.name).localeCompare(String(b.name), "cs");
+  });
+  sorted.forEach(function (prod) {
+    var label = el("label", null, "projectcheck");
     var input = document.createElement("input");
-    input.type = "checkbox"; input.value = scope;
-    // Nejmenší přístup ve výchozím stavu: zbytek scopes
-    // administrátor vědomě zaškrtne podle účelu tokenu.
-    input.checked = scope === "control:read" || scope === "help:read";
+    input.type = "checkbox"; input.value = prod.productId;
+    input.checked = hadPrevious
+      ? Boolean(previous[prod.productId])
+      : prod.productId === SAM_PROJECT;
     label.appendChild(input);
-    label.appendChild(document.createTextNode(" " + scope));
+    var text = el("span");
+    text.appendChild(el("span", prod.name, "pname"));
+    text.appendChild(document.createElement("br"));
+    text.appendChild(el("span", prod.productId, "pid"));
+    text.appendChild(document.createElement("br"));
+    text.appendChild(el("span",
+      agentProjectStatusLabel(prod), "pstatus"));
+    label.appendChild(text);
     box.appendChild(label);
   });
+  updateAgentTokenSubjectUi();
+}
+function refreshCreateAgentName() {
+  var volunteer = agentTokenSubjectIsVolunteer();
+  var client = document.getElementById("agentTokenClientLabel").value;
+  var picker = volunteerPickers.agentToken;
+  var generated = volunteer
+    ? (picker && picker.selected
+      ? generateAgentNameUi(picker.selected, client) : "")
+    : "sofie";
+  updateAgentNamePreview("agentTokenName",
+    "agentTokenNamePreview", generated);
+}
+function updateAgentTokenSubjectUi() {
+  var volunteer = agentTokenSubjectIsVolunteer();
+  var pickerBox = document.getElementById("agentTokenPicker");
+  if (pickerBox) pickerBox.hidden = !volunteer;
+  var all = document.getElementById("agentTokenAllProjects");
+  if (all) {
+    if (volunteer) all.checked = false;
+    all.disabled = volunteer;
+  }
+  Array.prototype.forEach.call(document.querySelectorAll(
+    "#agentTokenProjectChecks input"), function (input) {
+      var prod = products.filter(function (p) {
+        return p.productId === input.value;
+      })[0];
+      var archived = Boolean(prod && prod.status === "archived");
+      if (volunteer) {
+        input.checked = input.value === SAM_PROJECT;
+        input.disabled = true;
+      } else {
+        input.disabled = archived || Boolean(all && all.checked);
+        if (archived) input.checked = false;
+      }
+    });
+  Array.prototype.forEach.call(document.querySelectorAll(
+    "#agentTokenScopeChips input"), function (input) {
+      var forbidden = volunteer &&
+        VOLUNTEER_FORBIDDEN_SCOPES_UI.indexOf(input.value) >= 0;
+      if (forbidden) input.checked = false;
+      input.disabled = forbidden;
+    });
+  updateAgentProjectsHint();
+  updateAgentScopesCount();
+  refreshCreateAgentName();
+}
+function selectedAgentProjects() {
+  var all = document.getElementById("agentTokenAllProjects");
+  var allProjects = Boolean(all && all.checked &&
+    !agentTokenSubjectIsVolunteer());
+  var projectIds = allProjects ? [] :
+    Array.prototype.map.call(document.querySelectorAll(
+      "#agentTokenProjectChecks input:checked"),
+      function (x) { return x.value; });
+  return { allProjects: allProjects, projectIds: projectIds };
+}
+function agentProjectName(productId) {
+  var prod = products.filter(function (p) {
+    return p.productId === productId;
+  })[0];
+  return prod ? prod.name + " (" + productId + ")" : productId;
+}
+function copyTextUi(text, status, button) {
+  function done() {
+    if (status) {
+      status.textContent = "Zkopírováno.";
+      status.className = "ok copy-status";
+    }
+    if (button) {
+      var original = button.textContent;
+      button.textContent = "✓ Zkopírováno";
+      window.setTimeout(function () {
+        button.textContent = original;
+      }, 3000);
+    }
+  }
+  function fallback() {
+    if (status) {
+      status.textContent =
+        "Automatické kopírování se nezdařilo; text označte a zkopírujte ručně.";
+      status.className = "err copy-status";
+    }
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done, fallback);
+  } else {
+    fallback();
+  }
+}
+function copyAgentTokenValue(input, status, button) {
+  var value = input.value;
+  if (!value) {
+    status.textContent = "Hodnota už je vymazaná, není co kopírovat.";
+    status.className = "err copy-status";
+    return;
+  }
+  function done() {
+    status.textContent =
+      "Token je zkopírovaný. Vložte ho jen do bezpečného připojovacího odkazu Muse, nikdy do chatu, Notionu ani Gitu.";
+    status.className = "ok copy-status";
+    button.textContent = "✓ Zkopírováno";
+    window.setTimeout(function () {
+      button.textContent = "⧉ Zkopírovat token";
+    }, 3000);
+  }
+  function fallback() {
+    input.focus(); input.select();
+    var copied = false;
+    try { copied = document.execCommand("copy"); } catch (e) { copied = false; }
+    if (copied) { done(); return; }
+    status.textContent =
+      "Automatické kopírování se nezdařilo. Hodnota je označená — zkopírujte ji ručně (dlouhý stisk, nebo Ctrl+C) a pak ji skryjte.";
+    status.className = "err copy-status";
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(value).then(done, fallback);
+  } else {
+    fallback();
+  }
 }
 function showAgentTokenOnce(value, warning) {
   var box = document.getElementById("agentTokenOnce");
   if (!box) return;
   box.hidden = false; box.textContent = "";
-  box.appendChild(el("p", warning || "Token se ukazuje právě jednou.", "warn"));
+  box.className = "token-once";
+  box.appendChild(el("h4", "Nový token — ukazuje se právě jednou"));
+  box.appendChild(el("p",
+    warning || "Token se ukazuje právě jednou.", "warn"));
   var input = document.createElement("input");
   input.type = "text"; input.readOnly = true; input.value = value;
   input.setAttribute("aria-label",
     "Nový agentní token, ukazuje se právě jednou");
-  input.style.width = "100%";
   input.autocomplete = "off"; input.spellcheck = false;
   box.appendChild(input);
+  var status = el("p", "", "copy-status");
+  status.setAttribute("role", "status");
+  status.setAttribute("aria-live", "polite");
+  var row = el("div", null, "row");
+  var copy = el("button", "⧉ Zkopírovat token", "primary");
+  copy.type = "button";
+  copy.setAttribute("aria-label", "Zkopírovat hodnotu nového tokenu");
+  copy.addEventListener("click", function () {
+    copyAgentTokenValue(input, status, copy);
+  });
   var hide = el("button", "Skrýt a vymazat hodnotu", "danger");
   hide.type = "button";
   hide.addEventListener("click", function () {
     input.value = ""; box.textContent = ""; box.hidden = true;
   });
-  box.appendChild(hide);
+  row.appendChild(copy); row.appendChild(hide);
+  box.appendChild(row);
+  box.appendChild(status);
+  box.scrollIntoView({ block: "center" });
   input.focus(); input.select();
 }
+function renderOnboardingScopeChips(presetScopes) {
+  var box = document.getElementById("onboardingScopeChips");
+  if (!box) return;
+  box.textContent = "";
+  var preset = presetScopes || [];
+  ONBOARDING_SCOPES_UI.forEach(function (scope) {
+    var chip = agentScopeChip(scope, preset.indexOf(scope) >= 0);
+    var input = chip.querySelector("input");
+    input.disabled = preset.indexOf(scope) < 0;
+    if (input.disabled) {
+      chip.title = "Mimo preset role — server by právo odmítl.";
+    }
+    box.appendChild(chip);
+  });
+  var hint = document.getElementById("onboardingScopesHint");
+  if (hint) {
+    hint.textContent = preset.length
+      ? "Preset podle role je předzaškrtnutý (" + preset.join(", ") +
+        "). Zúžení odškrtnutím je možné; práva nad preset jsou vypnutá a server je odmítne. licences:read a admin:write dobrovolník nikdy nedostane."
+      : "Nejdřív vyberte způsobilého dobrovolníka; preset práv podle jeho role se předzaškrtne. Práva nad preset jsou vypnutá a server je odmítne.";
+  }
+  box.onchange = updateOnboardingSummary;
+}
+function refreshOnboardingAgentName() {
+  var picker = volunteerPickers.onboarding;
+  var client = document.getElementById("onboardingClientLabel").value;
+  var generated = picker && picker.selected
+    ? generateAgentNameUi(picker.selected, client) : "";
+  updateAgentNamePreview("onboardingAgentName",
+    "onboardingAgentNamePreview", generated);
+}
+function updateOnboardingSummary() {
+  var box = document.getElementById("onboardingSummary");
+  if (!box) return;
+  var picker = volunteerPickers.onboarding;
+  var v = picker && picker.selected;
+  refreshOnboardingAgentName();
+  if (!v) {
+    box.textContent =
+      "Souhrn před uložením se ukáže po výběru dobrovolníka.";
+    return;
+  }
+  var scopes = Array.prototype.map.call(document.querySelectorAll(
+    "#onboardingScopeChips input:checked:not(:disabled)"),
+    function (x) { return x.value; });
+  box.textContent = "Souhrn: " + (v.name || v.email) + " (" + v.email +
+    "), role " + (v.role || "—") + ", klient " +
+    document.getElementById("onboardingClientLabel").value +
+    ", název agenta " +
+    document.getElementById("onboardingAgentName").value +
+    ", projekt jen Bezpečně se Samem, maximální práva (" +
+    scopes.length + "): " + (scopes.join(", ") || "žádná") +
+    ", max. expirace tokenu " +
+    document.getElementById("onboardingMaxTokenDays").value +
+    " dní, platnost schválení " +
+    document.getElementById("onboardingApprovalDays").value +
+    " dní. Dobrovolník si token vydá sám; hodnotu neuvidíte.";
+}
+function renderAgentOverview() {
+  var box = document.getElementById("agentOverviewCards");
+  if (!box) return;
+  var now = Date.now();
+  var soon = now + 14 * 86_400_000;
+  var active = agentTokensCache.filter(function (t) {
+    return t.status === "active";
+  });
+  var activeApprovals = agentApprovalsCache.filter(function (a) {
+    return a.status === "active";
+  });
+  var waiting = activeApprovals.filter(function (a) {
+    return !(a.tokens || []).some(function (t) {
+      return t.status === "active";
+    });
+  });
+  var expiredApprovals = agentApprovalsCache.filter(function (a) {
+    return a.status === "expired";
+  });
+  var expiring = active.filter(function (t) {
+    return Date.parse(t.expiresAt) <= soon;
+  });
+  var neverUsed = active.filter(function (t) { return !t.lastUsedAt; });
+  var cards = [
+    [active.length, "Aktivní tokeny", false],
+    [activeApprovals.length + " / " + waiting.length,
+      "Schválení aktivní / čekající na vydání", waiting.length > 0],
+    [expiredApprovals.length, "Prošlá schválení",
+      expiredApprovals.length > 0],
+    [expiring.length, "Tokeny před expirací (do 14 dní)",
+      expiring.length > 0],
+    [neverUsed.length, "Nikdy nepoužité aktivní tokeny",
+      neverUsed.length > 0]
+  ];
+  box.textContent = "";
+  cards.forEach(function (card) {
+    var node = el("div", null, "card" + (card[2] ? " attention" : ""));
+    node.appendChild(el("b", String(card[0])));
+    node.appendChild(el("span", card[1]));
+    box.appendChild(node);
+  });
+  var warn = document.getElementById("agentDuplicateNamesWarning");
+  if (warn) {
+    warn.textContent = "";
+    if (agentDuplicateNamesCache.length) {
+      var box2 = el("div", null, "attentionbox");
+      box2.appendChild(el("h3", "Duplicitní aktivní názvy agentů"));
+      box2.appendChild(el("p",
+        "Aktivní tokeny se stejným názvem (" +
+        agentDuplicateNamesCache.map(function (d) {
+          return d.name + " × " + d.count;
+        }).join(", ") +
+        ") audit identity nerozliší. Zkontrolujte je a nepotřebné zneplatněte; nové duplicitní názvy už server odmítne."));
+      warn.appendChild(box2);
+    }
+  }
+}
+function tokenExpiryNote(t) {
+  var days = Math.ceil((Date.parse(t.expiresAt) - Date.now()) / 86_400_000);
+  if (t.status === "active" && days <= 14) {
+    return " · pozor, expirace za " + Math.max(days, 0) + " dní";
+  }
+  return "";
+}
+function agentTokenCard(t, state) {
+  var card = el("div", null, "item-card");
+  var title = el("b", t.name + " · " + t.prefix + "… ");
+  title.appendChild(el("span", agentStatusLabel(t.status),
+    "badge" + (t.status === "active" ? " active" : " pending")));
+  card.appendChild(title);
+  card.appendChild(el("div",
+    "Klient: " + (t.clientLabel || "Muse") + " · subjekt: " +
+    (t.subjectType === "volunteer"
+      ? "dobrovolník " + (t.subjectEmail || t.subjectId) +
+        (t.selfService ? " (samoobslužný)" : "")
+      : "AI agent (Sofie)"), "meta-line"));
+  card.appendChild(el("div",
+    "Projekty: " + (t.projectScope === "all"
+      ? "všechny projekty (ALL)"
+      : t.projectIds.map(agentProjectName).join(", ")), "meta-line"));
+  card.appendChild(el("div", "Práva: " + t.scopes.join(", "),
+    "meta-line"));
+  var dates = el("div",
+    "Vytvořen " + fmtDate(t.createdAt) + " (" +
+    (t.createdBy || "—") + ") · expirace " + fmtDate(t.expiresAt) +
+    tokenExpiryNote(t) + " · poslední použití " +
+    (t.lastUsedAt ? fmtDate(t.lastUsedAt) : "nikdy"), "meta-line");
+  if (tokenExpiryNote(t)) dates.className = "meta-line expiry-warn";
+  card.appendChild(dates);
+  if (t.status !== "revoked") {
+    var row = el("div", null, "row");
+    var rotate = el("button", "Rotovat token"); rotate.type = "button";
+    rotate.hidden = t.status !== "active";
+    rotate.addEventListener("click", function () {
+      if (!window.confirm("Rotovat agentní token " + t.name + " (" +
+        t.prefix + "…)? Vznikne nový se stejným názvem a klientem " +
+        (t.clientLabel || "Muse") +
+        ", starý zůstane platný do zneplatnění po přepojení.")) return;
+      api("v1/admin/agent-tokens/" + t.id + "/rotate",
+        { method: "POST", body: JSON.stringify({ confirm: true }) })
+        .then(function (res) {
+          showAgentTokenOnce(res.agentTokenValue, res.warning);
+          loadAgentTokens();
+        })
+        .catch(function (e) {
+          state.textContent = "Chyba: " +
+            ((e.data && e.data.message) || e.message);
+          state.className = "err";
+        });
+    });
+    var revoke = el("button", "Zneplatnit token", "danger");
+    revoke.type = "button";
+    revoke.addEventListener("click", function () {
+      if (!window.confirm("Zneplatnit agentní token " + t.name + " (" +
+        t.prefix + "…)? Konektor s ním okamžitě přestane být ověřený a " +
+        (t.subjectType === "volunteer"
+          ? "dobrovolníkův Muse ztratí přístup."
+          : "Sofie přes něj ztratí přístup."))) return;
+      api("v1/admin/agent-tokens/" + t.id + "/revoke",
+        { method: "POST", body: JSON.stringify({ confirm: true }) })
+        .then(function () { loadAgentTokens(); })
+        .catch(function (e) {
+          state.textContent = "Chyba: " +
+            ((e.data && e.data.message) || e.message);
+          state.className = "err";
+        });
+    });
+    row.appendChild(rotate); row.appendChild(revoke);
+    card.appendChild(row);
+  }
+  return card;
+}
+function normalizeUiText(value) {
+  return String(value || "").normalize("NFD")
+    .replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
+}
+function renderAgentTokenList() {
+  var list = document.getElementById("agentTokensList");
+  var state = document.getElementById("agentTokensState");
+  if (!list || !state) return;
+  var query = normalizeUiText(
+    document.getElementById("agentTokenSearch").value.trim());
+  var statusFilter = document.getElementById("agentTokenStatusFilter").value;
+  var expiryFilter = document.getElementById("agentTokenExpiryFilter").value;
+  var soon = Date.now() + 14 * 86_400_000;
+  var visible = agentTokensCache.filter(function (t) {
+    if (statusFilter && t.status !== statusFilter) return false;
+    if (expiryFilter === "expiring" &&
+        !(t.status === "active" && Date.parse(t.expiresAt) <= soon)) {
+      return false;
+    }
+    if (expiryFilter === "never-used" &&
+        !(t.status === "active" && !t.lastUsedAt)) return false;
+    if (!query) return true;
+    var hay = normalizeUiText([t.name, t.subjectEmail || "",
+      t.clientLabel || "", t.prefix, t.subjectId || ""].join(" "));
+    return hay.indexOf(query) >= 0;
+  });
+  state.className = "";
+  state.textContent = agentTokensCache.length
+    ? "Agentních tokenů: " + agentTokensCache.length +
+      (visible.length !== agentTokensCache.length
+        ? " (zobrazeno " + visible.length + " podle hledání a filtrů)"
+        : "") + ". Hodnoty se nezobrazují, jen prefix a stav."
+    : "Zatím žádný agentní token — konektor není připojený.";
+  list.textContent = "";
+  if (!visible.length) {
+    list.appendChild(el("p",
+      "Žádný token neodpovídá hledání a filtrům.", "muted"));
+    return;
+  }
+  var groups = {};
+  var order = [];
+  visible.forEach(function (t) {
+    var person = t.subjectType === "volunteer"
+      ? (t.subjectEmail || ("ID " + t.subjectId)) : "AI agent (Sofie)";
+    var key = t.subjectType + "|" + (t.subjectId || t.subjectEmail || "") +
+      "|" + (t.clientLabel || "Muse");
+    if (!groups[key]) {
+      groups[key] = { person: person, client: t.clientLabel || "Muse",
+        subjectId: t.subjectType === "volunteer" ? t.subjectId : null,
+        tokens: [] };
+      order.push(key);
+    }
+    groups[key].tokens.push(t);
+  });
+  order.forEach(function (key) {
+    var group = groups[key];
+    var section = el("div", null, "token-group");
+    section.appendChild(el("h4",
+      group.person + " · klient " + group.client));
+    if (group.subjectId) {
+      var row = el("div", null, "row group-actions");
+      var detail = el("button", "Detail osoby");
+      detail.type = "button";
+      detail.addEventListener("click", function () {
+        loadAgentPerson(group.subjectId);
+      });
+      row.appendChild(detail);
+      section.appendChild(row);
+    }
+    group.tokens.forEach(function (t) {
+      section.appendChild(agentTokenCard(t, state));
+    });
+    list.appendChild(section);
+  });
+}
+function renderAgentApprovals() {
+  var state = document.getElementById("agentOnboardingState");
+  var list = document.getElementById("agentOnboardingList");
+  if (!state || !list) return;
+  list.textContent = "";
+  state.className = "";
+  state.textContent = agentApprovalsCache.length
+    ? "Schválení onboardingu: " + agentApprovalsCache.length +
+      ". Hodnoty tokenů se nezobrazují, jen metadata."
+    : "Zatím žádné schválení onboardingu dobrovolníka.";
+  agentApprovalsCache.forEach(function (a) {
+    var card = el("div", null, "item-card");
+    card.appendChild(el("b",
+      "#" + a.id + " · " + (a.agentName || "bez názvu") + " · " +
+      a.subjectEmail + " · role " + (a.roleAtApproval || "—") +
+      " · klient " + (a.clientLabel || "Muse") + " · " +
+      approvalStatusLabel(a.status)));
+    card.appendChild(el("div",
+      "Max. práva: " + a.maxScopes.join(", "), "meta-line"));
+    card.appendChild(el("div",
+      "Projekt " + agentProjectName(a.projectId) +
+      " · max. expirace tokenu " + a.maxTokenDays + " dní" +
+      " · schválení do " + fmtDate(a.expiresAt) +
+      " · schválil " + (a.issuedBy || "—"), "meta-line"));
+    (a.tokens || []).forEach(function (t) {
+      card.appendChild(el("div",
+        "Token " + t.name + " " + t.prefix + "… · " +
+        agentStatusLabel(t.status) + " · práva " +
+        t.scopes.join(", ") + " · expirace " + fmtDate(t.expiresAt) +
+        " · poslední použití " +
+        (t.lastUsedAt ? fmtDate(t.lastUsedAt) : "nikdy"), "meta-line"));
+    });
+    if (!(a.tokens || []).length) {
+      card.appendChild(el("div",
+        "Dobrovolník si zatím token nevydal.", "muted"));
+    }
+    var row = el("div", null, "row");
+    var detail = el("button", "Detail osoby");
+    detail.type = "button";
+    detail.addEventListener("click", function () {
+      loadAgentPerson(a.subjectId);
+    });
+    row.appendChild(detail);
+    if (a.status === "active") {
+      var revoke = el("button", "Zneplatnit schválení", "danger");
+      revoke.type = "button";
+      revoke.addEventListener("click", function () {
+        if (!window.confirm("Zneplatnit schválení onboardingu pro " +
+          a.subjectEmail + " (" + (a.agentName || "") +
+          ")? Jeho samoobslužný token okamžitě přestane platit.")) return;
+        api("v1/admin/agent-onboarding/" + a.id + "/revoke",
+          { method: "POST", body: JSON.stringify({ confirm: true }) })
+          .then(function () { loadAgentTokens(); })
+          .catch(function (e) {
+            state.textContent = "Chyba: " +
+              ((e.data && e.data.message) || e.message);
+            state.className = "err";
+          });
+      });
+      row.appendChild(revoke);
+    }
+    card.appendChild(row);
+    list.appendChild(card);
+  });
+}
+function copyRowUi(label, value, multiline) {
+  var wrap = el("div", null, "field");
+  wrap.appendChild(el("label", label));
+  var input = document.createElement(multiline ? "textarea" : "input");
+  if (!multiline) input.type = "text";
+  input.readOnly = true;
+  input.value = value;
+  input.className = "copyblock";
+  input.setAttribute("aria-label", label);
+  wrap.appendChild(input);
+  var status = el("p", "", "copy-status");
+  status.setAttribute("role", "status");
+  var row = el("div", null, "row");
+  var copy = el("button", "⧉ Kopírovat");
+  copy.type = "button";
+  copy.addEventListener("click", function () {
+    copyTextUi(value, status, copy);
+  });
+  row.appendChild(copy);
+  wrap.appendChild(row);
+  wrap.appendChild(status);
+  return wrap;
+}
+function loadAgentPerson(subjectId) {
+  var section = document.getElementById("agentPersonSection");
+  var box = document.getElementById("agentPersonDetail");
+  if (!section || !box) return;
+  section.hidden = false;
+  box.textContent = "";
+  box.appendChild(el("p", "Načítám detail osoby…", "muted"));
+  section.scrollIntoView({ block: "start" });
+  api("v1/admin/agent-people/" + encodeURIComponent(subjectId))
+    .then(function (data) { renderAgentPerson(data); })
+    .catch(function (e) {
+      box.textContent = "";
+      box.appendChild(el("p",
+        "Detail osoby se nepodařilo načíst: " +
+        ((e.data && e.data.message) || e.message), "err"));
+    });
+}
+function renderAgentPerson(data) {
+  var box = document.getElementById("agentPersonDetail");
+  var state = document.getElementById("agentTokensState");
+  box.textContent = "";
+  var p = data.person;
+  box.appendChild(el("h4", (p.name || p.email || ("ID " + p.subjectId)) +
+    (p.name && p.email ? " · " + p.email : "")));
+  box.appendChild(el("p",
+    "Role " + (p.role || "—") + " · e-smlouva " +
+    (p.agreement ? p.agreement.label : "neznámá") + " · školení " +
+    (p.training ? p.training.label : "neznámé") +
+    " · opt-in schránky " + (p.messageOptIn ? "zapnutý" : "vypnutý"),
+    "muted"));
+  if (p.upstreamNote) box.appendChild(el("p", p.upstreamNote, "warn"));
+  var steps = el("ol", null, "person-steps");
+  var stepData = [
+    [p.onboarding.approved,
+      "1. Schváleno" + (p.onboarding.approvalStatus
+        ? " (stav schválení: " +
+          approvalStatusLabel(p.onboarding.approvalStatus) + ")" : "")],
+    [p.onboarding.tokenIssued,
+      "2. Token vydán" + (p.onboarding.tokenIssued
+        ? "" : " — dobrovolník si ho zatím nevydal")],
+    [Boolean(p.onboarding.firstUsedAt),
+      "3. Poprvé použit" + (p.onboarding.firstUsedAt
+        ? " " + fmtDate(p.onboarding.firstUsedAt)
+        : " — zatím žádné použití")]
+  ];
+  stepData.forEach(function (step) {
+    steps.appendChild(el("li",
+      (step[0] ? "✓ " : "○ ") + step[1], step[0] ? "done" : ""));
+  });
+  box.appendChild(steps);
+  box.appendChild(el("h4", "Odkazy a příkaz pro Muse"));
+  box.appendChild(copyRowUi("Odkaz /connect",
+    window.location.origin + "/connect", false));
+  box.appendChild(copyRowUi("Odkaz /muse",
+    window.location.origin + "/muse", false));
+  box.appendChild(copyRowUi("Příkaz pro Muse (jeden blok)",
+    "Napoj se na konektor Synthesis Control podle " +
+    window.location.origin + "/muse . Token vložím jen na " +
+    "zabezpečené připojovací stránce Muse, nikdy do chatu. " +
+    "Po připojení ověř whoami a řekni mi moji roli a scopes.", true));
+  box.appendChild(el("h4", "Schválení"));
+  if (!data.approvals.length) {
+    box.appendChild(el("p", "Žádné schválení onboardingu.", "muted"));
+  }
+  data.approvals.forEach(function (a) {
+    box.appendChild(el("div",
+      "#" + a.id + " · " + (a.agentName || "bez názvu") + " · klient " +
+      (a.clientLabel || "Muse") + " · " +
+      approvalStatusLabel(a.status) + " · max. práva " +
+      a.maxScopes.join(", ") + " · do " + fmtDate(a.expiresAt),
+      "item-card"));
+  });
+  box.appendChild(el("h4", "Tokeny"));
+  if (!data.tokens.length) {
+    box.appendChild(el("p", "Žádné tokeny.", "muted"));
+  }
+  data.tokens.forEach(function (t) {
+    box.appendChild(agentTokenCard(t, state));
+  });
+  box.appendChild(el("h4", "Zpráva do schránky"));
+  if (!p.messageOptIn) {
+    box.appendChild(el("p",
+      "Dobrovolník nemá zapnutý opt-in schránky; zprávu mu poslat nejde. Opt-in si zapíná sám na stránce Můj Muse konektor.",
+      "warn"));
+  } else {
+    var form = el("form", null, "subform");
+    var subjectField = el("div", null, "field");
+    subjectField.appendChild(el("label", "Předmět zprávy"));
+    var subjectInput = document.createElement("input");
+    subjectInput.type = "text"; subjectInput.maxLength = 160;
+    subjectInput.required = true;
+    subjectField.appendChild(subjectInput);
+    form.appendChild(subjectField);
+    var bodyField = el("div", null, "field");
+    bodyField.appendChild(el("label",
+      "Text zprávy (max. 2000 znaků, jen interní projektová komunikace)"));
+    var bodyInput = document.createElement("textarea");
+    bodyInput.rows = 4; bodyInput.maxLength = 2000;
+    bodyInput.required = true;
+    bodyField.appendChild(bodyInput);
+    form.appendChild(bodyField);
+    var msgState = el("p", "", "copy-status");
+    msgState.setAttribute("role", "status");
+    var sendRow = el("div", null, "row formactions");
+    var send = el("button", "Odeslat zprávu do schránky", "primary");
+    send.type = "submit";
+    sendRow.appendChild(send);
+    form.appendChild(sendRow);
+    form.appendChild(msgState);
+    form.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      if (!window.confirm("Odeslat zprávu do schránky dobrovolníka " +
+        (p.email || p.subjectId) +
+        "? Jeho Muse si ji vyzvedne přes vlastní token.")) return;
+      api("v1/admin/agent-messages", {
+        method: "POST",
+        body: JSON.stringify({
+          confirm: true, recipientSubjectId: p.subjectId,
+          subject: subjectInput.value.trim(),
+          body: bodyInput.value.trim()
+        })
+      }).then(function () {
+        msgState.textContent = "Zpráva je ve schránce dobrovolníka.";
+        msgState.className = "ok copy-status";
+        subjectInput.value = ""; bodyInput.value = "";
+        loadAgentTokens();
+      }).catch(function (e) {
+        msgState.textContent = "Zprávu se nepodařilo odeslat: " +
+          ((e.data && e.data.message) || e.message);
+        msgState.className = "err copy-status";
+      });
+    });
+    box.appendChild(form);
+  }
+  box.appendChild(el("h4", "Zprávy (metadata)"));
+  if (!data.messages.length) {
+    box.appendChild(el("p", "Žádné zprávy.", "muted"));
+  }
+  data.messages.forEach(function (m) {
+    box.appendChild(el("div",
+      "#" + m.id + " · " + m.subject + " · " + m.status +
+      " · priorita " + m.priority + " · od " + m.senderActor +
+      " · " + fmtDate(m.createdAt) + " · do " + fmtDate(m.expiresAt),
+      "item-card"));
+  });
+  box.appendChild(el("h4", "Historie a audit"));
+  if (!data.audit.length) {
+    box.appendChild(el("p", "Žádné auditní záznamy osoby.", "muted"));
+  }
+  data.audit.forEach(function (row) {
+    box.appendChild(el("div",
+      fmtDate(row.createdAt) + " · " + row.action +
+      (row.detail && row.detail.actor
+        ? " · " + row.detail.actor : "") +
+      (row.detail && row.detail.agentName
+        ? " · agent " + row.detail.agentName : "") +
+      (row.detail && row.detail.rule
+        ? " · pravidlo " + row.detail.rule : ""), "item-card"));
+  });
+}
+function loadAgentOnboarding() {
+  return api("v1/admin/agent-onboarding").then(function (data) {
+    agentApprovalsCache = data.approvals || [];
+    renderAgentApprovals();
+    renderAgentOverview();
+    refreshOnboardingAgentName();
+    refreshCreateAgentName();
+  }).catch(function (e) {
+    var state = document.getElementById("agentOnboardingState");
+    if (state) {
+      state.textContent = "Schválení onboardingu se nepodařilo načíst: " +
+        ((e.data && e.data.message) || e.message);
+      state.className = "err";
+    }
+  });
+}
+document.getElementById("emergencyRevokeBtn").addEventListener("click", function () {
+  if (!window.confirm("Nouzově zneplatnit VŠECHNY agentní tokeny včetně Sofie? Konektor okamžitě přestane fungovat, dokud nevydáte nové tokeny.")) return;
+  api("v1/admin/agent-tokens/revoke-all", { method: "POST",
+    body: JSON.stringify({ confirm: true }) })
+    .then(function (res) {
+      window.alert("Zneplatněno tokenů: " + res.revokedTokens);
+      loadAgentTokens();
+    })
+    .catch(function (e) { window.alert("Chyba: " +
+      ((e.data && e.data.message) || e.message)); });
+});
 function loadAgentTokens() {
   var box = document.getElementById("agentTokensBox");
   var state = document.getElementById("agentTokensState");
-  var list = document.getElementById("agentTokensList");
   if (!box) return;
   renderAgentScopeChips();
+  renderAgentProjectChecks();
+  if (!document.getElementById("onboardingScopeChips").children.length) {
+    renderOnboardingScopeChips([]);
+  }
   api("v1/admin/agent-tokens").then(function (data) {
     box.dataset.ready = "1"; showCategory(currentCategory, true);
-    list.textContent = "";
-    state.className = "";
-    state.textContent = data.agentTokens.length
-      ? "Agentních tokenů: " + data.agentTokens.length +
-        ". Hodnoty se nezobrazují, jen prefix a stav."
-      : "Zatím žádný agentní token — konektor není připojený.";
-    data.agentTokens.forEach(function (t) {
-      var card = el("div", null, "item-card");
-      card.appendChild(el("b",
-        t.name + " · " + t.prefix + "… · " +
-        (t.subjectType === "volunteer"
-          ? "dobrovolník " + (t.subjectEmail || t.subjectId)
-          : "AI agent") + " · " +
-        (t.status === "revoked" ? "zneplatněný"
-          : t.status === "expired" ? "vypršelý" : "aktivní")));
-      card.appendChild(el("div",
-        "Scopes: " + t.scopes.join(", ") +
-        " · projekty: " + (t.projectScope === "all"
-          ? "všechny" : t.projectIds.join(", ")) +
-        " · expirace " + fmtDate(t.expiresAt) +
-        " · poslední použití " + fmtDate(t.lastUsedAt), "muted"));
-      if (t.status !== "revoked") {
-        var row = el("div", null, "row");
-        // Rotovat jde jen aktivní token; vypršelý se vydává
-        // vědomě znovu jako nový (server rotaci odmítne).
-        var rotate = el("button", "Rotovat token"); rotate.type = "button";
-        rotate.hidden = t.status !== "active";
-        rotate.addEventListener("click", function () {
-          if (!window.confirm("Rotovat agentní token " + t.prefix +
-            "…? Vznikne nový, starý zůstane platný do zneplatnění.")) return;
-          api("v1/admin/agent-tokens/" + t.id + "/rotate",
-            { method: "POST", body: JSON.stringify({ confirm: true }) })
-            .then(function (res) {
-              showAgentTokenOnce(res.agentTokenValue, res.warning);
-              loadAgentTokens();
-            })
-            .catch(function (e) { state.textContent = "Chyba: " +
-              ((e.data && e.data.message) || e.message);
-              state.className = "err"; });
-        });
-        var revoke = el("button", "Zneplatnit token", "danger");
-        revoke.type = "button";
-        revoke.addEventListener("click", function () {
-          if (!window.confirm("Zneplatnit agentní token " + t.prefix +
-            "…? Konektor s ním okamžitě přestane být ověřený.")) return;
-          api("v1/admin/agent-tokens/" + t.id + "/revoke",
-            { method: "POST", body: JSON.stringify({ confirm: true }) })
-            .then(function () { loadAgentTokens(); })
-            .catch(function (e) { state.textContent = "Chyba: " +
-              ((e.data && e.data.message) || e.message);
-              state.className = "err"; });
-        });
-        row.appendChild(rotate); row.appendChild(revoke);
-        card.appendChild(row);
-      }
-      list.appendChild(card);
-    });
+    agentTokensCache = data.agentTokens || [];
+    agentDuplicateNamesCache = data.duplicateActiveNames || [];
+    renderAgentTokenList();
+    renderAgentOverview();
+    refreshOnboardingAgentName();
+    refreshCreateAgentName();
   }).catch(function (e) {
     box.dataset.ready = "1";
     state.textContent = "Agentní tokeny se nepodařilo načíst: " +
       ((e.data && e.data.message) || e.message);
     state.className = "err";
   });
+  loadAgentOnboarding();
   api("v1/admin/agent-policy").then(function (data) {
     var p = data.policy;
     document.getElementById("agentPolicyState").textContent =
@@ -5496,58 +7617,169 @@ function loadAgentTokens() {
     });
   }).catch(function () { /* viz výše */ });
 }
+initVolunteerPicker("onboarding", {
+  requireEligible: true,
+  onSelect: function (v) {
+    var nameInput = document.getElementById("onboardingAgentName");
+    if (nameInput) delete nameInput.dataset.manual;
+    renderOnboardingScopeChips(v ? v.presetScopes : []);
+    updateOnboardingSummary();
+  }
+});
+initVolunteerPicker("agentToken", {
+  requireEligible: true,
+  onSelect: function () {
+    var nameInput = document.getElementById("agentTokenName");
+    if (nameInput) delete nameInput.dataset.manual;
+    refreshCreateAgentName();
+  }
+});
+initVolunteerPicker("agentOptin", { requireEligible: false });
+["onboardingAgentName", "agentTokenName"].forEach(function (id) {
+  var input = document.getElementById(id);
+  if (!input) return;
+  input.addEventListener("input", function () {
+    input.dataset.manual = "1";
+    if (id === "onboardingAgentName") updateOnboardingSummary();
+    else refreshCreateAgentName();
+  });
+});
+["onboardingClientLabel", "onboardingMaxTokenDays",
+ "onboardingApprovalDays"].forEach(function (id) {
+  var input = document.getElementById(id);
+  if (input) input.addEventListener("input", updateOnboardingSummary);
+});
+document.getElementById("agentTokenClientLabel")
+  .addEventListener("input", refreshCreateAgentName);
+["agentTokenSearch", "agentTokenStatusFilter",
+ "agentTokenExpiryFilter"].forEach(function (id) {
+  var input = document.getElementById(id);
+  if (!input) return;
+  input.addEventListener("input", renderAgentTokenList);
+  input.addEventListener("change", renderAgentTokenList);
+});
 document.getElementById("agentOptinForm").addEventListener("submit",
   function (ev) {
     ev.preventDefault();
-    if (!window.confirm("Uložit opt-in schránky? Zapnutý opt-in znamená, že dobrovolník se schránkou souhlasil.")) return;
+    var picker = volunteerPickers.agentOptin;
+    var v = picker && picker.selected;
+    var state = document.getElementById("agentTokensState");
+    if (!v) {
+      state.textContent =
+        "Nejdřív vyberte dobrovolníka ze seznamu pro opt-in.";
+      state.className = "err";
+      document.getElementById("agentOptinPickerSearch").focus();
+      return;
+    }
+    if (!window.confirm("Uložit opt-in schránky pro " + v.email +
+      "? Zapnutý opt-in znamená, že dobrovolník se schránkou souhlasil.")) return;
     api("v1/admin/agent-message-optins", {
       method: "POST",
       body: JSON.stringify({
-        subjectId: document.getElementById("agentOptinSubjectId")
-          .value.trim(),
-        subjectEmail: document.getElementById("agentOptinEmail")
-          .value.trim() || null,
+        subjectId: v.subjectId,
+        subjectEmail: v.email,
         optedIn: document.getElementById("agentOptinValue")
           .value === "true"
       })
     }).then(function () { loadAgentTokens(); })
       .catch(function (e) {
-        document.getElementById("agentTokensState").textContent =
-          "Opt-in se nepodařilo uložit: " +
+        state.textContent = "Opt-in se nepodařilo uložit: " +
           ((e.data && e.data.message) || e.message);
+        state.className = "err";
       });
+  });
+document.getElementById("agentTokenSubject")
+  .addEventListener("change", function () {
+    var nameInput = document.getElementById("agentTokenName");
+    if (nameInput) delete nameInput.dataset.manual;
+    updateAgentTokenSubjectUi();
+  });
+document.getElementById("agentTokenAllProjects")
+  .addEventListener("change", updateAgentTokenSubjectUi);
+document.getElementById("agentTokenProjectChecks")
+  .addEventListener("change", updateAgentProjectsHint);
+document.getElementById("agentTokenScopesAll")
+  .addEventListener("click", function () {
+    Array.prototype.forEach.call(document.querySelectorAll(
+      "#agentTokenScopeChips input"), function (input) {
+        if (!input.disabled) input.checked = true;
+      });
+    updateAgentScopesCount();
+  });
+document.getElementById("agentTokenScopesNone")
+  .addEventListener("click", function () {
+    Array.prototype.forEach.call(document.querySelectorAll(
+      "#agentTokenScopeChips input"), function (input) {
+        input.checked = false;
+      });
+    updateAgentScopesCount();
   });
 document.getElementById("agentTokenForm").addEventListener("submit",
   function (ev) {
     ev.preventDefault();
     var state = document.getElementById("agentTokensState");
     var subject = document.getElementById("agentTokenSubject").value;
-    var projectsRaw = document.getElementById("agentTokenProjects")
-      .value.trim();
-    var allProjects = projectsRaw.toUpperCase() === "ALL";
-    var scopes = Array.prototype.map.call(
-      document.querySelectorAll("#agentTokenScopeChips input:checked"),
-      function (x) { return x.value; });
-    if (!scopes.length) {
-      state.textContent = "Vyberte aspoň jeden scope tokenu.";
-      state.className = "err"; return;
+    var picker = volunteerPickers.agentToken;
+    var volunteer = picker && picker.selected;
+    if (subject === "volunteer" && !volunteer) {
+      state.textContent =
+        "Nejdřív vyberte způsobilého dobrovolníka ze seznamu.";
+      state.className = "err";
+      document.getElementById("agentTokenPickerSearch").focus();
+      return;
     }
-    if (!window.confirm("Vytvořit agentní token? Hodnota se ukáže právě jednou.")) return;
+    var selected = selectedAgentProjects();
+    var scopes = Array.prototype.map.call(
+      document.querySelectorAll(
+        "#agentTokenScopeChips input:checked:not(:disabled)"),
+      function (x) { return x.value; });
+    if (!selected.allProjects && !selected.projectIds.length) {
+      state.textContent =
+        "Zaškrtněte aspoň jeden projekt, nebo volbu Všechny projekty (ALL).";
+      state.className = "err";
+      updateAgentProjectsHint();
+      document.getElementById("agentTokenProjectChecks")
+        .scrollIntoView({ block: "center" });
+      return;
+    }
+    if (!scopes.length) {
+      state.textContent = "Zaškrtněte aspoň jedno právo tokenu.";
+      state.className = "err";
+      document.getElementById("agentTokenScopeChips")
+        .scrollIntoView({ block: "center" });
+      return;
+    }
+    var expiresDays = Number(
+      document.getElementById("agentTokenExpiry").value) || 90;
+    var agentName = document.getElementById("agentTokenName")
+      .value.trim();
+    var clientLabel = document.getElementById("agentTokenClientLabel")
+      .value.trim() || "Muse";
+    var summary = "Vytvořit agentní token „" + agentName + "“?\\n" +
+      "Subjekt: " + (subject === "volunteer"
+        ? "dobrovolník " + volunteer.email
+        : "AI agent (Sofie)") + "\\n" +
+      "Klient: " + clientLabel + "\\n" +
+      "Projekty: " + (selected.allProjects
+        ? "všechny projekty (ALL) včetně budoucích"
+        : selected.projectIds.map(agentProjectName).join(", ")) + "\\n" +
+      "Práva (" + scopes.length + "): " + scopes.join(", ") + "\\n" +
+      "Expirace: " + expiresDays + " dní.\\n" +
+      "Hodnota se ukáže právě jednou a půjde zkopírovat jen tam.";
+    if (!window.confirm(summary)) return;
     api("v1/admin/agent-tokens", {
       method: "POST",
       body: JSON.stringify({
-        name: document.getElementById("agentTokenName").value.trim(),
+        name: agentName || null,
+        agentName: agentName || null,
+        clientLabel: clientLabel,
         subjectType: subject,
-        subjectId: document.getElementById("agentTokenSubjectId")
-          .value.trim() || null,
-        subjectEmail: document.getElementById("agentTokenSubjectEmail")
-          .value.trim() || null,
+        subjectId: subject === "volunteer" ? volunteer.subjectId : null,
+        subjectEmail: subject === "volunteer" ? volunteer.email : null,
         scopes: scopes,
-        allProjects: allProjects,
-        projectIds: allProjects ? [] : projectsRaw.split(",")
-          .map(function (x) { return x.trim(); }).filter(Boolean),
-        expiresDays: Number(
-          document.getElementById("agentTokenExpiry").value) || 90
+        allProjects: selected.allProjects,
+        projectIds: selected.projectIds,
+        expiresDays: expiresDays
       })
     }).then(function (res) {
       showAgentTokenOnce(res.agentTokenValue, res.warning);
@@ -5557,6 +7789,56 @@ document.getElementById("agentTokenForm").addEventListener("submit",
         ((e.data && e.data.message) || e.message);
       state.className = "err";
     });
+  });
+document.getElementById("agentOnboardingForm").addEventListener("submit",
+  function (ev) {
+    ev.preventDefault();
+    var state = document.getElementById("agentOnboardingState");
+    var picker = volunteerPickers.onboarding;
+    var v = picker && picker.selected;
+    if (!v) {
+      state.textContent =
+        "Nejdřív vyberte způsobilého dobrovolníka ze seznamu.";
+      state.className = "err";
+      document.getElementById("onboardingPickerSearch").focus();
+      return;
+    }
+    var scopes = Array.prototype.map.call(
+      document.querySelectorAll(
+        "#onboardingScopeChips input:checked:not(:disabled)"),
+      function (x) { return x.value; });
+    if (!scopes.length) {
+      state.textContent =
+        "Zaškrtněte aspoň jedno právo z presetu role.";
+      state.className = "err";
+      return;
+    }
+    updateOnboardingSummary();
+    var summary = document.getElementById("onboardingSummary").textContent;
+    if (!window.confirm("Schválit onboarding?\\n" + summary +
+      "\\nDobrovolník si pak token vydá sám; hodnotu nikdy neuvidíte.")) return;
+    api("v1/admin/agent-onboarding", {
+      method: "POST",
+      body: JSON.stringify({
+        confirm: true,
+        subjectId: v.subjectId,
+        subjectEmail: v.email,
+        agentName: document.getElementById("onboardingAgentName")
+          .value.trim() || null,
+        clientLabel: document.getElementById("onboardingClientLabel")
+          .value.trim() || "Muse",
+        maxScopes: scopes,
+        maxTokenDays: Number(
+          document.getElementById("onboardingMaxTokenDays").value) || 90,
+        approvalDays: Number(
+          document.getElementById("onboardingApprovalDays").value) || 30
+      })
+    }).then(function () { loadAgentTokens(); })
+      .catch(function (e) {
+        state.textContent = "Onboarding se nepodařilo schválit: " +
+          ((e.data && e.data.message) || e.message);
+        state.className = "err";
+      });
   });
 document.getElementById("agentPolicyForm").addEventListener("submit",
   function (ev) {
@@ -5582,6 +7864,409 @@ document.getElementById("agentPolicyForm").addEventListener("submit",
       });
   });
 
+// ---- Rozcestník projektů (1.20.17): interní seznam všech
+// karet, úprava jen neomezeným administrátorem (server vynucuje,
+// tady se formulář omezenému účtu jen schová). Texty se vkládají
+// přes textContent, nikdy jako HTML.
+var directoryEntries = [];
+var directoryCanEdit = false;
+function directoryStatusLabel(entry) {
+  if (!entry.productId) return "ruční záznam bez projektu";
+  if (entry.productStatus === "archived") return "archivovaný projekt";
+  if (entry.productStatus === "prepared") return "připravený projekt — veřejně neaktivní";
+  return "aktivní projekt";
+}
+function directorySkupinaLabel(skupina) {
+  return skupina === "sam" ? "rodina Sama"
+    : skupina === "ostatni" ? "další projekty Synthesis" : "Synthesis";
+}
+function directoryBadgeLabel(badge) {
+  return badge === "coming_soon" ? "Připravujeme"
+    : badge === "beta" ? "Beta" : badge === "new" ? "Novinka" : "";
+}
+function directoryMatches(entry, query, filter) {
+  if (filter === "public" && entry.visibility !== "public") return false;
+  if (filter === "hidden" && entry.visibility !== "hidden") return false;
+  if (filter === "manual" && entry.productId) return false;
+  if (["active", "prepared", "archived"].indexOf(filter) >= 0 &&
+      entry.productStatus !== filter) return false;
+  var q = String(query || "").trim().toLowerCase()
+    .normalize("NFD").replace(/[\\u0300-\\u036f]/g, "");
+  if (!q) return true;
+  var hay = [entry.nameCs, entry.nameSk, entry.slug, entry.category,
+    entry.url, entry.descriptionCs, entry.productId || "",
+    entry.skupina || "", directorySkupinaLabel(entry.skupina)]
+    .join(" ").toLowerCase()
+    .normalize("NFD").replace(/[\\u0300-\\u036f]/g, "");
+  return hay.indexOf(q) >= 0;
+}
+function renderDirectory() {
+  var box = document.getElementById("directoryList");
+  var state = document.getElementById("directoryState");
+  if (!box || !state) return;
+  box.textContent = "";
+  var searchEl = document.getElementById("directorySearch");
+  var filterEl = document.getElementById("directoryFilter");
+  var visible = directoryEntries.filter(function (entry) {
+    return directoryMatches(entry,
+      searchEl ? searchEl.value : "",
+      filterEl ? filterEl.value : "");
+  });
+  state.textContent = "Záznamů v rozcestníku: " + directoryEntries.length +
+    (visible.length !== directoryEntries.length
+      ? " (zobrazeno " + visible.length + " podle hledání a filtru)" : "") +
+    (directoryCanEdit ? "." :
+      ". Váš účet rozcestník jen čte; upravuje a publikuje neomezený administrátor.");
+  state.className = "muted";
+  if (!visible.length) {
+    box.appendChild(el("p", "Žádný záznam neodpovídá hledání a filtru.", "muted"));
+    return;
+  }
+  visible.forEach(function (entry) {
+    var card = el("article", null, "directorycard");
+    if (/^#[0-9a-fA-F]{6}$/.test(entry.accent || "")) {
+      card.style.setProperty("--dir-accent", entry.accent);
+    }
+    var head = el("div", null, "dirhead");
+    var icon = el("span", entry.icon || "◆", "diricon");
+    icon.setAttribute("aria-hidden", "true");
+    head.appendChild(icon);
+    var titleWrap = el("div");
+    titleWrap.appendChild(el("h3", entry.nameCs));
+    var badges = el("div", null, "row");
+    badges.appendChild(el("span",
+      entry.visibility === "public" ? "Veřejná" : "Skrytá",
+      "badge" + (entry.visibility === "public" ? "" : " pending")));
+    var badgeText = directoryBadgeLabel(
+      entry.productStatus === "prepared" ? "coming_soon" : entry.badge);
+    if (badgeText) badges.appendChild(el("span", badgeText, "badge pending"));
+    titleWrap.appendChild(badges);
+    head.appendChild(titleWrap);
+    card.appendChild(head);
+    if (entry.descriptionCs) {
+      card.appendChild(el("p", entry.descriptionCs, "dirdesc"));
+    }
+    card.appendChild(el("p",
+      directoryStatusLabel(entry) + " · slug " + entry.slug +
+      " · skupina " + directorySkupinaLabel(entry.skupina) +
+      " · pořadí " + entry.sortOrder +
+      (entry.category ? " · " + entry.category : "") +
+      (entry.url ? " · " + entry.url
+        : " · bez odkazu (připravujeme jen v nabídce Služby)") +
+      (entry.healthUrl ? " · health " + entry.healthUrl : "") +
+      (entry.versionUrl ? " · version " + entry.versionUrl : ""),
+      "dirmeta"));
+    if (entry.productStatus === "archived" &&
+        entry.visibility === "public") {
+      card.appendChild(el("p",
+        "Archivovaný projekt se veřejně neukáže, i když je karta veřejná.",
+        "warn"));
+    }
+    if (directoryCanEdit) {
+      var row = el("div", null, "row");
+      var editBtn = el("button", "Upravit kartu");
+      editBtn.type = "button";
+      editBtn.addEventListener("click", function () {
+        fillDirectoryForm(entry);
+      });
+      row.appendChild(editBtn);
+      if (!entry.productId) {
+        var delBtn = el("button", "Smazat ruční záznam", "danger");
+        delBtn.type = "button";
+        delBtn.addEventListener("click", function () {
+          if (!window.confirm("Smazat ruční záznam " + entry.nameCs +
+              " (" + entry.slug + ") z rozcestníku?")) return;
+          api("v1/admin/project-directory/" +
+              encodeURIComponent(entry.slug),
+            { method: "DELETE", body: JSON.stringify({ confirm: true }) })
+            .then(function () {
+              setMsg("Záznam " + entry.nameCs + " smazán z rozcestníku.", "ok");
+              resetDirectoryForm();
+              loadDirectory();
+            })
+            .catch(function (e) {
+              setMsg("Smazání se nezdařilo: " +
+                ((e.data && e.data.message) || e.message), "err");
+            });
+        });
+        row.appendChild(delBtn);
+      }
+      card.appendChild(row);
+    }
+    box.appendChild(card);
+  });
+}
+function fillDirectoryForm(entry) {
+  document.getElementById("directoryEditingSlug").value = entry.slug;
+  document.getElementById("directoryFormTitle").textContent =
+    "Upravit kartu: " + entry.nameCs;
+  var slugEl = document.getElementById("directorySlug");
+  slugEl.value = entry.slug;
+  slugEl.disabled = true;
+  var info = document.getElementById("directoryProductInfo");
+  info.hidden = false;
+  info.textContent = entry.productId
+    ? "Propojený projekt: " + (entry.productName || entry.productId) +
+      " (" + entry.productId + ", " + directoryStatusLabel(entry) +
+      "). Slug a propojení nejdou změnit, záznam jde jen skrýt."
+    : "Ruční záznam bez projektu. Slug po založení nejde změnit.";
+  document.getElementById("directoryNameCs").value = entry.nameCs || "";
+  document.getElementById("directoryNameSk").value = entry.nameSk || "";
+  document.getElementById("directoryUrl").value = entry.url || "";
+  document.getElementById("directoryHealthUrl").value = entry.healthUrl || "";
+  document.getElementById("directoryVersionUrl").value = entry.versionUrl || "";
+  document.getElementById("directoryCategory").value = entry.category || "";
+  document.getElementById("directoryIcon").value = entry.icon || "";
+  document.getElementById("directoryAccent").value = entry.accent || "";
+  document.getElementById("directorySortOrder").value = entry.sortOrder;
+  document.getElementById("directoryVisibility").value = entry.visibility;
+  document.getElementById("directoryBadge").value = entry.badge || "";
+  document.getElementById("directorySkupina").value =
+    entry.skupina || "synthesis";
+  document.getElementById("directoryDescriptionCs").value =
+    entry.descriptionCs || "";
+  document.getElementById("directoryDescriptionSk").value =
+    entry.descriptionSk || "";
+  document.getElementById("directoryForm").scrollIntoView();
+}
+function resetDirectoryForm() {
+  document.getElementById("directoryEditingSlug").value = "";
+  document.getElementById("directoryFormTitle").textContent =
+    "Nový ruční záznam bez projektu";
+  var slugEl = document.getElementById("directorySlug");
+  slugEl.value = "";
+  slugEl.disabled = false;
+  document.getElementById("directoryProductInfo").hidden = true;
+  ["directoryNameCs", "directoryNameSk", "directoryUrl",
+   "directoryHealthUrl", "directoryVersionUrl",
+   "directoryCategory", "directoryIcon", "directoryAccent",
+   "directoryDescriptionCs", "directoryDescriptionSk"]
+    .forEach(function (id) { document.getElementById(id).value = ""; });
+  document.getElementById("directorySortOrder").value = "100";
+  document.getElementById("directoryVisibility").value = "hidden";
+  document.getElementById("directoryBadge").value = "";
+  document.getElementById("directorySkupina").value = "synthesis";
+}
+function directoryErrorText(e) {
+  var map = {
+    invalid_directory_slug: "Slug musí mít 2–64 znaků: malá písmena, číslice a pomlčky.",
+    invalid_directory_nameCs: "Vyplňte název česky (nejvýš 120 znaků).",
+    invalid_directory_nameSk: "Název slovensky smí mít nejvýš 120 znaků.",
+    invalid_directory_descriptionCs: "Popis česky smí mít nejvýš 500 znaků.",
+    invalid_directory_descriptionSk: "Popis slovensky smí mít nejvýš 500 znaků.",
+    invalid_directory_category: "Kategorie smí mít nejvýš 60 znaků.",
+    invalid_directory_icon: "Ikona je krátký text nebo emoji bez HTML znaků.",
+    invalid_directory_url: "Odkaz musí být https adresa na tatovacesta.cz nebo její subdoméně (nebo prázdný = připravujeme).",
+    invalid_directory_healthUrl: "Health endpoint musí být https adresa na tatovacesta.cz nebo její subdoméně.",
+    invalid_directory_versionUrl: "Version endpoint musí být https adresa na tatovacesta.cz nebo její subdoméně.",
+    invalid_directory_accent: "Barva musí být ve tvaru #rrggbb.",
+    invalid_directory_sort_order: "Pořadí musí být celé číslo.",
+    invalid_directory_visibility: "Viditelnost musí být Skrytá, nebo Veřejná.",
+    invalid_directory_badge: "Označení musí být z nabídky.",
+    invalid_directory_skupina: "Skupina musí být Synthesis, rodina Sama, nebo další projekty Synthesis.",
+    directory_public_requires_url: "Veřejná karta musí mít název; adresa je nepovinná (bez ní je připravovaná).",
+    directory_slug_exists: "Záznam s tímto slugem už existuje.",
+    directory_slug_immutable: "Slug po založení nejde změnit.",
+    directory_unlimited_only: "Rozcestník upravuje jen neomezený administrátor."
+  };
+  return (e.data && e.data.message) || map[e.message] ||
+    ("Chyba: " + e.message);
+}
+
+function loadStore() {
+  return api("v1/admin/store").then(function (data) {
+    var state = document.getElementById("storeState");
+    var list = document.getElementById("storeList");
+    if (!state || !list) return;
+    var profily = data.profily || [];
+    var vydani = data.vydani || [];
+    state.textContent = profily.length
+      ? "Obchodních profilů: " + profily.length +
+        ", vydání: " + vydani.length + "."
+      : "Zatím žádný obchodní profil. Profil a návrh vydání " +
+        "připraví neomezený administrátor nebo Sofie přes API; " +
+        "schválení a vydání patří člověku tady v Controlu.";
+    state.className = "";
+    list.innerHTML = "";
+    vydani.forEach(function (v) {
+      var row = document.createElement("div");
+      row.className = "directorycard";
+      var title = document.createElement("strong");
+      title.textContent = v.productId + " " + v.versionName +
+        " (versionCode " + v.versionCode + ") — " + v.stav;
+      row.appendChild(title);
+      var meta = document.createElement("p");
+      meta.className = "muted";
+      meta.textContent = "unsigned SHA-256: " + v.unsignedSha256 +
+        (v.signedSha256
+          ? " · signed SHA-256: " + v.signedSha256
+          : " · zatím nepodepsáno") +
+        (v.waveId ? " · vlna " + v.waveId : "") +
+        (v.schvaleni ? " · schválil " + v.schvaleni.schvalil : "");
+      row.appendChild(meta);
+      if (data.canApprove && v.stav === "navrh") {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = "Schválit tento artefakt";
+        btn.addEventListener("click", function () {
+          if (!window.confirm("Schválit vydání " + v.versionName +
+              " (versionCode " + v.versionCode +
+              ", unsigned SHA-256 " + v.unsignedSha256 +
+              ")? Schválení váže přesně tento nepodepsaný vstup.")) return;
+          api("v1/admin/store/vydani/" + v.id + "/schvalit", {
+            method: "POST",
+            body: JSON.stringify({ confirm: true,
+              versionCode: v.versionCode,
+              unsignedSha256: v.unsignedSha256 })
+          }).then(loadStore).catch(function (e) {
+            state.textContent = "Schválení se nepovedlo: " + e.message;
+            state.className = "err";
+          });
+        });
+        row.appendChild(btn);
+      }
+      if (data.canApprove && v.stav === "schvaleno" &&
+          v.signedSha256) {
+        var pub = document.createElement("button");
+        pub.type = "button";
+        pub.textContent = "Označit publikované po vlně";
+        pub.addEventListener("click", function () {
+          if (!window.confirm("Vlna vydání " + v.versionName +
+              " je dokončená a zvenku ověřená (podepsaná APK " +
+              "signed SHA-256 " + v.signedSha256 + ", metadata " +
+              "poslední)? Teprve pak označit publikované.")) return;
+          api("v1/admin/store/vydani/" + v.id + "/publikovat", {
+            method: "POST",
+            body: JSON.stringify({ confirm: true,
+              waveDokoncena: true,
+              signedSha256: v.signedSha256 })
+          }).then(loadStore).catch(function (e) {
+            state.textContent = "Označení se nepovedlo: " + e.message;
+            state.className = "err";
+          });
+        });
+        row.appendChild(pub);
+      }
+      list.appendChild(row);
+    });
+    markReady("storeBox");
+  }).catch(function (e) {
+    var state = document.getElementById("storeState");
+    if (state) {
+      state.textContent = "Obchod se nepodařilo načíst: " + e.message;
+      state.className = "err";
+    }
+    markReady("storeBox");
+  });
+}
+
+function loadDirectory() {
+  return api("v1/admin/project-directory").then(function (data) {
+    directoryEntries = data.entries || [];
+    directoryCanEdit = data.canEdit === true;
+    var wrap = document.getElementById("directoryEditWrap");
+    if (wrap) wrap.hidden = !directoryCanEdit;
+    var snippet = document.getElementById("directoryEmbedSnippet");
+    if (snippet) {
+      snippet.value = '<div id="synthesis-projekty"></div>\\n' +
+        '<script src="' + location.origin + base +
+        'projekty/embed.js" data-synthesis-projects="#synthesis-projekty" ' +
+        'data-lang="cs" defer><' + '/script>';
+    }
+    renderDirectory();
+    markReady("directoryBox");
+    loadStore();
+  }).catch(function (e) {
+    var state = document.getElementById("directoryState");
+    if (state) {
+      state.textContent = "Rozcestník se nepodařilo načíst: " + e.message;
+      state.className = "err";
+    }
+    markReady("directoryBox");
+  });
+}
+["directorySearch", "directoryFilter"].forEach(function (id) {
+  var filterEl = document.getElementById(id);
+  if (filterEl) {
+    filterEl.addEventListener("input", renderDirectory);
+    filterEl.addEventListener("change", renderDirectory);
+  }
+});
+document.getElementById("directoryNewBtn")
+  .addEventListener("click", resetDirectoryForm);
+document.getElementById("directoryEmbedCopy")
+  .addEventListener("click", function () {
+    var snippet = document.getElementById("directoryEmbedSnippet");
+    snippet.select();
+    var done = function () {
+      setMsg("Vkládací úryvek zkopírován.", "ok");
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(snippet.value).then(done, done);
+    } else {
+      document.execCommand("copy");
+      done();
+    }
+  });
+document.getElementById("directoryForm")
+  .addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var state = document.getElementById("directoryFormState");
+    var editing = document.getElementById("directoryEditingSlug").value;
+    var body = {
+      nameCs: document.getElementById("directoryNameCs").value.trim(),
+      nameSk: document.getElementById("directoryNameSk").value.trim(),
+      descriptionCs:
+        document.getElementById("directoryDescriptionCs").value.trim(),
+      descriptionSk:
+        document.getElementById("directoryDescriptionSk").value.trim(),
+      url: document.getElementById("directoryUrl").value.trim(),
+      healthUrl: document.getElementById("directoryHealthUrl").value.trim(),
+      versionUrl: document.getElementById("directoryVersionUrl").value.trim(),
+      category: document.getElementById("directoryCategory").value.trim(),
+      icon: document.getElementById("directoryIcon").value.trim(),
+      accent: document.getElementById("directoryAccent").value.trim(),
+      sortOrder: Number(
+        document.getElementById("directorySortOrder").value),
+      visibility: document.getElementById("directoryVisibility").value,
+      badge: document.getElementById("directoryBadge").value,
+      skupina: document.getElementById("directorySkupina").value
+    };
+    if (body.visibility === "public" &&
+        !window.confirm("Zveřejnit kartu " + body.nameCs +
+          " v rozcestníku? " + (body.url
+            ? "Ukáže se na veřejné stránce, v API, v nabídce " +
+              "Služby Synthesis i ve vložených rozcestnících. "
+            : "Bez adresy se ukáže jen v nabídce Služby " +
+              "Synthesis jako připravovaná a neklikací. ") +
+          "Projekt tím není aktivovaný.")) {
+      return;
+    }
+    var btn = document.getElementById("directorySaveBtn");
+    btn.disabled = true;
+    state.textContent = "Ukládám záznam…";
+    state.className = "";
+    var request = editing
+      ? api("v1/admin/project-directory/" + encodeURIComponent(editing),
+          { method: "PATCH", body: JSON.stringify(body) })
+      : api("v1/admin/project-directory", {
+          method: "POST",
+          body: JSON.stringify(Object.assign({
+            slug: document.getElementById("directorySlug").value.trim()
+          }, body))
+        });
+    request.then(function (data) {
+      state.textContent = "Záznam " + data.entry.nameCs + " uložen (" +
+        (data.entry.visibility === "public" ? "veřejný" : "skrytý") + ").";
+      state.className = "ok";
+      setMsg(state.textContent, "ok");
+      loadDirectory();
+    }).catch(function (e) {
+      state.textContent = directoryErrorText(e);
+      state.className = "err";
+    }).then(function () { btn.disabled = false; });
+  });
+
 function loadSamSections() {
   // Globální sekce vždy, sekce Sama jen v projektu Sama:
   // na hlavní stránce a v jiném projektu se backend Sama
@@ -5590,7 +8275,13 @@ function loadSamSections() {
   loadAgentTokens();
   loadControlAudit();
   loadOperations(false);
-  if (!samProjectActive()) { markReady("settingsBox"); return; }
+  loadDirectory();
+  if (!samProjectActive()) {
+    // Retence v Nastavení a backend v Licence a klíče potřebují
+    // data Sama, i když je vybraný jiný projekt / globální pohled.
+    if (samAccessible()) loadSettings(); else markReady("settingsBox");
+    return;
+  }
   loadSettings();
   loadSamOverview();
   loadWebOverview();
@@ -5619,6 +8310,9 @@ function load() {
     if (samProjectActive()) { loadVolunteers(); loadSamLicenses(); }
     loadSamSections();
     products = res[1].products;
+    // Zaškrtávátka projektů agentního tokenu se plní až
+    // z potvrzeného seznamu projektů (výběr se zachová).
+    renderAgentProjectChecks();
     if (currentProject && products.some(function (p) {
           return p.productId === currentProject && p.status === "archived";
         })) {
@@ -5639,6 +8333,7 @@ function load() {
     loadHomeAttention();
     renderOverview(res[0].overview);
     renderNav();
+    loadSynthesisLicences();
     if (currentProject) { loadMenuRedirects(); loadApiKeys(); }
     loadAdminAccounts();
     renderFeatures();
@@ -5685,7 +8380,7 @@ document.querySelectorAll("[data-account-action]").forEach(function (b) {
       document.getElementById("refresh").click(); return;
     }
     if (b.dataset.accountAction === "heslo") {
-      showCategory("nastaveni");
+      showCategory("nastaveni", false, "muj-ucet");
       var field = document.getElementById("currentPassword");
       if (field) { field.scrollIntoView(); field.focus(); }
       return;
@@ -5699,10 +8394,20 @@ document.getElementById("notificationsBtn").addEventListener("click", function (
     var title = document.getElementById("notificationsTitle");
     if (title) { title.scrollIntoView(); }
   };
-  if (currentCategory === "projekty") { scroll(); return; }
-  goHome();
+  if (currentSection === "prehled") { scroll(); return; }
+  goHome("prehled");
   setTimeout(scroll, 350);
 });
+var quickNew = document.getElementById("quickNewProject");
+if (quickNew) quickNew.addEventListener("click", function () {
+  showCategory("projekty", false, "seznam");
+  setTimeout(function () {
+    var f = document.getElementById("newProjectId");
+    if (f) { f.scrollIntoView(); f.focus(); }
+  }, 120);
+});
+var quickSearch = document.getElementById("quickSearch");
+if (quickSearch) quickSearch.addEventListener("click", openPalette);
 document.getElementById("logout").addEventListener("click", function () {
   api("v1/admin/logout", { method: "POST", body: "{}" })
     .catch(function () { /* i při chybě se vrátíme na přihlášení */ })
@@ -5762,7 +8467,7 @@ function projectApiError(e) {
     invalid_redirect_enabled: "Stav přesměrování musí být zapnuto/vypnuto.",
     invalid_redirect_lang: "Jazyk musí být cs, sk, nebo oba.",
     invalid_redirect_note: "Poznámka smí mít nejvýš 300 znaků.",
-    unknown_product: "Projekt se nenašel. Vyberte projekt na hlavní stránce znovu.",
+    unknown_product: "Projekt se nenašel. Vyberte projekt v sekci Projekty znovu.",
     project_access_denied: "K tomuto projektu nemáte oprávnění.",
     invalid_body: "Server požadavek odmítl jako neplatný. Zkontrolujte vyplněná pole."
   };
@@ -6580,7 +9285,7 @@ function renderQuickActions() {
   });
   var home = el("button", "Nový projekt"); home.type = "button";
   home.addEventListener("click", function () {
-    goHome();
+    showCategory("projekty", false, "seznam");
     setTimeout(function () {
       var f = document.getElementById("newProjectId");
       if (f) { f.scrollIntoView(); f.focus(); }
@@ -6606,6 +9311,14 @@ function renderOverviewAttention() {
     go.setAttribute("aria-label", "Otevřít: " + item.label);
     go.addEventListener("click", function () { showCategory(item.category); });
     right.appendChild(go);
+    if (item.acknowledgeable && item.featureKey) {
+      var ack = el("button", "Vím o tom"); ack.type = "button";
+      ack.setAttribute("aria-label", "Vím o tom: " + item.label);
+      ack.addEventListener("click", function () {
+        acknowledgeAttention(item, ack);
+      });
+      right.appendChild(ack);
+    }
     li.appendChild(right);
     list.appendChild(li);
   });
@@ -6664,33 +9377,35 @@ function initHelpAndPrefs() {
 
 // ---- Globální hledání sekcí a akcí administrace ----
 var SEARCH_INDEX = [
-  ["Projekty — výběr projektu", "projekty vyber projektu hlavni stranka vsechny projekty", "projekty"],
+  ["Přehled (globální)", "prehled dashboard pozornost nedavne projekty stav sluzeb globalni", "prehled"],
+  ["Projekty — seznam a výběr projektu", "projekty vyber projektu seznam tabulka vsechny projekty", "projekty"],
   ["Vyžaduje pozornost a centrum oznámení", "pozornost oznameni centrum cekajici nedavna aktivita hlavni stranka", "oznameni"],
-  ["Přehled projektu", "prehled dashboard zdraví verze služby", "prehled"],
-  ["Přepínače funkcí", "prepinace funkce feature flags zapnout vypnout", "prepinace"],
-  ["Licence a instalace", "licence instalace klice limity organizace skola", "licence"],
+  ["Nástěnka projektu", "nastenka prehled projektu dashboard zdraví verze služby", "prehled"],
+  ["Licence a klíče › Přepínače funkcí", "prepinace funkce feature flags zapnout vypnout", "prepinace"],
+  ["Licence a klíče › Licence a instalace", "licence instalace klice limity organizace skola", "licence"],
   ["Dobrovolníci", "dobrovolnici e-smlouvy role skoleni schvaleni", "dobrovolnici"],
   ["Uživatelé a účty", "uzivatele ucty rbac role email", "uzivatele"],
-  ["Tickety a podněty", "tickety podnety zpravy rodice", "tickety"],
+  ["Podpora › Tickety a podněty", "tickety podnety zpravy rodice podpora sablony", "tickety"],
   ["Obsah a novinky (aplikace)", "obsah novinky clanky ankety editor aplikace", "volunteer"],
   ["Knihovna médií", "media obrazky knihovna alt nahled", "volunteer"],
   ["Obsah webu a Puck editor", "web obsah puck editor stranky prvky layout pretahovani", "web-admin"],
-  ["Statistiky", "statistiky navstevy treninky anonymni export csv", "statistiky"],
+  ["Nástěnka projektu › Statistiky", "statistiky navstevy treninky anonymni export csv", "statistiky"],
   ["Obsah a aplikace", "obsah aplikace novinky clanky ankety scenare moduly aktivity obrazky media", "obsah"],
   ["Scénáře a moduly", "scenare moduly aktivity svety trenink zatim nejde", "obsah"],
   ["Obrázky a média", "obrazky media knihovna alt nahled ilustrace", "obsah"],
   ["Menu webu", "menu navigace paticka odkazy web prvky", "menu"],
   ["Přesměrování", "presmerovani redirect 301 302 stara nova adresa", "presmerovani"],
-  ["Provoz a stav služeb (globální)", "provoz stav sluzeb status health verze diagnostika chyby globalni", "provoz"],
+  ["Provoz a audit › Stav služeb", "provoz stav sluzeb status health verze diagnostika chyby globalni", "provoz"],
   ["Přehled webu a seznam stránek", "web prehled stranky seznam seo title description canonical og pravni", "web"],
-  ["Bezpečnost a audit (globální)", "bezpecnost audit export csv zaznamy globalni citlive prepinace", "bezpecnost"],
-  ["Nastavení systému (globální)", "nastaveni konfigurace retence purge uklid globalni", "nastaveni"],
+  ["Provoz a audit › Bezpečnost a audit", "bezpecnost audit export csv zaznamy globalni citlive prepinace", "bezpecnost"],
+  ["Nastavení (globální)", "nastaveni konfigurace retence purge uklid globalni system", "nastaveni"],
   ["Admin účty a oprávnění k projektům", "admin ucty opravneni projekty restricted scope", "nastaveni"],
   ["Pozvat administrátora (pozvánka)", "pozvanka pozvat administrator ucet odkaz expirace", "nastaveni"],
   ["Přehled rolí a oprávnění", "role opravneni rbac prehled dobrovolnik omezeny neomezeny", "nastaveni"],
   ["Synthesis API klíče projektu", "api klice synthesis projekt prostredi scopes rotace zneplatneni heartbeat pripojeni", "apiklice"],
-  ["Agentní tokeny konektoru", "agent token konektor sofie dobrovolnik politika schvaleni scopes", "agenttokeny"],
+  ["Agenti a konektory", "agent token konektor sofie dobrovolnik politika schvaleni scopes onboarding schranka", "agenttokeny"],
   ["Nový projekt a archivace projektu", "novy projekt zalozit archivace archivovat obnovit popis detail clenstvi", "projekty"],
+  ["Projekty › Veřejný rozcestník", "rozcestnik projekty verejna stranka karty embed vlozeni viditelnost pripravujeme", "rozcestnik"],
   ["Změna hesla a moje session", "heslo zmena hesla ucet session odhlasit ostatni", "heslo"]
 ];
 function searchNormalize(text) {
@@ -6698,29 +9413,40 @@ function searchNormalize(text) {
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 }
 function paletteEntries() {
-  var entries = SEARCH_INDEX.slice();
+  var entries = [];
+  recentProjects().forEach(function (id) {
+    var p = products.filter(function (x) { return x.productId === id; })[0];
+    if (p) entries.push(["Projekt: " + p.name,
+      "projekt " + p.name + " " + p.productId, "project:" + p.productId, "Nedávné"]);
+  });
+  entries = entries.concat(SEARCH_INDEX.map(function (e) {
+    return [e[0], e[1], e[2], e[3] === "akce" ? "Akce" : "Sekce"];
+  }));
   products.forEach(function (prod) {
     entries.push(["Projekt: " + prod.name,
       "projekt " + prod.name + " " + prod.productId + " " + (prod.description || ""),
-      "project:" + prod.productId, "projekt"]);
+      "project:" + prod.productId, "Sekce"]);
   });
   HELP_TOPICS.forEach(function (t) {
     entries.push(["Nápověda: " + t.title,
       "napoveda " + t.title + " " + t.summary + " " + t.keywords,
-      "help:" + t.id, "nápověda"]);
+      "help:" + t.id, "Sekce"]);
   });
-  entries.push(["Akce: Nový projekt", "akce novy projekt zalozit", "projekty", "akce"]);
-  entries.push(["Akce: Nový Synthesis API klíč", "akce novy api klic vytvorit", "apiklice", "akce"]);
-  entries.push(["Co je nového (changelog)", "changelog co je noveho verze", "changelog", "nápověda"]);
-  entries.push(["Akce: Obnovit potvrzený stav", "akce obnovit refresh potvrzeny stav", "obnovit", "akce"]);
+  entries.push(["Nový projekt", "akce novy projekt zalozit", "projekty", "Akce"]);
+  entries.push(["Nový Synthesis API klíč", "akce novy api klic vytvorit", "apiklice", "Akce"]);
+  entries.push(["Co je nového (changelog)", "changelog co je noveho verze", "changelog", "Sekce"]);
+  entries.push(["Obnovit potvrzený stav", "akce obnovit refresh potvrzeny stav", "obnovit", "Akce"]);
   return entries;
 }
 function searchMatches(query) {
   var q = searchNormalize(query).trim();
-  if (!q) return [];
-  return paletteEntries().filter(function (entry) {
-    return searchNormalize(entry[0] + " " + entry[1]).indexOf(q) >= 0;
-  }).slice(0, 10);
+  var all = paletteEntries();
+  if (!q) return all.slice(0, 24);
+  var words = q.split(/\s+/);
+  return all.filter(function (entry) {
+    var hay = searchNormalize(entry[0] + " " + entry[1]);
+    return words.every(function (w) { return hay.indexOf(w) >= 0; });
+  }).slice(0, 24);
 }
 function openSearchEntry(entry) {
   var target = entry[2];
@@ -6751,14 +9477,14 @@ function openSearchEntry(entry) {
     return;
   }
   if (target === "heslo") {
-    showCategory("nastaveni");
+    showCategory("nastaveni", false, "muj-ucet");
     var field = document.getElementById("currentPassword");
     if (field) { field.scrollIntoView(); field.focus(); }
     return;
   }
-  if (target === "projekty") { goHome(); return; }
+  if (target === "projekty") { showCategory("projekty", false, "seznam"); window.scrollTo(0, 0); return; }
   if (target === "oznameni") {
-    goHome();
+    goHome("prehled");
     setTimeout(function () {
       var title = document.getElementById("notificationsTitle");
       if (title) title.scrollIntoView();
@@ -6769,12 +9495,8 @@ function openSearchEntry(entry) {
     showCategory(target); window.scrollTo(0, 0); return;
   }
   if (!currentProject) {
-    goHome();
-    setMsg("Nejdřív vyberte projekt na hlavní stránce.", "warn");
-    return;
-  }
-  if (SAM_CATEGORIES.indexOf(target) >= 0 && !samProjectActive()) {
-    setMsg("Tahle sekce patří jen projektu Bezpečně se Samem.", "warn");
+    showCategory("projekty", false, "seznam");
+    setMsg("Nejdřív vyberte projekt.", "warn");
     return;
   }
   viewMode = "project";
@@ -6797,9 +9519,9 @@ function renderSearchResults(query) {
       entry[3] ? entry[3]
         : entry[2] === "volunteer" ? "plocha aplikace"
         : entry[2] === "web-admin" ? "plocha webu"
-        : entry[2] === "projekty" ? "hlavní stránka"
+        : entry[2] === "projekty" ? "Globální"
         : GLOBAL_CATEGORIES.indexOf(entry[2]) >= 0 || entry[2] === "heslo"
-          ? "globální nastavení" : "projekt",
+          ? "Globální" : "Projekt",
       "where"));
     b.addEventListener("click", function () { openSearchEntry(entry); });
     li.appendChild(b);
@@ -6824,16 +9546,18 @@ function renderPaletteResults(query) {
     list.appendChild(el("li", "Nic se nenašlo. Zkuste třeba: projekt, přepínače, API klíč, nápověda.", "muted"));
     return;
   }
-  if (!query.trim()) {
-    list.appendChild(el("li", "Začněte psát název projektu, sekce, akce nebo tématu nápovědy.", "muted"));
-    return;
-  }
   if (paletteActive >= matches.length) paletteActive = Math.max(0, matches.length - 1);
+  var lastGroup = null;
   matches.forEach(function (entry, idx) {
+    var group = entry[3] || "Sekce";
+    if (group !== lastGroup) {
+      lastGroup = group;
+      list.appendChild(el("li", group, "palettegroup"));
+    }
     var li = el("li");
     var b = el("button", null, idx === paletteActive ? "active" : null); b.type = "button";
     b.appendChild(el("span", entry[0]));
-    b.appendChild(el("span", entry[3] || "sekce", "where"));
+    b.appendChild(el("span", group, "where"));
     b.addEventListener("click", function () { openSearchEntry(entry); });
     li.appendChild(b);
     list.appendChild(li);
@@ -7026,7 +9750,7 @@ document.getElementById("revokeOtherSessions").addEventListener("click", functio
 // ---- Obsah a aplikace: rozcestník oblastí Sama ----
 document.querySelectorAll("[data-goto]").forEach(function (b) {
   b.addEventListener("click", function () {
-    if (!currentProject) { goHome(); return; }
+    if (!currentProject) { showCategory("projekty", false, "seznam"); return; }
     viewMode = "project";
     showCategory(b.dataset.goto);
     window.scrollTo(0, 0);
@@ -7308,6 +10032,62 @@ document.getElementById("projectDetailBtn").addEventListener("click", function (
   if (prod) openProjectDetail(prod);
 });
 
+document.querySelectorAll("[data-project-view]").forEach(function (chip) {
+  chip.addEventListener("click", function () {
+    projectView = chip.dataset.projectView;
+    projectPage = 1;
+    document.querySelectorAll("[data-project-view]").forEach(function (c) {
+      c.setAttribute("aria-pressed", c === chip ? "true" : "false");
+    });
+    renderProjectCards();
+  });
+});
+var bulkPreviewBtn = document.getElementById("projectBulkPreview");
+if (bulkPreviewBtn) bulkPreviewBtn.addEventListener("click", function () {
+  var action = document.getElementById("projectBulkAction").value;
+  var selected = products.filter(function (p) { return projectSelected[p.productId]; });
+  var result = document.getElementById("projectBulkResult");
+  if (!selected.length) return;
+  var labels = { archivovat: "Archivovat", obnovit: "Obnovit", aktivovat: "Aktivovat" };
+  var blocked = selected.filter(function (p) {
+    return (action === "archivovat" && p.status === "archived") ||
+      (action === "obnovit" && p.status !== "archived") ||
+      (action === "aktivovat" && p.status !== "prepared");
+  });
+  var applicable = selected.filter(function (p) { return blocked.indexOf(p) < 0; });
+  result.textContent = "";
+  result.appendChild(el("span",
+    "Náhled dopadu: " + labels[action] + " " + applicable.length + " projektů (" +
+    (applicable.map(function (p) { return p.name; }).join(", ") || "žádný") + ")" +
+    (blocked.length ? "; přeskočí se: " + blocked.map(function (p) {
+      return p.name + " (" + (p.status || "aktivní") + ")";
+    }).join(", ") : "") + ". "));
+  if (!applicable.length) return;
+  var confirmBtn = el("button", "Potvrdit: " + labels[action] + " " + applicable.length, "danger");
+  confirmBtn.type = "button";
+  confirmBtn.addEventListener("click", function () {
+    if (!window.confirm(labels[action] + " projekty: " +
+      applicable.map(function (p) { return p.name; }).join(", ") + "?")) return;
+    confirmBtn.disabled = true;
+    var endpoint = { archivovat: "archive", obnovit: "restore", aktivovat: "activate" }[action];
+    var chain = Promise.resolve();
+    var done = 0, failed = [];
+    applicable.forEach(function (p) {
+      chain = chain.then(function () {
+        return api("v1/admin/projects/" + encodeURIComponent(p.productId) + "/" + endpoint,
+          { method: "POST", body: JSON.stringify({ confirm: true }) })
+          .then(function () { done++; delete projectSelected[p.productId]; })
+          .catch(function (e) { failed.push(p.name + ": " + ((e.data && e.data.message) || e.message)); });
+      });
+    });
+    chain.then(function () {
+      result.textContent = "Hotovo: " + done + " projektů" +
+        (failed.length ? "; nepodařilo se: " + failed.join("; ") : "") + ".";
+      load();
+    });
+  });
+  result.appendChild(confirmBtn);
+});
 ["projectSearch", "projectStatusFilter"].forEach(function (id) {
   var filterEl = document.getElementById(id);
   if (filterEl) filterEl.addEventListener("input", renderProjectCards);
