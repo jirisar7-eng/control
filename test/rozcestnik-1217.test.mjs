@@ -79,8 +79,8 @@ const slugs = (entries) => entries.map((e) => e.slug);
 test("seed: Tátova cesta a Sam veřejní, Matematika/Minihry skryté", async () => {
   const f = await fixture();
   try {
-    assert.equal(VERSION, "1.20.36");
-    assert.equal(CHANGELOG[0].version, "1.20.36");
+    assert.equal(VERSION, "1.20.37");
+    assert.equal(CHANGELOG[0].version, "1.20.37");
     assert.ok(HELP_TOPICS.some((t) => t.id === "rozcestnik-projektu"));
     assert.ok(ADMIN_HTML.includes('data-section="rozcestnik"'));
     assert.ok(ADMIN_HTML.includes("Rozcestník projektů"));
@@ -99,7 +99,10 @@ test("seed: Tátova cesta a Sam veřejní, Matematika/Minihry skryté", async ()
       internal.json.entries.map((e) => [e.slug, e]));
     assert.deepEqual(slugs(internal.json.entries),
       ["tatova-cesta", "bezpecne-se-samem",
-       "matematika-se-samem", "samovy-minihry"]);
+       "matematika-se-samem", "samovy-minihry", "piktos"]);
+    assert.equal(bySlug["piktos"].visibility, "hidden");
+    assert.equal(bySlug["piktos"].badge, "coming_soon");
+    assert.equal(bySlug["piktos"].productStatus, "prepared");
     assert.equal(bySlug["tatova-cesta"].productId, null);
     assert.equal(bySlug["tatova-cesta"].manual, true);
     assert.equal(bySlug["tatova-cesta"].visibility, "public");
