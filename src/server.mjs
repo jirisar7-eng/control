@@ -121,14 +121,20 @@ import {
 } from "./capabilities.mjs";
 import { openApiDocument } from "./openapi.mjs";
 import {
+  GATEWAY_SERVICE_REGISTRY, gatewayDirectoryView,
+  gatewayDiscovery, gatewayProjectSummary,
+  gatewayRegistrySummary,
+} from "./gateway.mjs";
+import {
   VOLUNTEER_REGISTRATION_HTML, controlVolunteerView,
   ensureControlVolunteerTables, newPersonLicenceId,
   validateVolunteerRegistration,
 } from "./control-volunteers.mjs";
 import {
   ensureDirectoryEntriesForProducts, ensureProjectDirectoryTables,
-  getDirectoryEntry, listDirectoryEntries, publicDirectoryCards,
-  seedProjectDirectory, validateDirectoryInput,
+  getDirectoryEntry, isAllowedPublicUrl, listDirectoryEntries,
+  publicDirectoryCards, seedProjectDirectory,
+  validateDirectoryInput,
 } from "./project-directory.mjs";
 import {
   projectDirectoryEmbedScript, projectDirectoryPageHtml,
@@ -194,7 +200,7 @@ import {
   verifyPassword,
 } from "./auth.mjs";
 
-export const VERSION = "1.20.35";
+export const VERSION = "1.20.36";
 export const SERVICE = "synthesis-control";
 
 // Statické HTML administrace (admin ~362 kB) se posílá gzipované,
@@ -1290,6 +1296,203 @@ export function createApp(options = {}) {
   function manifestFor(product) {
     return capabilityManifestFor(
       db, product, capabilityContext(product.productId));
+  }
+
+  // ---- Brána projektů, etapa 2 první balíček (1.20.36) ----
+  // Jen čtení/zjišťování. Buildery dostanou už ověřený
+  // rozsah projektů (token agenta / RBAC admin účtu) a
+  // vrací jen bezpečná metadata: žádný obsah, dětská
+  // data ani tajemství. Přepínače dobrovolník přes
+  // konektor nečte (stejné pravidlo jako features
+  // endpoint), souhrn licencí agentovi jen se scopem
+  // licences:read a metadata API klíčů dobrovolník
+  // nevidí (stejné pravidlo jako overview).
+  function gatewayDirectoryFor(product) {
+    const row = db.prepare(
+      `SELECT d.*, p.name AS product_name,
+              p.status AS product_status
+         FROM project_directory_entries d
+         LEFT JOIN products p ON p.product_id = d.product_id
+        WHERE d.product_id = ?`,
+    ).get(product.productId);
+    // directoryEntryView tvar bez importu navíc: stačí
+    // pole, která brána ukazuje.
+    const entry = row ? {
+      slug: row.slug, visibility: row.visibility,
+      skupina: row.skupina, badge: row.badge ?? "",
+      url: row.url ?? "", healthUrl: row.health_url ?? "",
+      versionUrl: row.version_url ?? "",
+    } : null;
+    return gatewayDirectoryView(entry, product,
+      isAllowedPublicUrl);
+  }
+  function gatewaySummaries(productIds) {
+    return productIds.map((id) => {
+      const product = getProduct(id);
+      if (!product) return null;
+      return gatewayProjectSummary(product,
+        manifestFor(product), gatewayDirectoryFor(product));
+    }).filter(Boolean);
+  }
+  function gatewayLicenceSummary(productId) {
+    const cutoff30 = new Date(Date.now() - 30 * 86_400_000)
+      .toISOString();
+    const totals = db.prepare(
+      `SELECT COUNT(*) AS total,
+              SUM(CASE WHEN last_seen_at >= ? AND status = 'active'
+                       THEN 1 ELSE 0 END) AS active30,
+              SUM(CASE WHEN status = 'revoked' THEN 1 ELSE 0 END)
+                AS revoked
+         FROM installations WHERE product_id = ?`,
+    ).get(cutoff30, productId);
+    // Podtržítko je v LIKE zástupný znak, proto escape:
+    // souhrn nesmí započítat licenci jiného projektu.
+    const likeId = productId.replaceAll("\\", "\\\\")
+      .replaceAll("%", "\\%").replaceAll("_", "\\_");
+    const synthesis = db.prepare(
+      `SELECT status, COUNT(*) AS c FROM synthesis_licences
+        WHERE projects_json LIKE ? ESCAPE '\\' GROUP BY status`,
+    ).all(`%"${likeId}"%`);
+    const synthesisAll = db.prepare(
+      `SELECT status, COUNT(*) AS c FROM synthesis_licences
+        WHERE projects_json LIKE '%"ALL"%' GROUP BY status`,
+    ).all();
+    const byStatus = (rows) => Object.fromEntries(
+      rows.map((r) => [r.status, Number(r.c)]));
+    return {
+      installationsTotal: Number(totals.total ?? 0),
+      installationsActive30d: Number(totals.active30 ?? 0),
+      installationsRevoked: Number(totals.revoked ?? 0),
+      synthesisLicencesForProject: byStatus(synthesis),
+      synthesisLicencesAllProjects: byStatus(synthesisAll),
+      note: "Jen souhrnné počty, žádná instalace, účet " +
+        "ani licence jednotlivě.",
+    };
+  }
+  function gatewayProjectDetail(product, {
+    featuresVisible, licencesVisible, apiKeysVisible,
+  }) {
+    const manifest = manifestFor(product);
+    const directory = gatewayDirectoryFor(product);
+    const summary = gatewayProjectSummary(
+      product, manifest, directory);
+    const features = listFeatures(product.productId);
+    const keys = db.prepare(
+      `SELECT COUNT(*) AS active, MAX(last_used_at) AS lastUsed
+         FROM project_api_keys
+        WHERE product_id = ? AND revoked_at IS NULL`,
+    ).get(product.productId);
+    return {
+      project: summary,
+      capabilities: manifest,
+      features: featuresVisible ? {
+        visible: true,
+        total: features.length,
+        enabled: features.filter((f) => f.enabled).length,
+        sensitive: features.filter((f) => f.sensitive).length,
+        sensitiveEnabled: features
+          .filter((f) => f.sensitive && f.enabled).length,
+        items: features,
+        note: product.status === "prepared"
+          ? "Přepínače jdou nastavit předem, veřejné API " +
+            "je připravenému projektu nevydává."
+          : "Jen čtení stavu; změna patří administraci " +
+            "a citlivý přepínač schvalovacímu záznamu.",
+      } : {
+        visible: false, total: null, enabled: null,
+        sensitive: null, sensitiveEnabled: null, items: [],
+        note: "Dobrovolník přepínače přes konektor nečte " +
+          "(nejmenší přístup).",
+      },
+      licences: licencesVisible
+        ? { visible: true, ...gatewayLicenceSummary(product.productId) }
+        : {
+            visible: false,
+            note: "Souhrn licencí vyžaduje scope " +
+              "licences:read; samotné control:read ho " +
+              "neodhalí.",
+          },
+      services: [
+        {
+          id: "control-gateway",
+          name: "Brána projektů v Controlu",
+          state: product.status === "active" ? "available"
+            : product.status === "archived" ? "unavailable"
+            : "planned",
+          version: VERSION,
+          note: product.status === "active"
+            ? "Čtecí brána projektu běží přes Control."
+            : "Projekt není aktivní, brána pro něj veřejně " +
+              "neběží; tenhle detail je jen zjištění stavu.",
+        },
+        {
+          id: "directory-card",
+          name: "Karta rozcestníku / Služby Synthesis",
+          state: directory.visibility === "public"
+            ? "public" : "hidden",
+          slug: directory.slug,
+          skupina: directory.skupina,
+          url: directory.url,
+          healthUrl: directory.healthUrl,
+          versionUrl: directory.versionUrl,
+          note: directory.note,
+        },
+        {
+          id: "project-api-keys",
+          name: "Projektové API klíče",
+          state: apiKeysVisible
+            ? (Number(keys.active ?? 0) > 0
+              ? "available" : "planned")
+            : "hidden",
+          activeKeys: apiKeysVisible
+            ? Number(keys.active ?? 0) : null,
+          lastUsedAt: apiKeysVisible
+            ? (keys.lastUsed ?? null) : null,
+          note: apiKeysVisible
+            ? "Jen počet a poslední použití; hodnoty ani " +
+              "prefixy klíčů brána nevrací. Klíče vydává " +
+              "jen majitel."
+            : "Metadata API klíčů dobrovolník přes " +
+              "konektor nevidí.",
+        },
+      ],
+    };
+  }
+  async function gatewayHealthView({ projectScope, projectIds,
+    sensitiveVisible }) {
+    const ops = await operationsView({ projectScope, projectIds });
+    const summaries = gatewaySummaries(projectIds);
+    const registryById = new Map(
+      GATEWAY_SERVICE_REGISTRY.map((s) => [s.id, s]));
+    return {
+      checkedAt: ops.checkedAt,
+      serverTime: ops.serverTime,
+      source: ops.source,
+      summary: ops.summary,
+      services: ops.services.map((svc) => ({
+        ...svc,
+        registrySource: registryById.get(svc.id)?.source ?? null,
+      })),
+      registry: {
+        ...gatewayRegistrySummary(summaries),
+        serviceRegistry: GATEWAY_SERVICE_REGISTRY,
+        recordedCombination: "Zapsaná kombinace verzí je " +
+          "ve verze-sluzeb.json v balíčku a aktualizuje " +
+          "se až při schváleném nasazení; živý stav výše " +
+          "ji nepotvrzuje ani nenahrazuje.",
+      },
+      diagnostics: sensitiveVisible ? ops.diagnostics : {
+        ...ops.diagnostics,
+        sensitiveTotal: null,
+        sensitiveAboveDefault: null,
+        sensitiveFeaturesVisible: false,
+        lastErrors: [],
+        lastErrorsVisible: false,
+      },
+      // Citlivé přepínače do health nepatří vůbec:
+      // zdraví služeb je stav/verze/čas, nic víc.
+      sensitiveFeatures: [],
+    };
   }
 
   // ---- Etapa 6: provoz a lehká diagnostika ----
@@ -6101,6 +6304,88 @@ export function createApp(options = {}) {
           serverTime: nowIso(),
         });
       }
+      // Brána projektů, etapa 2 první balíček (1.20.36):
+      // jen čtení/zjišťování se scopem control:read a
+      // projektovou izolací tokenu. Zápisové metody sem
+      // nedojdou (politika výše je odmítne). Každé čtení
+      // se audituje a odpověď nese correlationId téhož
+      // auditního záznamu.
+      if (seg[2] === "gateway") {
+        const correlationId = currentCorrelationId;
+        const gatewayAudit = (action, productId = null) =>
+          audit(action, {
+            productId, correlationId,
+            detail: { actor, via: "connector",
+              tokenId: Number(row.id), agentName: row.name,
+              prefix: row.token_prefix, scope: "control:read",
+              subjectType: row.subject_type,
+              role: volunteer?.role ?? null,
+              policyVersion: policy.version, correlationId },
+          });
+        const base = {
+          ok: true, requestId, correlationId,
+          service: SERVICE, version: VERSION,
+          serverTime: nowIso(),
+        };
+        if (seg.length === 3 ||
+            (seg.length === 4 && seg[3] === "discovery")) {
+          if (!checkScope("control:read")) return;
+          touch();
+          gatewayAudit("gateway_discovery_read");
+          return sendJson(res, 200, { ...base,
+            ...gatewayDiscovery({ version: VERSION,
+              rulesVersion: MUSE_RULES_VERSION }),
+            projectsInScope: allowedProjectIds().length,
+          });
+        }
+        if (seg.length === 4 && seg[3] === "projects") {
+          if (!checkScope("control:read")) return;
+          touch();
+          const projects = gatewaySummaries(allowedProjectIds());
+          gatewayAudit("gateway_projects_read");
+          return sendJson(res, 200, { ...base,
+            projects,
+            registry: gatewayRegistrySummary(projects),
+          });
+        }
+        if (seg.length === 5 && seg[3] === "projects") {
+          const productId = seg[4];
+          const product = projectOrDeny(productId, "control:read");
+          if (!product) return;
+          touch();
+          const licencesVisible = evaluateAgentRequest({
+            policy, tokenRow: row, action: "agent.read",
+            scope: "licences:read", productId,
+            volunteerPermissions: volunteer?.permissions ?? null,
+          }).allow;
+          const detail = gatewayProjectDetail(product, {
+            featuresVisible: row.subject_type !== "volunteer",
+            licencesVisible,
+            apiKeysVisible: row.subject_type !== "volunteer",
+          });
+          gatewayAudit("gateway_project_read", productId);
+          return sendJson(res, 200, { ...base, ...detail });
+        }
+        if (seg.length === 4 && seg[3] === "health") {
+          if (!checkScope("control:read")) return;
+          touch();
+          const ids = allowedProjectIds();
+          const health = await gatewayHealthView({
+            projectScope: row.project_scope === "all" &&
+              row.subject_type !== "volunteer"
+              ? "all" : "restricted",
+            projectIds: ids,
+            sensitiveVisible: row.subject_type !== "volunteer",
+          });
+          gatewayAudit("gateway_health_read");
+          return sendJson(res, 200, { ...base, ...health });
+        }
+        return agentFail(404, "not_found", {
+          message: "Brána má jen discovery, projects, " +
+            "projects/{productId} a health (jen čtení).",
+          correlationId,
+        });
+      }
       if (path === "/v1/agent/projects") {
         if (!checkScope("control:read")) return;
         touch();
@@ -9168,6 +9453,40 @@ export function createApp(options = {}) {
       // citlivé přepínače a počty jen z projektů účtu.
       if (method === "GET" && path === "/v1/admin/operations") {
         return sendJson(res, 200, await operationsView(auth));
+      }
+
+      // Provozní centrum brány projektů (etapa 2, 1.20.36):
+      // stejná čtecí data jako agentní brána, ale podle
+      // RBAC přihlášeného admin účtu. Jen čtení; UI
+      // záložka Provoz › Brána projektů z toho kreslí
+      // přehled projektů, capability a stav služeb.
+      if (method === "GET" && path === "/v1/admin/gateway") {
+        const correlationId = currentCorrelationId;
+        const ids = db.prepare(
+          "SELECT product_id FROM products ORDER BY product_id",
+        ).all().map((r) => r.product_id)
+          .filter((id) => authCanAccess(auth, id));
+        const projects = gatewaySummaries(ids);
+        const health = await gatewayHealthView({
+          projectScope: auth.projectScope,
+          projectIds: ids,
+          sensitiveVisible: true,
+        });
+        audit("gateway_admin_read", {
+          correlationId,
+          detail: { actor: auth.email ?? auth.actor ?? auth.kind,
+            via: "admin",
+            projectsInScope: ids.length, correlationId },
+        });
+        return sendJson(res, 200, {
+          ok: true, correlationId, service: SERVICE,
+          version: VERSION, serverTime: nowIso(),
+          ...gatewayDiscovery({ version: VERSION,
+            rulesVersion: MUSE_RULES_VERSION }),
+          projects,
+          registry: gatewayRegistrySummary(projects),
+          health,
+        });
       }
 
       if (method === "GET" && path === "/v1/admin/overview") {

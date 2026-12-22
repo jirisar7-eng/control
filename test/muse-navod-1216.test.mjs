@@ -30,7 +30,7 @@ async function fixture() {
 test("/muse/navod: obsah návodu, kopírovatelné příkazy, hlavičky, jen GET", async () => {
   const f = await fixture();
   try {
-    assert.equal(VERSION, "1.20.35");
+    assert.equal(VERSION, "1.20.36");
     const res = await fetch(`${f.base}/muse/navod`);
     const text = await res.text();
     assert.equal(res.status, 200);
@@ -89,6 +89,6 @@ test("/muse/navod: obsah návodu, kopírovatelné příkazy, hlavičky, jen GET"
     assert.equal(manifest.documentation.guide,
       "https://control.tatovacesta.cz/muse/navod");
     assert.equal(manifest.connector.minControlVersion, "1.20.15");
-    assert.equal(manifest.connector.version, "1.20.35");
+    assert.equal(manifest.connector.version, "1.20.36");
   } finally { await f.cleanup(); }
 });
