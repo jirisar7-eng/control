@@ -13,7 +13,7 @@
 // Pravidla jsou formulovaná obecně pro dobrovolníky,
 // členy týmu Synthesis a jejich Muse/agenty: role místo
 // osob, bez osobní historie rozhodnutí.
-export const MUSE_RULES_VERSION = "2026-12-22.2";
+export const MUSE_RULES_VERSION = "2026-12-22.3";
 export const MUSE_RULES_DATE = "22. 12. 2026";
 
 export const MUSE_RULES_SECTIONS = [
@@ -32,6 +32,7 @@ export const MUSE_RULES_SECTIONS = [
     "2) Licenční klíč / licence: nárok konkrétní instalace nebo účtu na používání. Licence není oprávnění k datům a nikdy nepřekročí RBAC ani vlastnictví záznamu.",
     "3) Účet člověka + RBAC: majitel projektu, správce, člen týmu nebo dobrovolník a jeho oprávnění zvlášť pro každý projekt. Oprávnění v jednom projektu automaticky neplatí v jiném.",
     "4) Agentní token: agent člena týmu nebo dobrovolníka přes konektor. Efektivní oprávnění je průnik scopes tokenu a RBAC role člověka; token práva nikdy nerozšiřuje.",
+    "Práva tokenu se neurčují ručním výběrem scopes, ale rolí Muse podle osoby a projektu (nejmenší přístup): Dobrovolník – čtení, Dobrovolník – podpora, Člen týmu – obsah, Člen týmu – provoz, Správce projektu, Hlavní AI (plný přístup). Scopes se odvodí z role, role se ukládá k tokenu a whoami ji vrací jako agentRole/agentRoleLabel. Ruční doladění scopes je pokročilá volba jen pro neomezeného správce a dobrovolníkovi admin scopes ani přes roli nikdy nedá (server odmítne 403).",
     "Pořadí vyhodnocení každého požadavku: autentizace → projekt a prostředí → autorizace aktéra → přístup ke konkrétnímu zdroji → licenční entitlement, je-li relevantní → operace → audit.",
     "Připravený (prepared) projekt není veřejně aktivní ani s API klíčem; veřejné API ho odmítá jako neexistující. Viditelnost v rozcestníku není aktivace.",
   ] },
