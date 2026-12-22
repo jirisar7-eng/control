@@ -71,7 +71,8 @@ import {
 } from "./licences.mjs";
 import { HELP_TOPICS } from "./help.mjs";
 import {
-  AGENT_SCOPES, agentActor, agentAdminAllowed, agentCanAccessProject,
+  AGENT_ROLES, AGENT_SCOPES, agentActor, agentAdminAllowed,
+  agentCanAccessProject, agentRoleById, agentRoleView,
   agentScopeAllowed, effectiveAdminScopes,
   agentTokenProjects, agentTokenScopes, agentTokenView,
   createAgentTokenValue, ensureAgentTokenTables, generateAgentName,
@@ -166,7 +167,7 @@ import {
   verifyPassword,
 } from "./auth.mjs";
 
-export const VERSION = "1.20.30";
+export const VERSION = "1.20.31";
 export const SERVICE = "synthesis-control";
 
 // Statické HTML administrace (admin ~362 kB) se posílá gzipované,
@@ -3366,14 +3367,16 @@ export function createApp(options = {}) {
              (name, subject_type, subject_id, subject_email,
               token_prefix, token_hash, scopes_json, project_scope,
               project_ids_json, expires_at, created_by, created_at,
-              onboarding_approval_id, self_service, client_label)
+              onboarding_approval_id, self_service, client_label, role)
            VALUES (?, 'volunteer', ?, ?, ?, ?, ?, 'restricted',
-              ?, ?, ?, ?, ?, 1, ?)`,
+              ?, ?, ?, ?, ?, 1, ?, ?)`,
         ).run(selfAgentName, subjectId,
           volunteer.email, created.prefix, created.hash,
           JSON.stringify(scopes), JSON.stringify([SAM_PRODUCT_ID]),
           expiresAt, volunteer.email, nowIso(), approval.id,
-          approval.client_label || "Muse");
+          approval.client_label || "Muse",
+          scopes.includes("support:read")
+            ? "dobrovolnik-podpora" : "dobrovolnik-cteni");
         db.exec("COMMIT");
         var newRow = db.prepare(
           "SELECT * FROM agent_tokens WHERE id = ?",
@@ -4774,6 +4777,8 @@ export function createApp(options = {}) {
           clientLabel: row.client_label || "Muse",
           email: volunteer?.email ?? row.subject_email,
           role: volunteer?.role ?? null,
+          agentRole: agentRoleById(row.role)?.id ?? null,
+          agentRoleLabel: agentRoleById(row.role)?.label ?? null,
           scopes: agentTokenScopes(row),
           projectScope: row.project_scope,
           projectIds: allowedProjectIds(),
@@ -6744,6 +6749,7 @@ export function createApp(options = {}) {
           return sendJson(res, 200, {
             ok: true, agentTokens: rows.map((r) => agentTokenView(r)),
             scopes: AGENT_SCOPES,
+            roles: AGENT_ROLES.map(agentRoleView),
             duplicateActiveNames: [...activeNameCounts.entries()]
               .filter(([, count]) => count > 1)
               .map(([name, count]) => ({ name, count })),
@@ -6756,7 +6762,9 @@ export function createApp(options = {}) {
             samProductId: SAM_PRODUCT_ID,
           });
           if (input.error) {
-            return fail(res, 400, input.error,
+            const forbidden = input.error.startsWith("volunteer_") &&
+              input.error.endsWith("_forbidden");
+            return fail(res, forbidden ? 403 : 400, input.error,
               AGENT_NAME_ERROR_MESSAGES[input.error]
                 ? { message: AGENT_NAME_ERROR_MESSAGES[input.error] }
                 : {});
@@ -6843,13 +6851,13 @@ export function createApp(options = {}) {
                (name, subject_type, subject_id, subject_email,
                 token_prefix, token_hash, scopes_json, project_scope,
                 project_ids_json, expires_at, created_by, created_at,
-                client_label)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                client_label, role)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           ).run(agentName, input.subjectType, input.subjectId,
             input.subjectEmail, created.prefix, created.hash,
             JSON.stringify(input.scopes), input.projectScope,
             JSON.stringify(input.projectIds), expiresAt,
-            auth.email, nowIso(), input.clientLabel);
+            auth.email, nowIso(), input.clientLabel, input.role);
             db.exec("COMMIT");
           } catch (err) {
             try { db.exec("ROLLBACK"); } catch { /* už uzavřená */ }
@@ -6866,13 +6874,83 @@ export function createApp(options = {}) {
               subjectId: input.subjectId,
               subjectEmail: input.subjectEmail,
               clientLabel: input.clientLabel,
-              scopes: input.scopes, projectScope: input.projectScope,
+              scopes: input.scopes, role: input.role,
+              projectScope: input.projectScope,
               projectIds: input.projectIds, expiresAt },
           });
           return sendJson(res, 201, {
             ok: true, agentToken: agentTokenView(row),
             agentTokenValue: created.value,
             warning: "Hodnota tokenu se ukazuje právě jednou. Vložte ji jen do bezpečného připojovacího odkazu Muse, nikdy do chatu, Notionu ani Gitu.",
+          });
+        }
+        // Úprava existujícího tokenu (1.20.31, Jiří
+        // 22. 12. 2026 11:36): změna role/scopes a projektů
+        // bez změny hodnoty tokenu, jen neomezený admin
+        // session (guard výše), audit staré i nové hodnoty.
+        // Dobrovolníkovi admin scopes nikdy (403).
+        if ((method === "PUT" || method === "PATCH") &&
+            seg.length === 4) {
+          const id = Number(seg[3]);
+          const row = Number.isInteger(id)
+            ? db.prepare("SELECT * FROM agent_tokens WHERE id = ?")
+              .get(id) : null;
+          if (!row) return fail(res, 404, "unknown_agent_token");
+          if (row.revoked_at) {
+            return fail(res, 409, "agent_token_already_revoked");
+          }
+          if (body.confirm !== true) {
+            return fail(res, 409, "confirm_required", {
+              message: "Úprava agentního tokenu vyžaduje výslovné potvrzení.",
+            });
+          }
+          const input = validateAgentTokenInput({
+            subjectType: row.subject_type,
+            subjectId: row.subject_id,
+            subjectEmail: row.subject_email,
+            agentName: row.name,
+            clientLabel: row.client_label || "Muse",
+            role: body.role ?? body.agentRole ?? null,
+            scopes: body.scopes,
+            allProjects: body.allProjects,
+            projectIds: body.projectIds,
+            expiresDays: 90,
+          }, { samProductId: SAM_PRODUCT_ID });
+          if (input.error) {
+            const forbidden = input.error.startsWith("volunteer_") &&
+              input.error.endsWith("_forbidden");
+            return fail(res, forbidden ? 403 : 400, input.error);
+          }
+          for (const pid of input.projectIds) {
+            if (!getProduct(pid)) {
+              return fail(res, 400, "unknown_product",
+                { productId: pid });
+            }
+          }
+          const before = agentTokenView(row);
+          db.prepare(
+            `UPDATE agent_tokens SET scopes_json = ?,
+               project_scope = ?, project_ids_json = ?, role = ?
+             WHERE id = ?`,
+          ).run(JSON.stringify(input.scopes), input.projectScope,
+            JSON.stringify(input.projectIds), input.role, row.id);
+          const updated = db.prepare(
+            "SELECT * FROM agent_tokens WHERE id = ?",
+          ).get(row.id);
+          audit("agent_token_updated", {
+            detail: { actor: auth.email, tokenId: Number(row.id),
+              prefix: row.token_prefix, name: row.name,
+              subjectType: row.subject_type,
+              subjectId: row.subject_id,
+              before: { role: before.role, scopes: before.scopes,
+                projectScope: before.projectScope,
+                projectIds: before.projectIds },
+              after: { role: input.role, scopes: input.scopes,
+                projectScope: input.projectScope,
+                projectIds: input.projectIds } },
+          });
+          return sendJson(res, 200, {
+            ok: true, agentToken: agentTokenView(updated),
           });
         }
         if (method === "POST" && seg.length === 5 &&
@@ -6930,14 +7008,14 @@ export function createApp(options = {}) {
                (name, subject_type, subject_id, subject_email,
                 token_prefix, token_hash, scopes_json, project_scope,
                 project_ids_json, expires_at, created_by, created_at,
-                client_label)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                client_label, role)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           ).run(row.name, row.subject_type, row.subject_id,
             row.subject_email, created.prefix, created.hash,
             JSON.stringify(agentTokenScopes(row)), row.project_scope,
             JSON.stringify(agentTokenProjects(row)),
             expiresAt, auth.email, nowIso(),
-            row.client_label || "Muse");
+            row.client_label || "Muse", row.role ?? null);
           const fresh = db.prepare(
             "SELECT * FROM agent_tokens WHERE id = ?",
           ).get(Number(info.lastInsertRowid));
