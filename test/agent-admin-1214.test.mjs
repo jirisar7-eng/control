@@ -244,7 +244,7 @@ test("Provoz: interní kontroly bez veřejného statusu", async () => {
     for (const id of ["web", "app", "api", "apk", "control"]) {
       assert.equal(byId[id].state, "ok", `${id}: ${JSON.stringify(byId[id])}`);
     }
-    assert.equal(byId.control.version, "1.20.43");
+    assert.equal(byId.control.version, "1.20.44");
     assert.equal(byId.api.version, "1.20.9");
     // Pošta bez interní adresy poctivě neověřená.
     assert.equal(byId.mail.state, "unknown");
