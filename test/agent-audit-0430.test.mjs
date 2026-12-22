@@ -93,7 +93,7 @@ const admin = (f) => ({ cookie: f.sup.cookie, csrf: f.sup.csrf });
 async function makeToken(f, body = {}) {
   const created = await req(f.base, "/v1/admin/agent-tokens", {
     method: "POST", ...admin(f),
-    body: { name: "sofie", scopes: ALL_SCOPES, projectIds: [SAM],
+    body: { personName: "Testovací Osoba", name: "sofie", scopes: ALL_SCOPES, projectIds: [SAM],
       ...body },
   });
   assert.equal(created.status, 201, created.text);
@@ -140,7 +140,7 @@ test("audit: rotace zneplatněného ani vypršelého tokenu neoživí přístup"
     // Název s řídicím znakem se odmítne (falšování auditu).
     assert.equal((await req(f.base, "/v1/admin/agent-tokens", {
       method: "POST", ...admin(f),
-      body: { name: "sofie\nagent:podvrh", projectIds: [SAM] },
+      body: { personName: "Testovací Osoba", name: "sofie\nagent:podvrh", projectIds: [SAM] },
     })).status, 400);
   } finally { await f.cleanup(); }
 });
@@ -177,7 +177,7 @@ test("audit: dobrovolník nevidí citlivé přepínače ani metadata klíčů", 
     // ID 42 s cizím e-mailem se nevydá.
     const mismatch = await req(f.base, "/v1/admin/agent-tokens", {
       method: "POST", ...admin(f),
-      body: { name: "podvrh", subjectType: "volunteer",
+      body: { personName: "Testovací Osoba", name: "podvrh", subjectType: "volunteer",
         subjectId: "42", subjectEmail: "jiny@example.cz",
         scopes: ["control:read"], projectIds: [SAM] },
     });
