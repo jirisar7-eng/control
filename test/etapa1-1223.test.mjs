@@ -58,8 +58,8 @@ async function makeToken(base, s, scopes, name = "sofie") {
 }
 
 test("verze, režimy a menu", () => {
-  assert.equal(VERSION, "1.20.24");
-  assert.equal(CHANGELOG[0].version, "1.20.24");
+  assert.equal(VERSION, "1.20.27");
+  assert.equal(CHANGELOG[0].version, "1.20.27");
   assert.equal(layoutMode(320), "mobile");
   assert.equal(layoutMode(599), "mobile");
   assert.equal(layoutMode(600), "tablet");
