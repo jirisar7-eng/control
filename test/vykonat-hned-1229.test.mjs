@@ -1,4 +1,4 @@
-/** Tlačítko „Vykonat hned“ 1.20.29 (Jiří 22. 12. 2026 10:55):
+/** Tlačítko „Vykonat hned“ 1.20.30 (Jiří 22. 12. 2026 10:55):
  * akce v DB, jen admin vytvoří, Sofie čte/potvrzuje přes
  * agentní token, položka na vrcholu fronty. */
 import test from "node:test";
@@ -33,7 +33,7 @@ async function req(base, path, { method = "GET", body, cookie,
 }
 
 test("vykonat hned: admin vytvoří, agent čte a potvrzuje", async () => {
-  assert.equal(VERSION, "1.20.29");
+  assert.equal(VERSION, "1.20.30");
   assert.match(FRONTA_HTML, /Vykonat hned/);
   assert.match(FRONTA_HTML, /čeká na Sofii/);
   assert.match(FRONTA_HTML, /Sofie převzala/);
