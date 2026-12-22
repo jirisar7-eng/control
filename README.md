@@ -1,4 +1,4 @@
-# Synthesis Control 1.20.36
+# Synthesis Control 1.20.40
 
 Vlastní verze služby Control (samostatné verze služeb od 15. 12. 2026). Stav k 16. 12. 2026 večer: **produkce** backend/web 1.20.9, Synthesis Control 1.20.10, aplikace/APK 1.20.5/12009 (nasazeno ~22:28). **Lokálně připravené a nenasazené, ke schválení:** Control 1.20.12 — připravené projekty Matematika se Samem a Samovy minihry (1.20.11) + CMS shell jako WordPress/Joomla a registr Synthesis API klíčů projektů (viz níže); manifest `verze-sluzeb.json` dál popisuje nasazenou kombinaci a aktualizuje se až při schváleném nasazení. Verdikt pro veřejnou betu **BLOCKED**; `freeCall` a `safetyExit` zůstávají vypnuté. Kombinaci a kompatibilitu říká manifest `verze-sluzeb.json` v kořeni služby (lokální strom nese připravené verze).
 
@@ -8,6 +8,34 @@ i agentní zrcadlo, capability manifest projektu
 (`src/capabilities.mjs`, detail projektu v UI) a OpenAPI kontrakt
 `/v1/openapi.json` za klíčem (`src/openapi.mjs`). Produkce zatím
 1.20.27; nasazení až po schválení balíčku Jiřím a ve frontě vln.
+
+**Lokálně připravená 1.20.40 (22. 12. 2026, nenasazená):** role
+Druhá kolegyně a zakládání osob, licencí a tokenů kolegů přes API
+jen pro Hlavní AI (hodnota tokenu právě jednou jen jí, do trezoru;
+audit a idempotence jen redigované) nad 1.20.39. Nasazení ve frontě
+po jedné vlně po schválení verze Jiřím.
+
+**Lokálně připravená 1.20.39 (22. 12. 2026, nenasazená):**
+přepracování ovládání projektů (Jiří 22. 12. 2026 19:37–19:40)
+nad 1.20.38 (uvítací zpráva; živá produkce 1.20.37): stránka
+Projekt jako seskupené karty nastavení, seznam projektů jako
+čisté karty s jedním otevřením a formulářem Nový projekt za
+tlačítkem, část, kterou projekt nemá, se nezobrazuje vůbec,
+duplicitní záložky sloučené, Agenti a konektory jako kroky se
+seznamem nahoře, Provoz čtyři záložky a stav služeb bez
+duplicit. Nasazení až po schválení verze Jiřím po jedné vlně.
+
+**Lokálně připravená 1.20.38 (22. 12. 2026, nenasazená):** uvítací
+zpráva a první zpráva od uživatele (Jiří 22. 12. 2026 19:31) nad
+1.20.37 (Piktos; produkce 1.20.36). Při vygenerování agentního tokenu
+(administrace i samoobslužné vydání po schválení, rotace = nový token)
+systém sám založí jednu uvítací zprávu do schránky podle role, bez
+hodnoty tokenu a s auditem bez těla. Token s `messages:write` smí
+přes `POST /v1/agent/messages` založit první vlákno jen Sofii (hlavní
+AI), s limitem délky a 10 prvních zpráv za hodinu. Whoami `roleLabel`
+podle skutečné role, „agent Sofie“ jen pro token sofie. Pravidla
+`/muse/info` verze 2026-12-22.8. Nasazení až po schválení verze Jiřím
+po jedné vlně.
 
 **Lokálně připravená 1.20.36 (22. 12. 2026, nenasazená):** etapa 2
 přímého napojení Sofie, první balíček — čtecí/zjišťovací brána
