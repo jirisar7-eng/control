@@ -177,7 +177,7 @@ test("preset scopes se odvozuje z RBAC oprávnění, ne z názvu role", () => {
 test("schválení: jen neomezený admin session, preset, zúžení, zákazy", async () => {
   const f = await fixture();
   try {
-    assert.equal(VERSION, "1.20.30");
+    assert.equal(VERSION, "1.20.31");
     // Omezený admin ani nepřihlášený neschvaluje.
     assert.equal((await req(f.base, "/v1/admin/agent-onboarding", {
       method: "POST", ...admin(f.limited),

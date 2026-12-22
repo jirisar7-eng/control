@@ -1719,8 +1719,8 @@ ${MENU_HTML}
   </div>
 
   <div class="agent-section create" id="agentTokenCreateSection" data-tabpart="agenti:tokeny">
-    <h3><span class="step" aria-hidden="true">2</span> Vytvoření tokenu</h3>
-    <p class="section-lead">Pro Sofii, nebo výjimečně přímo pro dobrovolníka vybraného ze seznamu (běžná cesta dobrovolníka je samoobslužné vydání po schválení výše). Vyberte projekty a práva zaškrtávátky — žádná ručně psaná ID. Vytváří, rotuje a zneplatňuje jen neomezený administrátor.</p>
+    <h3><span class="step" aria-hidden="true">2</span> Vytvoření a úprava tokenu</h3>
+    <p class="section-lead">Vyberte osobu (dobrovolníka ze seznamu, nebo člena týmu jako AI agenta), roli Muse a projekty — práva tokenu se odvodí z role podle nejmenšího přístupu a ukážou se čitelně česky. Ruční doladění scopes je pokročilá volba jen pro neomezeného administrátora. Vytváří, rotuje a zneplatňuje jen neomezený administrátor.</p>
     <form id="agentTokenForm" class="subform">
       <div class="formgrid">
         <div class="field"><label for="agentTokenName">Název agenta (automaticky, lze upravit)</label>
@@ -1739,6 +1739,9 @@ ${MENU_HTML}
         <div class="vol-picker-results" id="agentTokenPickerResults" role="listbox" aria-label="Výsledky hledání dobrovolníků"></div>
         <div class="vol-picker-selected" id="agentTokenPickerSelected" aria-live="polite"></div>
       </div>
+      <div class="field"><label for="agentTokenRole">Role Muse (práva se odvodí z role)</label>
+      <select id="agentTokenRole"></select>
+      <span class="muted" id="agentTokenRoleHint" role="status"></span></div>
       <fieldset style="border:none;margin:0;padding:0">
         <legend style="font-weight:700;color:var(--text2);font-size:15px">Projekty tokenu</legend>
         <label class="projectcheck allprojects">
@@ -1752,7 +1755,7 @@ ${MENU_HTML}
         <p class="muted" id="agentTokenProjectsHint" role="status">Výchozí je jen Bezpečně se Samem. Zaškrtněte další projekty podle účelu tokenu.</p>
       </fieldset>
       <fieldset style="border:none;margin:0;padding:0">
-        <legend style="font-weight:700;color:var(--text2);font-size:15px">Práva tokenu (scopes) — nejmenší přístup</legend>
+        <legend style="font-weight:700;color:var(--text2);font-size:15px">Práva odvozená z role — pokročilé ruční doladění (jen neomezený admin)</legend>
         <div class="checkactions">
           <button type="button" id="agentTokenScopesAll">Vybrat všechna práva</button>
           <button type="button" id="agentTokenScopesNone">Zrušit výběr</button>
@@ -1761,7 +1764,8 @@ ${MENU_HTML}
         <div class="scopechips" id="agentTokenScopeChips"></div>
         <p class="muted" id="agentTokenScopesHint">U dobrovolníka platí průnik práv a jeho RBAC role; token práva nikdy nerozšiřuje a licences:read ani admin:write dobrovolník nedostane. „Vybrat všechna práva“ u dobrovolníka vybere jen práva, která smí mít.</p>
       </fieldset>
-      <div class="row formactions"><button type="submit" class="primary" id="agentTokenCreateBtn">Vytvořit agentní token</button></div>
+      <p class="muted" id="agentTokenEditState" role="status" hidden></p>
+      <div class="row formactions"><button type="submit" class="primary" id="agentTokenCreateBtn">Vytvořit agentní token</button><button type="button" id="agentTokenEditCancel" hidden>Zrušit úpravu</button></div>
     </form>
     <div id="agentTokenOnce" hidden></div>
   </div>
@@ -6624,6 +6628,130 @@ var AGENT_SCOPE_LABELS_UI = {
   "operations:write": "zápis provozu a ostatní administrace (jen Sofie)"
 };
 var VOLUNTEER_FORBIDDEN_SCOPES_UI = ["licences:read", "admin:write", "projects:write", "features:write", "content:write", "licences:write", "support:write", "operations:write"];
+var AGENT_ROLES_UI = [
+  { id: "dobrovolnik-cteni", label: "Dobrovolník – čtení",
+    subjectTypes: ["volunteer"],
+    description: "Čtení stavu, obsahu, nápovědy a schránky; bez podpory a bez zápisu.",
+    scopes: ["control:read", "content:read", "help:read", "messages:read"] },
+  { id: "dobrovolnik-podpora", label: "Dobrovolník – podpora",
+    subjectTypes: ["volunteer"],
+    description: "Čtení podpory a ticketů, stavu a nápovědy, schránka zpráv; bez licencí a admin zápisu.",
+    scopes: ["control:read", "support:read", "help:read", "messages:read", "messages:write"] },
+  { id: "clen-obsah", label: "Člen týmu – obsah",
+    subjectTypes: ["agent"],
+    description: "Čtení a zápis obsahu a menu vybraných projektů, čtení podpory a schránka.",
+    scopes: ["control:read", "content:read", "support:read", "help:read", "messages:read", "messages:write", "content:write"] },
+  { id: "clen-provoz", label: "Člen týmu – provoz",
+    subjectTypes: ["agent"],
+    description: "Čtení stavu a auditu, zápis provozu a podpory vybraných projektů.",
+    scopes: ["control:read", "support:read", "audit:read", "help:read", "messages:read", "messages:write", "support:write", "operations:write"] },
+  { id: "spravce-projektu", label: "Správce projektu",
+    subjectTypes: ["agent"],
+    description: "Správa vybraných projektů včetně přepínačů a licencí; citlivé přepínače jen se schvalovacím záznamem.",
+    scopes: ["control:read", "licences:read", "support:read", "content:read", "audit:read", "help:read", "messages:read", "messages:write", "projects:write", "features:write", "content:write", "licences:write", "support:write"] },
+  { id: "hlavni-ai", label: "Hlavní AI (plný přístup)",
+    subjectTypes: ["agent"], allProjects: true,
+    description: "Plný přístup ke všem projektům včetně budoucích; citlivé přepínače jen se schvalovacím záznamem.",
+    scopes: AGENT_SCOPES_UI.slice() }
+];
+function agentRoleUi(id) {
+  return AGENT_ROLES_UI.filter(function (r) { return r.id === id; })[0] || null;
+}
+function renderAgentRoleOptions() {
+  var select = document.getElementById("agentTokenRole");
+  if (!select) return;
+  var subject = agentTokenSubjectIsVolunteer() ? "volunteer" : "agent";
+  var previous = select.value;
+  select.textContent = "";
+  AGENT_ROLES_UI.filter(function (r) {
+    return subject === "agent" ||
+      r.subjectTypes.indexOf(subject) >= 0;
+  }).forEach(function (r) {
+    var opt = document.createElement("option");
+    opt.value = r.id; opt.textContent = r.label;
+    select.appendChild(opt);
+  });
+  if (agentRoleUi(previous) && (subject === "agent" ||
+      agentRoleUi(previous).subjectTypes.indexOf(subject) >= 0)) {
+    select.value = previous;
+  }
+  applyAgentRole();
+}
+function applyAgentRole() {
+  var select = document.getElementById("agentTokenRole");
+  var hint = document.getElementById("agentTokenRoleHint");
+  if (!select) return;
+  var role = agentRoleUi(select.value);
+  if (!role) { if (hint) hint.textContent = ""; return; }
+  Array.prototype.forEach.call(document.querySelectorAll(
+    "#agentTokenScopeChips input"), function (input) {
+      input.checked = role.scopes.indexOf(input.value) >= 0 &&
+        !input.disabled;
+    });
+  var all = document.getElementById("agentTokenAllProjects");
+  if (all && !agentTokenSubjectIsVolunteer()) {
+    all.checked = Boolean(role.allProjects);
+  }
+  if (hint) {
+    hint.textContent = role.description + " Odvozená práva: " +
+      role.scopes.map(function (s) {
+        return AGENT_SCOPE_LABELS_UI[s] || s;
+      }).join("; ") + ".";
+  }
+  updateAgentTokenSubjectUi();
+}
+var editingAgentTokenId = null;
+function startEditAgentToken(t) {
+  editingAgentTokenId = t.id;
+  var subject = document.getElementById("agentTokenSubject");
+  subject.value = t.subjectType === "volunteer" ? "volunteer" : "agent";
+  subject.disabled = true;
+  var nameInput = document.getElementById("agentTokenName");
+  nameInput.value = t.name; nameInput.dataset.manual = "1";
+  nameInput.disabled = true;
+  updateAgentTokenSubjectUi();
+  renderAgentRoleOptions();
+  var roleSelect = document.getElementById("agentTokenRole");
+  if (t.role && agentRoleUi(t.role)) roleSelect.value = t.role;
+  applyAgentRole();
+  // Přesné uložené scopes a projekty tokenu (i ruční doladění).
+  Array.prototype.forEach.call(document.querySelectorAll(
+    "#agentTokenScopeChips input"), function (input) {
+      input.checked = t.scopes.indexOf(input.value) >= 0 &&
+        !input.disabled;
+    });
+  var all = document.getElementById("agentTokenAllProjects");
+  if (all) all.checked = t.projectScope === "all" &&
+    t.subjectType !== "volunteer";
+  Array.prototype.forEach.call(document.querySelectorAll(
+    "#agentTokenProjectChecks input"), function (input) {
+      if (t.subjectType !== "volunteer") {
+        input.checked = t.projectIds.indexOf(input.value) >= 0;
+      }
+    });
+  updateAgentTokenSubjectUi();
+  var state = document.getElementById("agentTokenEditState");
+  state.hidden = false;
+  state.textContent = "Upravujete existující token „" + t.name +
+    "“ (ID " + t.id + "). Hodnota tokenu se nemění; změní se jen role, práva a projekty.";
+  document.getElementById("agentTokenCreateBtn").textContent =
+    "Uložit úpravu tokenu";
+  document.getElementById("agentTokenEditCancel").hidden = false;
+  document.getElementById("agentTokenForm")
+    .scrollIntoView({ block: "start" });
+}
+function cancelEditAgentToken() {
+  editingAgentTokenId = null;
+  document.getElementById("agentTokenSubject").disabled = false;
+  var nameInput = document.getElementById("agentTokenName");
+  nameInput.disabled = false; delete nameInput.dataset.manual;
+  document.getElementById("agentTokenEditState").hidden = true;
+  document.getElementById("agentTokenCreateBtn").textContent =
+    "Vytvořit agentní token";
+  document.getElementById("agentTokenEditCancel").hidden = true;
+  updateAgentTokenSubjectUi();
+  renderAgentRoleOptions();
+}
 var ONBOARDING_SCOPES_UI = ["control:read", "support:read",
   "content:read", "audit:read", "help:read",
   "messages:read", "messages:write"];
@@ -6883,6 +7011,7 @@ function renderAgentScopeChips() {
     box.addEventListener("change", updateAgentScopesCount);
   }
   updateAgentTokenSubjectUi();
+  renderAgentRoleOptions();
 }
 function agentProjectStatusLabel(prod) {
   return prod.status === "archived" ? "archivovaný — nelze vybrat"
@@ -7240,6 +7369,9 @@ function agentTokenCard(t, state) {
     "Projekty: " + (t.projectScope === "all"
       ? "všechny projekty (ALL)"
       : t.projectIds.map(agentProjectName).join(", ")), "meta-line"));
+  card.appendChild(el("div",
+    "Role: " + (t.roleLabel || "bez role (starší token)"),
+    "meta-line"));
   card.appendChild(el("div", "Práva: " + t.scopes.join(", "),
     "meta-line"));
   var dates = el("div",
@@ -7251,6 +7383,13 @@ function agentTokenCard(t, state) {
   card.appendChild(dates);
   if (t.status !== "revoked") {
     var row = el("div", null, "row");
+    var edit = el("button", "Upravit roli a projekty");
+    edit.type = "button";
+    edit.hidden = t.status !== "active";
+    edit.addEventListener("click", function () {
+      startEditAgentToken(t);
+    });
+    row.appendChild(edit);
     var rotate = el("button", "Rotovat token"); rotate.type = "button";
     rotate.hidden = t.status !== "active";
     rotate.addEventListener("click", function () {
@@ -7786,7 +7925,12 @@ document.getElementById("agentTokenSubject")
     var nameInput = document.getElementById("agentTokenName");
     if (nameInput) delete nameInput.dataset.manual;
     updateAgentTokenSubjectUi();
+    renderAgentRoleOptions();
   });
+document.getElementById("agentTokenRole")
+  .addEventListener("change", applyAgentRole);
+document.getElementById("agentTokenEditCancel")
+  .addEventListener("click", cancelEditAgentToken);
 document.getElementById("agentTokenAllProjects")
   .addEventListener("change", updateAgentTokenSubjectUi);
 document.getElementById("agentTokenProjectChecks")
@@ -7814,7 +7958,7 @@ document.getElementById("agentTokenForm").addEventListener("submit",
     var subject = document.getElementById("agentTokenSubject").value;
     var picker = volunteerPickers.agentToken;
     var volunteer = picker && picker.selected;
-    if (subject === "volunteer" && !volunteer) {
+    if (subject === "volunteer" && !volunteer && !editingAgentTokenId) {
       state.textContent =
         "Nejdřív vyberte způsobilého dobrovolníka ze seznamu.";
       state.className = "err";
@@ -7848,11 +7992,46 @@ document.getElementById("agentTokenForm").addEventListener("submit",
       .value.trim();
     var clientLabel = document.getElementById("agentTokenClientLabel")
       .value.trim() || "Muse";
+    if (editingAgentTokenId) {
+      var editSummary = "Uložit úpravu tokenu „" + agentName +
+        "“? Hodnota tokenu se nemění.\\n" +
+        "Role: " + (agentRoleUi(document.getElementById("agentTokenRole").value)
+          ? agentRoleUi(document.getElementById("agentTokenRole").value).label
+          : "—") + "\\n" +
+        "Projekty: " + (selected.allProjects
+          ? "všechny projekty (ALL)"
+          : selected.projectIds.map(agentProjectName).join(", ")) +
+        "\\nPráva (" + scopes.length + "): " + scopes.join(", ");
+      if (!window.confirm(editSummary)) return;
+      api("v1/admin/agent-tokens/" + editingAgentTokenId, {
+        method: "PUT",
+        body: JSON.stringify({
+          confirm: true,
+          role: document.getElementById("agentTokenRole").value || null,
+          scopes: scopes,
+          allProjects: selected.allProjects,
+          projectIds: selected.projectIds
+        })
+      }).then(function () {
+        cancelEditAgentToken();
+        state.textContent = "Token byl upraven, hodnota se nezměnila.";
+        state.className = "ok";
+        loadAgentTokens();
+      }).catch(function (e) {
+        state.textContent = "Úprava tokenu se nezdařila: " +
+          ((e.data && e.data.message) || e.message);
+        state.className = "err";
+      });
+      return;
+    }
     var summary = "Vytvořit agentní token „" + agentName + "“?\\n" +
       "Subjekt: " + (subject === "volunteer"
         ? "dobrovolník " + volunteer.email
         : "AI agent (Sofie)") + "\\n" +
       "Klient: " + clientLabel + "\\n" +
+      "Role: " + (agentRoleUi(document.getElementById("agentTokenRole").value)
+        ? agentRoleUi(document.getElementById("agentTokenRole").value).label
+        : "—") + "\\n" +
       "Projekty: " + (selected.allProjects
         ? "všechny projekty (ALL) včetně budoucích"
         : selected.projectIds.map(agentProjectName).join(", ")) + "\\n" +
@@ -7870,6 +8049,7 @@ document.getElementById("agentTokenForm").addEventListener("submit",
         subjectId: subject === "volunteer" ? volunteer.subjectId : null,
         subjectEmail: subject === "volunteer" ? volunteer.email : null,
         scopes: scopes,
+        role: document.getElementById("agentTokenRole").value || null,
         allProjects: selected.allProjects,
         projectIds: selected.projectIds,
         expiresDays: expiresDays

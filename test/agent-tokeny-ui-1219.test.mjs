@@ -66,7 +66,7 @@ async function req(base, path, { method = "GET", body, cookie, csrf } = {}) {
 }
 
 test("UI: zaškrtávátka projektů + ALL, všechna práva, kopírování, odlišené části", () => {
-  assert.equal(VERSION, "1.20.30");
+  assert.equal(VERSION, "1.20.31");
   // Vnitřní skript administrace musí jít zparsovat (šablona
   // stránky nesmí do JS řetězců vložit skutečné zalomení).
   const scripts = [...ADMIN_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g)]
@@ -100,7 +100,7 @@ test("UI: zaškrtávátka projektů + ALL, všechna práva, kopírování, odli�
     "agent-section onboarding", "agent-section policy"]) {
     assert.ok(ADMIN_HTML.includes(cls), cls);
   }
-  assert.ok(ADMIN_HTML.includes("Vytvoření tokenu"));
+  assert.ok(ADMIN_HTML.includes("Vytvoření a úprava tokenu"));
   assert.ok(ADMIN_HTML.includes("Seznam tokenů"));
   assert.ok(ADMIN_HTML.includes("Onboarding dobrovolníků"));
   // Dobrovolník v UI nedostane ALL ani zakázaná práva.
@@ -152,7 +152,7 @@ test("dobrovolník: ALL ani všechna práva server odmítne, vybraný projekt Sa
         subjectId: "7", subjectEmail: "dobrovolnik@example.cz",
         scopes: ["control:read"], allProjects: true },
     });
-    assert.equal(all.status, 400);
+    assert.equal(all.status, 403);
     assert.equal(all.json.error, "volunteer_all_projects_forbidden");
     const allScopes = await req(f.base, "/v1/admin/agent-tokens", {
       method: "POST", ...f.super,
@@ -160,7 +160,7 @@ test("dobrovolník: ALL ani všechna práva server odmítne, vybraný projekt Sa
         subjectId: "7", subjectEmail: "dobrovolnik@example.cz",
         scopes: [...AGENT_SCOPES], projectIds: [SAM] },
     });
-    assert.equal(allScopes.status, 400);
+    assert.equal(allScopes.status, 403);
     assert.ok(["volunteer_admin_write_forbidden",
       "volunteer_licences_read_forbidden"].includes(allScopes.json.error));
     const otherProject = await req(f.base, "/v1/admin/agent-tokens", {
