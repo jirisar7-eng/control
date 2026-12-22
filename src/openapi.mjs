@@ -196,6 +196,28 @@ export const OPENAPI_ROUTES = [
     "Přehled projektů v rozsahu tokenu (control:read)", AGENT),
   R("get", "/v1/agent/operations", "agent",
     "Provozní přehled (control:read)", AGENT),
+  R("get", "/v1/agent/gateway", "agent",
+    "Discovery čtecí brány projektů etapy 2: co umí, " +
+    "co neumí, endpointy a guardrails (control:read)",
+    AGENT),
+  R("get", "/v1/agent/gateway/discovery", "agent",
+    "Discovery čtecí brány projektů (control:read)", AGENT),
+  R("get", "/v1/agent/gateway/projects", "agent",
+    "Brána: projekty v rozsahu tokenu, stav, karta " +
+    "rozcestníku a capability souhrn (control:read); " +
+    "prepared/hidden pravdivě, odpověď nese " +
+    "correlationId auditu", AGENT),
+  R("get", "/v1/agent/gateway/projects/{productId}",
+    "agent",
+    "Brána: detail projektu v rozsahu tokenu " +
+    "(control:read) — capability manifest, přepínače " +
+    "(dobrovolník je přes konektor nečte), licence " +
+    "souhrn jen se scopem licences:read, služby " +
+    "projektu; žádná dětská data ani tajemství", AGENT),
+  R("get", "/v1/agent/gateway/health", "agent",
+    "Brána: stav služeb ekosystému z registru a " +
+    "živých kontrol jako status (control:read)",
+    AGENT),
   R("get", "/v1/agent/projects", "agent",
     "Projekty v rozsahu tokenu (control:read)", AGENT),
   R("get", "/v1/agent/projects/{productId}", "agent",
@@ -288,6 +310,10 @@ export const OPENAPI_ROUTES = [
     "Přehled projektů podle oprávnění účtu", ADMIN),
   R("get", "/v1/admin/operations", "admin",
     "Provozní přehled a stav služeb", ADMIN),
+  R("get", "/v1/admin/gateway", "admin",
+    "Provozní centrum brány projektů etapy 2 podle " +
+    "RBAC účtu: discovery, projekty + capability, " +
+    "stav služeb; jen čtení", ADMIN),
   R("get", "/v1/admin/products", "admin",
     "Projekty účtu včetně přepínačů a počtů instalací", ADMIN),
   R("post", "/v1/admin/products", "admin",
