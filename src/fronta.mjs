@@ -53,6 +53,21 @@ export function ensureQueueTables(db) {
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS task_queue_actions (
+      id TEXT PRIMARY KEY,
+      queue_id TEXT NOT NULL REFERENCES task_queue(id),
+      action_type TEXT NOT NULL DEFAULT 'execute_now',
+      status TEXT NOT NULL DEFAULT 'ceka',
+      created_by TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      taken_by TEXT,
+      taken_at TEXT,
+      done_by TEXT,
+      done_at TEXT
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS task_queue_actions_active
+      ON task_queue_actions(queue_id, action_type)
+      WHERE status IN ('ceka','prevzata');
   `);
 }
 
@@ -122,16 +137,69 @@ export function queueItemView(row, now = Date.now()) {
     sourceUrl: row.source_url, sourceRef: row.source_ref,
     createdBy: row.created_by, createdAt: row.created_at,
     updatedAt: row.updated_at, updatedBy: row.updated_by,
+    executeNow: row.action_id ? {
+      id: row.action_id, status: row.action_status,
+      createdBy: row.action_created_by,
+      createdAt: row.action_created_at,
+      takenBy: row.action_taken_by, takenAt: row.action_taken_at,
+      doneBy: row.action_done_by, doneAt: row.action_done_at,
+    } : null,
   };
 }
 
+const QUEUE_SELECT = `
+  SELECT q.*, a.id AS action_id, a.status AS action_status,
+    a.created_by AS action_created_by,
+    a.created_at AS action_created_at,
+    a.taken_by AS action_taken_by, a.taken_at AS action_taken_at,
+    a.done_by AS action_done_by, a.done_at AS action_done_at
+  FROM task_queue q
+  LEFT JOIN task_queue_actions a ON a.queue_id = q.id
+    AND a.action_type = 'execute_now'
+    AND a.id = (SELECT id FROM task_queue_actions
+      WHERE queue_id = q.id AND action_type = 'execute_now'
+      ORDER BY CASE status WHEN 'ceka' THEN 0
+        WHEN 'prevzata' THEN 1 ELSE 2 END, created_at DESC LIMIT 1)`;
+
 export function listQueue(db) {
   return db.prepare(
-    `SELECT * FROM task_queue
-     ORDER BY CASE status WHEN 'bezi' THEN 0 WHEN 'blokovano' THEN 1
+    `${QUEUE_SELECT}
+     ORDER BY CASE WHEN a.status IN ('ceka','prevzata') THEN 0 ELSE 1 END,
+       a.created_at ASC,
+       CASE q.status WHEN 'bezi' THEN 0 WHEN 'blokovano' THEN 1
        WHEN 'ceka' THEN 2 WHEN 'zastaveno' THEN 3 ELSE 4 END,
-       priority ASC, position ASC, created_at ASC`,
+       q.priority ASC, q.position ASC, q.created_at ASC`,
   ).all().map((r) => queueItemView(r));
+}
+
+export function actionView(row) {
+  return {
+    id: row.id, queueId: row.queue_id, type: row.action_type,
+    status: row.status, createdBy: row.created_by,
+    createdAt: row.created_at, takenBy: row.taken_by,
+    takenAt: row.taken_at, doneBy: row.done_by,
+    doneAt: row.done_at,
+    item: row.title ? {
+      title: row.title, project: row.project, chat: row.chat,
+      status: row.item_status, executor: row.executor,
+      priority: row.priority, detail: row.detail, gate: row.gate,
+      source: row.source, sourceUrl: row.source_url,
+      sourceRef: row.source_ref,
+    } : null,
+  };
+}
+
+export function listQueueActions(db, status = null) {
+  const where = status ? "WHERE a.status = ?" : "";
+  const rows = db.prepare(
+    `SELECT a.*, q.title, q.project, q.chat,
+       q.status AS item_status, q.executor, q.priority,
+       q.detail, q.gate, q.source, q.source_url, q.source_ref
+     FROM task_queue_actions a
+     JOIN task_queue q ON q.id = a.queue_id ${where}
+     ORDER BY a.created_at ASC`,
+  ).all(...(status ? [status] : []));
+  return rows.map(actionView);
 }
 
 export function queueMeta(db) {
@@ -148,6 +216,8 @@ export function queueMeta(db) {
       zastaveno: items.filter((i) => i.status === "zastaveno").length,
       hotovo: items.filter((i) => i.status === "hotovo").length,
       cekaNaJiriho: items.filter((i) => i.gate).length,
+      vykonatHned: items.filter(
+        (i) => i.executeNow?.status === "ceka").length,
     },
     items,
   };
@@ -227,6 +297,8 @@ padding:14px;margin-bottom:10px;overflow-wrap:anywhere}
 .title{font-weight:700;font-size:17px;flex:1;min-width:0;overflow-wrap:anywhere}
 .badge{font-size:13px;font-weight:700;border-radius:999px;padding:3px 10px;
 background:#e6efe9}.badge.gate{background:#fde8dd;color:#9a3412}
+.badge.now{background:#c2410c;color:#fff}.badge.taken{background:#0d7a55;color:#fff}
+button.now{background:#c2410c;border-color:#c2410c}
 .meta{color:#4b5a52;font-size:14px;margin-top:6px;line-height:1.5;overflow-wrap:anywhere}
 button{font:inherit;padding:10px 14px;border-radius:10px;border:1px solid #0d3b2e;
 background:#0d7a55;color:#fff;font-weight:700;min-height:44px}
@@ -314,6 +386,8 @@ function render(){
   return '<article class="card '+i.status+'"><div class="row">'+
   '<span class="title">'+esc(i.title)+'</span>'+
   '<span class="badge">'+STATUS[i.status]+'</span>'+
+  (i.executeNow&&i.executeNow.status==="ceka"?'<span class="badge now">Vykonat hned — čeká na Sofii</span>':"")+
+  (i.executeNow&&i.executeNow.status==="prevzata"?'<span class="badge taken">Vykonat hned — Sofie převzala</span>':"")+
   (i.gate?'<span class="badge gate">Brána: '+esc(i.gate)+'</span>':"")+
   '</div><div class="meta">'+
   esc(i.project)+(i.chat?" · "+esc(i.chat):"")+
@@ -329,10 +403,15 @@ function render(){
    (i.source==="notion"?"Otevřít v Notionu":"Otevřít zdroj")+"</a>":"")+
   "<br>Aktualizováno "+fmtTime(i.updatedAt)+" ("+esc(i.updatedBy)+")"+
   '</div><div class="row" style="margin-top:10px">'+
+  (i.status!=="hotovo"&&!(i.executeNow&&(i.executeNow.status==="ceka"||i.executeNow.status==="prevzata"))?'<button class="now" data-now="1" data-id="'+esc(i.id)+'">Vykonat hned</button>':"")+
   '<button class="ghost" data-move="-1" data-id="'+esc(i.id)+'">↑ Dřív</button>'+
   '<button class="ghost" data-move="1" data-id="'+esc(i.id)+'">↓ Později</button>'+
   "</div></article>"}).join("")||"<p>Fronta je prázdná.</p>"}
 document.getElementById("list").addEventListener("click",async function(e){
+ var n=e.target.closest("[data-now]");
+ if(n){n.disabled=true;
+  await api("/v1/admin/queue/"+encodeURIComponent(n.dataset.id)+"/execute-now",
+   {method:"POST",body:JSON.stringify({})});load();return}
  var b=e.target.closest("[data-move]");if(!b)return;
  await api("/v1/admin/queue/"+encodeURIComponent(b.dataset.id)+"/priority",
   {method:"POST",body:JSON.stringify({move:Number(b.dataset.move)})});
