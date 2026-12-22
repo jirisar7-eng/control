@@ -85,8 +85,8 @@ const featureRow = (db, productId, key) => db.prepare(
 test("seed: tři klíče u Sama, Miniher i Matematiky, citlivé a vypnuté", async () => {
   const f = await fixture();
   try {
-    assert.equal(VERSION, "1.20.24");
-    assert.equal(CHANGELOG[0].version, "1.20.24");
+    assert.equal(VERSION, "1.20.27");
+    assert.equal(CHANGELOG[0].version, "1.20.27");
     assert.ok(ADMIN_HTML.includes('id="directoryHealthUrl"'));
     assert.ok(ADMIN_HTML.includes('id="directoryVersionUrl"'));
     for (const productId of [SAM, MAT, MINI]) {
@@ -230,14 +230,14 @@ test("health/version endpointy: validace https a veřejné API jen u viditelné 
     const hidden = await req(f.base,
       "/v1/admin/project-directory/matematika-se-samem", {
         method: "PATCH", ...f.super,
-        body: { healthUrl: "https://matematika.example.cz/healthz",
-          versionUrl: "https://matematika.example.cz/api/version" },
+        body: { healthUrl: "https://matematika.tatovacesta.cz/healthz",
+          versionUrl: "https://matematika.tatovacesta.cz/api/version" },
       });
     assert.equal(hidden.status, 200, JSON.stringify(hidden.json));
     const api2 = await req(f.base, "/v1/public/projects");
     assert.ok(!api2.json.projects
       .some((p) => p.slug === "matematika-se-samem"));
-    assert.ok(!api2.text.includes("matematika.example.cz"));
+    assert.ok(!api2.text.includes("matematika.tatovacesta.cz/healthz"));
 
     // Ručně poškozená hodnota v DB se ven nedostane.
     f.app.db.prepare(
@@ -285,8 +285,18 @@ test("migrace ze staré DB 1.20.17 a restart nepřepíše zapnutý klíč", asyn
       .map((r) => r.name);
     assert.ok(cols.includes("health_url"));
     assert.ok(cols.includes("version_url"));
+    assert.ok(cols.includes("skupina"), "1.20.25 aditivní sloupec");
     const kept = await req(f.base, "/v1/public/projects");
-    assert.ok(kept.json.projects.some((p) => p.slug === "stary-web"));
+    // 1.20.25 allowlist: stará karta s cizí adresou ven nejde,
+    // v interním seznamu ale zůstává pro správce.
+    assert.ok(!kept.json.projects.some((p) => p.slug === "stary-web"));
+    const internalOld = await req(f.base, "/v1/admin/project-directory",
+      { cookie: f.super.cookie });
+    assert.ok(internalOld.json.entries
+      .some((e) => e.slug === "stary-web"));
+    assert.equal(kept.json.projects
+      .find((p) => p.slug === "bezpecne-se-samem").skupina, "sam",
+      "backfill skupiny známé karty");
     assert.equal(kept.json.projects
       .find((p) => p.slug === "bezpecne-se-samem").versionUrl,
       "https://zachranar.tatovacesta.cz/api/version",
