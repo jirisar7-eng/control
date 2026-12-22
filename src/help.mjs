@@ -431,6 +431,9 @@ export const HELP_TOPICS = [
 ];
 
 export const CHANGELOG = [
+  { version: "1.20.44", date: "22. 12. 2026", items: [
+    "Oprava generování jednorázového odkazu na stránce /muse/Klara (Jiří 22. 12. 2026 22:40): CSP stránky nově povoluje connect-src 'self', takže tlačítko Vygenerovat jednorázový odkaz v prohlížeči majitele i Sofie funguje; vygenerovaný odkaz se zobrazí s tlačítkem Kopírovat odkaz a chyba se ukáže česky, ne tiše.",
+  ] },
   { version: "1.20.43", date: "22. 12. 2026", items: [
     "Stránka /muse/Klara odmítnutí v prohlížeči jako hezká stránka česky s odkazem na přihlášení do Controlu a návratem na stránku Kláry po přihlášení, ne holý JSON; API klientům dál JSON. Majitel přihlášený běžnou session stránku otevře, Sofie tokenem dál, ostatní odmítnutí.",
   ] },
