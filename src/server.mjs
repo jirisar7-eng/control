@@ -212,7 +212,7 @@ import {
   verifyPassword,
 } from "./auth.mjs";
 
-export const VERSION = "1.20.44";
+export const VERSION = "1.20.45";
 export const SERVICE = "synthesis-control";
 
 // Statické HTML administrace (admin ~362 kB) se posílá gzipované,
@@ -2838,7 +2838,7 @@ export function createApp(options = {}) {
       res.writeHead(200, { ...klaraHeaders,
         "content-type": "text/html; charset=utf-8",
         "content-length": Buffer.byteLength(html),
-        // connect-src 'self' (1.20.44): bez něj CSP blokovala
+        // connect-src 'self' (1.20.45): bez něj CSP blokovala
         // fetch generování jednorázového odkazu v prohlížeči
         // majitele a tlačítko tiše selhávalo (Jiří 22. 12.
         // 2026 22:40).
