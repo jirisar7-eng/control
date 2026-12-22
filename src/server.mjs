@@ -92,6 +92,11 @@ import {
   MUSE_RULES_VERSION, museInfoData, museInfoGateHtml, museInfoHtml,
 } from "./muse-info.mjs";
 import {
+  capabilityManifestFor, ensureCapabilityTables,
+  getStoredCapabilities, validateCapabilityInput,
+} from "./capabilities.mjs";
+import { openApiDocument } from "./openapi.mjs";
+import {
   ensureDirectoryEntriesForProducts, ensureProjectDirectoryTables,
   getDirectoryEntry, listDirectoryEntries, publicDirectoryCards,
   seedProjectDirectory, validateDirectoryInput,
@@ -160,7 +165,7 @@ import {
   verifyPassword,
 } from "./auth.mjs";
 
-export const VERSION = "1.20.27";
+export const VERSION = "1.20.28";
 export const SERVICE = "synthesis-control";
 
 // Statické HTML administrace (admin ~362 kB) se posílá gzipované,
@@ -423,6 +428,10 @@ function openDb(dbPath) {
   ensureStoreTables(db);
   ensureQueueTables(db);
   ensureSigningApprovalTables(db);
+  // Capability manifesty projektů (1.20.28, etapa 1):
+  // aditivní tabulka popisných úprav neomezeného admina;
+  // efektivní manifest se přepočítává ze živého stavu.
+  ensureCapabilityTables(db);
   // Typy užívání u instalace licence + limity profilů podle typu
   // (Jiří 14. 12. 2026): doma 5, škola 30 (celá třída),
   // kroužek/organizace 30 jako návrh; nastavitelné v Controlu.
@@ -1192,6 +1201,30 @@ export function createApp(options = {}) {
   function publicProduct(productId) {
     const product = getProduct(productId);
     return product && product.status !== "prepared" ? product : null;
+  }
+
+  // Capability manifest (1.20.28): kontext jen bezpečná
+  // metadata Controlu, manifest sám nic nepovoluje.
+  function capabilityContext(productId) {
+    const feats = db.prepare(
+      `SELECT COUNT(*) AS total,
+              SUM(CASE WHEN sensitive = 1 THEN 1 ELSE 0 END)
+                AS sensitive
+       FROM features WHERE product_id = ?`,
+    ).get(productId);
+    const keys = db.prepare(
+      `SELECT COUNT(*) AS c FROM project_api_keys
+       WHERE product_id = ? AND revoked_at IS NULL`,
+    ).get(productId);
+    return {
+      featureCount: Number(feats.total ?? 0),
+      sensitiveFeatureCount: Number(feats.sensitive ?? 0),
+      hasActiveApiKey: Number(keys.c ?? 0) > 0,
+    };
+  }
+  function manifestFor(product) {
+    return capabilityManifestFor(
+      db, product, capabilityContext(product.productId));
   }
 
   // ---- Etapa 6: provoz a lehká diagnostika ----
@@ -2076,6 +2109,58 @@ export function createApp(options = {}) {
         "cache-control": "no-store",
       });
       return res.end();
+    }
+
+    // ---- OpenAPI kontrakt /v1 (1.20.28, etapa 1): dokument
+    // neobsahuje tajemství ani interní detaily, ale stejně
+    // jako pravidla /muse/info není veřejný (Jiří
+    // 21. 12. 2026 23:00). Přístup: admin session/token,
+    // agentní token Sofie (ne dobrovolník bez upstream
+    // ověření role) nebo platný projektový API klíč.
+    if (path === "/v1/openapi.json") {
+      const requestId = randomUUID();
+      if (method !== "GET") {
+        return fail(res, 405, "method_not_allowed",
+          { requestId }, { allow: "GET" });
+      }
+      if (rateLimited("muse", req)) {
+        return fail(res, 429, "rate_limited", { requestId },
+          { "retry-after": "60" });
+      }
+      const header = req.headers.authorization;
+      const bearer = typeof header === "string" &&
+        header.startsWith("Bearer ") ? header.slice(7).trim() : null;
+      const adminAuth = authenticateAdmin(req);
+      const agentRow = bearer ? resolveAgentToken(db, bearer) : null;
+      const agentOk = Boolean(agentRow && !agentRow.revoked_at &&
+        agentRow.subject_type === "agent" &&
+        Date.parse(agentRow.expires_at) > Date.now());
+      const keyRow = resolveApiKey(
+        db, bearer || req.headers["x-synthesis-api-key"]);
+      const keyOk = Boolean(keyRow && !keyRow.revoked_at &&
+        !apiKeyExpired(keyRow));
+      if (!adminAuth && !agentOk && !keyOk) {
+        audit("openapi_denied", {
+          detail: { actor: "anonymous", kind: "openapi" },
+        });
+        return fail(res, 401, "openapi_key_required", {
+          requestId,
+          message: "OpenAPI kontrakt je za klíčem: přihlaste " +
+            "se do Controlu, nebo použijte agentní token " +
+            "Sofie či projektový API klíč.",
+        });
+      }
+      audit("openapi_access", {
+        detail: {
+          actor: adminAuth?.actor ??
+            (agentOk ? agentActor(agentRow)
+              : `api-key:${keyRow.key_prefix}`),
+          kind: adminAuth ? `admin-${adminAuth.kind}`
+            : agentOk ? "agent" : "project-api-key",
+          version: VERSION,
+        },
+      });
+      return sendJson(res, 200, openApiDocument(VERSION));
     }
 
     // ---- pravidla pro Muse /muse/info (1.20.27, Jiří
@@ -3719,7 +3804,8 @@ export function createApp(options = {}) {
     // s klíčem není veřejně aktivní (features vrací 404).
     if (seg[0] === "v1" && seg[1] === "project" &&
         (path === "/v1/project/heartbeat" || path === "/v1/project/features" ||
-         path === "/v1/project/licence" || path === "/v1/project/info")) {
+         path === "/v1/project/licence" || path === "/v1/project/info" ||
+         path === "/v1/project/capabilities")) {
       // Přepracovaný API standard: každá odpověď nese requestId,
       // chyba stabilní machine-readable kód (viz ARCHITEKTURA).
       const requestId = randomUUID();
@@ -3762,7 +3848,9 @@ export function createApp(options = {}) {
       }
       const scope = path.endsWith("/heartbeat") ? "heartbeat"
         : path.endsWith("/licence") ? "licences:read"
-        : path.endsWith("/info") ? null : "features:read";
+        : path.endsWith("/info") ||
+            path.endsWith("/capabilities") ? null
+        : "features:read";
       if (scope && !hasScope(keyRow, scope)) {
         audit("api_key_scope_denied", {
           productId: product.productId,
@@ -3796,6 +3884,23 @@ export function createApp(options = {}) {
           access: { kind: "project-api-key",
             label: `API klíč projektu ${product.name}` },
         }) });
+      }
+      if (path === "/v1/project/capabilities") {
+        // Capability manifest vlastního projektu (1.20.28):
+        // jakýkoliv platný klíč projektu, jen vlastní
+        // projekt. Prepared projekt manifest dostane (popis
+        // planned stavu), veřejné funkce dál odmítá výše
+        // features/licence. Manifest nic nepovoluje.
+        db.prepare("UPDATE project_api_keys SET last_used_at = ? WHERE id = ?")
+          .run(nowIso(), keyRow.id);
+        audit("capabilities_read", { productId: product.productId,
+          detail: { actor: `api-key:${keyRow.key_prefix}`,
+            kind: "project-api-key", status: product.status } });
+        return sendJson(res, 200, {
+          ok: true, requestId, productId: product.productId,
+          status: product.status,
+          capabilities: manifestFor(product),
+        });
       }
       if (path === "/v1/project/licence") {
         // Licence napříč Synthesis: projekt si přes svůj klíč
@@ -4813,6 +4918,21 @@ export function createApp(options = {}) {
           if (!product) return;
           touch();
           return sendJson(res, 200, { ok: true, requestId, project: product });
+        }
+        if (seg.length === 5 && seg[4] === "capabilities") {
+          // Capability manifest (1.20.28): jen projekt
+          // v rozsahu tokenu (control:read jako detail).
+          // Manifest je popisný, nic nepovoluje.
+          const product = projectOrDeny(productId, "control:read");
+          if (!product) return;
+          touch();
+          auditRead("agent_capabilities_read", productId,
+            "control:read");
+          return sendJson(res, 200, {
+            ok: true, requestId, productId,
+            status: product.status,
+            capabilities: manifestFor(product),
+          });
         }
         if (seg.length === 5 && seg[4] === "features") {
           // Přepínače jen čtení a jen agentní subjekt; dobrovolník
@@ -7495,6 +7615,82 @@ export function createApp(options = {}) {
         });
       }
 
+      // Capability manifest projektu (1.20.28, etapa 1):
+      // GET podle RBAC účtu (archivovaný čitelný jako
+      // detail), PUT jen neomezený administrátor — session,
+      // nouzový token, nebo plný agentní token Sofie přes
+      // zrcadlo (všechny admin scopes + všechny projekty).
+      // Úprava je jen popisná: guardrails dosazuje server,
+      // prepared/archivovaný projekt manifest neaktivuje.
+      if (seg[2] === "products" && seg.length === 5 &&
+          seg[4] === "capabilities" &&
+          (method === "GET" || method === "PUT")) {
+        const productId = seg[3];
+        if (method === "GET") {
+          if (!requireProjectAccess(res, auth, productId,
+              { allowArchived: true })) return;
+          const product = getProduct(productId);
+          if (!product) return fail(res, 404, "unknown_product");
+          return sendJson(res, 200, {
+            ok: true, productId, status: product.status,
+            capabilities: manifestFor(product),
+          });
+        }
+        const canEdit = auth.projectScope === "all" &&
+          (auth.kind === "session" || auth.kind === "token" ||
+           (auth.kind === "agent" && auth.fullAdmin));
+        if (!canEdit) {
+          return fail(res, 403, "capabilities_unlimited_only", {
+            message: "Capability manifest upravuje jen " +
+              "neomezený administrátor.",
+          });
+        }
+        const product = getProduct(productId);
+        if (!product) return fail(res, 404, "unknown_product");
+        const body = await readBody(req).catch(() => null);
+        const input = validateCapabilityInput(body);
+        if (input.error) {
+          return fail(res, 400, input.error,
+            { message: input.message });
+        }
+        const stored = getStoredCapabilities(db, productId);
+        const merged = { ...(stored?.manifest ?? {}) };
+        for (const [section, patch] of
+            Object.entries(input.value)) {
+          merged[section] = { ...(merged[section] ?? {}) };
+          for (const [key, value] of Object.entries(patch)) {
+            merged[section][key] = {
+              ...(merged[section][key] ?? {}), ...value,
+            };
+          }
+        }
+        const ts = nowIso();
+        db.prepare(
+          `INSERT INTO project_capabilities
+             (product_id, manifest_json, updated_at, updated_by)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(product_id) DO UPDATE SET
+             manifest_json = excluded.manifest_json,
+             updated_at = excluded.updated_at,
+             updated_by = excluded.updated_by`,
+        ).run(productId, JSON.stringify(merged), ts, auth.actor);
+        audit("capability_manifest_updated", {
+          productId,
+          detail: {
+            actor: auth.actor,
+            sections: Object.fromEntries(
+              Object.entries(input.value).map(
+                ([section, patch]) =>
+                  [section, Object.keys(patch)])),
+            status: product.status,
+          },
+        });
+        return sendJson(res, 200, {
+          ok: true, productId, status: product.status,
+          capabilities: manifestFor(product),
+        });
+      }
+
       if (method === "GET" && path === "/v1/admin/products") {
         const products = db
           .prepare("SELECT product_id FROM products ORDER BY product_id")
@@ -7541,6 +7737,18 @@ export function createApp(options = {}) {
             message: "Popis projektu smí mít nejvýš 500 znaků.",
           });
         }
+        // Etapa 1 (1.20.28): chybějící projekty se registrují
+        // jako prepared/hidden bez aktivace. Bez status
+        // zůstává dosavadní chování (active) kvůli
+        // kompatibilitě existujících volání; prepared musí
+        // být výslovná volba.
+        const status = body.status ?? "active";
+        if (!["prepared", "active"].includes(status)) {
+          return fail(res, 400, "invalid_status", {
+            message: "Stav nového projektu smí být jen " +
+              "prepared nebo active.",
+          });
+        }
         const entitlements = body.entitlements ?? [];
         if (
           !Array.isArray(entitlements) ||
@@ -7575,10 +7783,15 @@ export function createApp(options = {}) {
 
         db.exec("BEGIN");
         try {
+          const createdAt = nowIso();
           db.prepare(
-            "INSERT INTO products (product_id, name, description, entitlements_json, created_at, updated_at, activated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            `INSERT INTO products
+               (product_id, name, description, entitlements_json,
+                created_at, updated_at, status, activated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
           ).run(body.productId, body.name.trim(), description.trim(),
-            JSON.stringify(entitlements), nowIso(), nowIso(), nowIso());
+            JSON.stringify(entitlements), createdAt, createdAt,
+            status, status === "prepared" ? null : createdAt);
           const ins = db.prepare(
             `INSERT INTO features
                (product_id, key, name, description, default_enabled, enabled, sensitive)
@@ -7601,9 +7814,11 @@ export function createApp(options = {}) {
           db.exec("ROLLBACK");
           throw err;
         }
-        audit("product_created", {
+        audit(status === "prepared"
+          ? "product_prepared" : "product_created", {
           productId: body.productId,
-          detail: { features: features.map((f) => f.key), actor: auth.actor },
+          detail: { features: features.map((f) => f.key),
+            actor: auth.actor, status },
         });
         // Rozcestník (1.20.17): nový projekt dostane hned skrytý
         // návrh karty, bez restartu a bez nového nasazení.
