@@ -1,4 +1,4 @@
-/** Role pro Muse 1.20.31 (Jiří 22. 12. 2026 11:32):
+/** Role pro Muse 1.20.32 (Jiří 22. 12. 2026 11:32):
  * místo ručního výběru scopes výběr osoby a role podle
  * práv a projektu, nejmenší přístup. Testovací hodnoty
  * nejsou skutečné. */
@@ -19,9 +19,9 @@ const PW = "testovaci-heslo-role-muse";
 const SAM = "BEZPECNE_SE_SAMEM";
 
 test("role: předvolby, nejmenší přístup, dobrovolník bez admin", () => {
-  assert.equal(VERSION, "1.20.31");
-  assert.equal(MUSE_RULES_VERSION, "2026-12-22.3");
-  assert.equal(CHANGELOG[0].version, "1.20.31");
+  assert.equal(VERSION, "1.20.32");
+  assert.equal(MUSE_RULES_VERSION, "2026-12-22.6");
+  assert.equal(CHANGELOG[0].version, "1.20.32");
   assert.deepEqual(AGENT_ROLES.map((r) => r.id), [
     "dobrovolnik-cteni", "dobrovolnik-podpora", "clen-obsah",
     "clen-provoz", "spravce-projektu", "hlavni-ai",
@@ -112,7 +112,7 @@ test("role přes API: vydání, seznam, whoami, 403 dobrovolník", async () => {
 
     const created = await call("/v1/admin/agent-tokens", {
       method: "POST", ...auth,
-      body: { subjectType: "agent", name: "clen-obsah-muse",
+      body: { subjectType: "agent", personName: "Testovací Osoba", name: "clen-obsah-muse",
         role: "clen-obsah", projectIds: [SAM] },
     });
     assert.equal(created.status, 201, JSON.stringify(created.json));
@@ -171,7 +171,7 @@ test("úprava existujícího tokenu bez změny hodnoty", async () => {
     // Token jako kamil: admin scopes, všechny projekty.
     const created = await call("/v1/admin/agent-tokens", {
       method: "POST", ...auth,
-      body: { subjectType: "agent", name: "kamil",
+      body: { subjectType: "agent", personName: "Testovací Osoba", name: "kamil",
         role: "hlavni-ai" },
     });
     assert.equal(created.status, 201, JSON.stringify(created.json));

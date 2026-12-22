@@ -85,8 +85,8 @@ const featureRow = (db, productId, key) => db.prepare(
 test("seed: tři klíče u Sama, Miniher i Matematiky, citlivé a vypnuté", async () => {
   const f = await fixture();
   try {
-    assert.equal(VERSION, "1.20.31");
-    assert.equal(CHANGELOG[0].version, "1.20.31");
+    assert.equal(VERSION, "1.20.32");
+    assert.equal(CHANGELOG[0].version, "1.20.32");
     assert.ok(ADMIN_HTML.includes('id="directoryHealthUrl"'));
     assert.ok(ADMIN_HTML.includes('id="directoryVersionUrl"'));
     for (const productId of [SAM, MAT, MINI]) {
@@ -148,7 +148,7 @@ test("plný přístup Sofie: klíče Synthesis ID jen se schválením Jiřího",
   try {
     const tok = await req(f.base, "/v1/admin/agent-tokens", {
       method: "POST", ...f.super,
-      body: { name: "sofie", subjectType: "agent",
+      body: { personName: "Testovací Osoba", name: "sofie", subjectType: "agent",
         scopes: ["control:read", "admin:write"], allProjects: true },
     });
     assert.equal(tok.status, 201, JSON.stringify(tok.json));

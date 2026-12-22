@@ -61,9 +61,11 @@ const admin = (s) => ({ cookie: s.cookie, csrf: s.csrf });
 
 function mockSam(state) {
   const users = {
-    42: { userId: 42, email: "dobro@example.cz", role: "moderator",
+    42: { userId: 42, displayName: "Testovací Dobrovolník",
+      email: "dobro@example.cz", role: "moderator",
       permissions: MOD_PERMS },
-    43: { userId: 43, email: "jiny@example.cz", role: "volunteer",
+    43: { userId: 43, displayName: "Jiný Dobrovolník",
+      email: "jiny@example.cz", role: "volunteer",
       permissions: VOL_PERMS },
   };
   return createServer((req, res) => {
@@ -177,7 +179,7 @@ test("preset scopes se odvozuje z RBAC oprávnění, ne z názvu role", () => {
 test("schválení: jen neomezený admin session, preset, zúžení, zákazy", async () => {
   const f = await fixture();
   try {
-    assert.equal(VERSION, "1.20.31");
+    assert.equal(VERSION, "1.20.32");
     // Omezený admin ani nepřihlášený neschvaluje.
     assert.equal((await req(f.base, "/v1/admin/agent-onboarding", {
       method: "POST", ...admin(f.limited),
@@ -189,7 +191,7 @@ test("schválení: jen neomezený admin session, preset, zúžení, zákazy", as
     // Agentní token Sofie s admin:write onboarding neschválí.
     const sofie = await req(f.base, "/v1/admin/agent-tokens", {
       method: "POST", ...admin(f.sup),
-      body: { name: "sofie", scopes: ["admin:write"],
+      body: { personName: "Testovací Osoba", name: "sofie", scopes: ["admin:write"],
         projectIds: [SAM] },
     });
     assert.equal(sofie.status, 201, sofie.text);

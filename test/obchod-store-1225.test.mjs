@@ -381,7 +381,7 @@ test("plný agentní token připraví, ale sám nevydává", async () => {
     const vydani = await seedDraft(f);
     const tok = await req(f.base, "/v1/admin/agent-tokens", {
       method: "POST", ...f.super,
-      body: { name: "sofie", subjectType: "agent",
+      body: { personName: "Testovací Osoba", name: "sofie", subjectType: "agent",
         scopes: ["control:read", "admin:write"], allProjects: true },
     });
     assert.equal(tok.status, 201, JSON.stringify(tok.json));

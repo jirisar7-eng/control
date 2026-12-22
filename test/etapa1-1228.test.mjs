@@ -73,8 +73,8 @@ async function agentToken(base, sup, body) {
 }
 
 test("prepared založení přes admin: skrytý, veřejně neexistuje, aktivace funguje", async () => {
-  assert.equal(VERSION, "1.20.31");
-  assert.equal(CHANGELOG[0].version, "1.20.31");
+  assert.equal(VERSION, "1.20.32");
+  assert.equal(CHANGELOG[0].version, "1.20.32");
   const { app, base } = await start();
   try {
     const sup = await login(base, SUPER);
@@ -155,7 +155,7 @@ test("prepared založení přes agentní zrcadlo Sofie", async () => {
   try {
     const sup = await login(base, SUPER);
     const bearer = await agentToken(base, sup, {
-      name: "sofie", subjectType: "agent",
+      personName: "Testovací Osoba", name: "sofie", subjectType: "agent",
       scopes: ["control:read", "admin:write"], allProjects: true,
     });
     const created = await req(base, "/v1/agent/admin/products", {
@@ -288,7 +288,7 @@ test("capabilities: admin RBAC, agent rozsah, projektový klíč, PUT guardrails
 
     // Agent: jen projekty v rozsahu tokenu.
     const sofie = await agentToken(base, sup, {
-      name: "sofie", subjectType: "agent",
+      personName: "Testovací Osoba", name: "sofie", subjectType: "agent",
       scopes: ["control:read", "admin:write"], allProjects: true,
     });
     const agentCap = await req(base,
@@ -298,6 +298,7 @@ test("capabilities: admin RBAC, agent rozsah, projektový klíč, PUT guardrails
     assert.equal(agentCap.json.capabilities.projectStatus,
       "prepared");
     const narrow = await agentToken(base, sup, {
+      personName: "Testovací Osoba",
       name: "uzky-agent", subjectType: "agent",
       scopes: ["control:read"], projectIds: [SAM],
     });
@@ -351,7 +352,7 @@ test("OpenAPI za klíčem, validní, inventura rout ze server.mjs", async () => 
       { cookie: sup.cookie });
     assert.equal(doc.status, 200);
     assert.equal(doc.json.openapi, "3.1.0");
-    assert.equal(doc.json.info.version, "1.20.31");
+    assert.equal(doc.json.info.version, "1.20.32");
     const paths = Object.keys(doc.json.paths);
     assert.ok(paths.length >= 60, `paths: ${paths.length}`);
     assert.ok(paths.every((p) => p.startsWith("/v1/")));
@@ -384,7 +385,7 @@ test("OpenAPI za klíčem, validní, inventura rout ze server.mjs", async () => 
 
     // Agentní token i projektový klíč kontrakt dostanou.
     const sofie = await agentToken(base, sup, {
-      name: "sofie", subjectType: "agent",
+      personName: "Testovací Osoba", name: "sofie", subjectType: "agent",
       scopes: ["control:read"], allProjects: true,
     });
     assert.equal((await req(base, "/v1/openapi.json",

@@ -45,7 +45,7 @@ async function fixture() {
   };
   const tok = await req(base, "/v1/admin/agent-tokens", {
     method: "POST", ...session,
-    body: { name: "sofie", subjectType: "agent",
+    body: { personName: "Testovací Osoba", name: "sofie", subjectType: "agent",
       scopes: ["control:read", "admin:write"], allProjects: true },
   });
   assert.equal(tok.status, 201, JSON.stringify(tok.json));
@@ -75,7 +75,7 @@ let seq = 0;
 const idem = () => ({ "idempotency-key": `test-idem-${++seq}-uctyrole` });
 
 test("politika: accounts.manage a roles.manage jsou never i pro admin:write a schválení", () => {
-  assert.equal(VERSION, "1.20.31");
+  assert.equal(VERSION, "1.20.32");
   const tokenRow = { id: 1, subject_type: "agent",
     project_scope: "all", project_ids_json: "[]",
     scopes_json: JSON.stringify(["control:read", "admin:write"]) };

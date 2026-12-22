@@ -129,7 +129,8 @@ export function ensureAdminAuthTables(db) {
       password_hash TEXT NOT NULL,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
-      last_login_at TEXT
+      last_login_at TEXT,
+      person_name TEXT
     );
     CREATE TABLE IF NOT EXISTS admin_sessions (
       token_hash TEXT PRIMARY KEY,
@@ -152,6 +153,13 @@ export function ensureAdminAuthTables(db) {
       created_at TEXT NOT NULL
     );
   `);
+  const cols = db.prepare("PRAGMA table_info(admin_users)")
+    .all().map((r) => r.name);
+  if (!cols.includes("person_name")) {
+    // Skutečné jméno z registrace (Jiří 22. 12. 2026 13:04):
+    // neveřejné, vidí ho jen neomezený správce.
+    db.exec("ALTER TABLE admin_users ADD COLUMN person_name TEXT");
+  }
 }
 
 // ------------------------------------------------------------ pozvánky
@@ -206,7 +214,7 @@ export function getAdminUserByEmail(db, email) {
 // Založí účet, nebo existujícímu nastaví nové heslo a zneplatní
 // všechny jeho session. Volá jen serverové CLI (create-admin.mjs),
 // žádný HTTP endpoint účet nezakládá.
-export async function createOrResetAdminUser(db, email, password, { scryptParams } = {}) {
+export async function createOrResetAdminUser(db, email, password, { scryptParams, personName } = {}) {
   const normalized = normalizeEmail(email);
   if (!isValidEmail(normalized)) throw new Error("invalid_email");
   const policy = passwordPolicyError(password);
@@ -217,17 +225,17 @@ export async function createOrResetAdminUser(db, email, password, { scryptParams
   const existing = getAdminUserByEmail(db, normalized);
   if (existing) {
     db.prepare(
-      "UPDATE admin_users SET password_hash = ?, updated_at = ? WHERE id = ?",
-    ).run(passwordHash, ts, existing.id);
+      "UPDATE admin_users SET password_hash = ?, updated_at = ?, person_name = COALESCE(?, person_name) WHERE id = ?",
+    ).run(passwordHash, ts, personName ?? null, existing.id);
     db.prepare("DELETE FROM admin_sessions WHERE user_id = ?").run(existing.id);
     return { id: existing.id, email: normalized, created: false };
   }
   const res = db
     .prepare(
-      `INSERT INTO admin_users (email, password_hash, created_at, updated_at)
-       VALUES (?, ?, ?, ?)`,
+      `INSERT INTO admin_users (email, password_hash, created_at, updated_at, person_name)
+       VALUES (?, ?, ?, ?, ?)`,
     )
-    .run(normalized, passwordHash, ts, ts);
+    .run(normalized, passwordHash, ts, ts, personName ?? null);
   return { id: Number(res.lastInsertRowid), email: normalized, created: true };
 }
 

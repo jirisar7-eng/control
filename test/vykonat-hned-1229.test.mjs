@@ -33,7 +33,7 @@ async function req(base, path, { method = "GET", body, cookie,
 }
 
 test("vykonat hned: admin vytvoří, agent čte a potvrzuje", async () => {
-  assert.equal(VERSION, "1.20.31");
+  assert.equal(VERSION, "1.20.32");
   assert.match(FRONTA_HTML, /Vykonat hned/);
   assert.match(FRONTA_HTML, /čeká na Sofii/);
   assert.match(FRONTA_HTML, /Sofie převzala/);
@@ -55,7 +55,7 @@ test("vykonat hned: admin vytvoří, agent čte a potvrzuje", async () => {
     };
     const tok = await req(base, "/v1/admin/agent-tokens", {
       method: "POST", ...s,
-      body: { name: "sofie", subjectType: "agent",
+      body: { personName: "Testovací Osoba", name: "sofie", subjectType: "agent",
         scopes: ["control:read", "admin:write"],
         allProjects: true },
     });

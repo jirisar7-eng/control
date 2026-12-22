@@ -51,6 +51,9 @@ export function ensureAdminProjectAccessTables(db) {
       ON admin_project_access(user_id);
   `);
   const cols = db.prepare("PRAGMA table_info(admin_users)").all().map((r) => r.name);
+  if (!cols.includes("person_name")) {
+    db.exec("ALTER TABLE admin_users ADD COLUMN person_name TEXT");
+  }
   if (!cols.includes("project_scope")) {
     // Existující účty si drží dosavadní přístup ke všem projektům;
     // omezení je výslovná akce správce (API/CLI), ne tichá migrace.

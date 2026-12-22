@@ -47,6 +47,11 @@ export function ensureAgentMessageTables(db) {
     CREATE INDEX IF NOT EXISTS idx_agent_messages_recipient
       ON agent_messages(recipient_subject_id, status, expires_at);
   `);
+  const cols = db.prepare("PRAGMA table_info(agent_messages)")
+    .all().map((r) => r.name);
+  if (!cols.includes("recipient_token_id")) {
+    db.exec("ALTER TABLE agent_messages ADD COLUMN recipient_token_id INTEGER");
+  }
 }
 
 export function validateMessageInput(body) {
@@ -102,6 +107,8 @@ export function messageView(row) {
   return {
     id: Number(row.id),
     senderActor: row.sender_actor,
+    recipientTokenId: row.recipient_token_id == null
+      ? null : Number(row.recipient_token_id),
     recipientSubjectId: row.recipient_subject_id,
     recipientEmail: row.recipient_email,
     recipientRole: row.recipient_role,

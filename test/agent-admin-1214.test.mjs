@@ -53,7 +53,7 @@ const idem = () => ({ "idempotency-key": `test-idem-${++seq}-1214` });
 async function makeToken(base, s, scopes, extra = {}) {
   const r = await req(base, "/v1/admin/agent-tokens", {
     method: "POST", ...s,
-    body: { name: "sofie", subjectType: "agent", scopes,
+    body: { personName: "Testovací Osoba", name: "sofie", subjectType: "agent", scopes,
       allProjects: true, ...extra },
   });
   assert.equal(r.status, 201, JSON.stringify(r.json));
@@ -66,7 +66,7 @@ test("admin:write jen agent; dobrovolník scope nedostane", async () => {
     const s = await login(base);
     const bad = await req(base, "/v1/admin/agent-tokens", {
       method: "POST", ...s,
-      body: { name: "dobro", subjectType: "volunteer",
+      body: { personName: "Testovací Osoba", name: "dobro", subjectType: "volunteer",
         subjectId: "42", subjectEmail: "d@example.cz",
         scopes: ["admin:write"], projectIds: [SAM] },
     });
@@ -202,7 +202,7 @@ test("správa klíčů a tokenů bez vrácení hodnoty", async () => {
     // oprávnění); hodnota se nevrací ani při zamítnutí.
     const created = await req(base, "/v1/agent/admin/agent-tokens", {
       method: "POST", bearer: tok.agentTokenValue, headers: idem(),
-      body: { name: "druhy", subjectType: "agent",
+      body: { personName: "Testovací Osoba", name: "druhy", subjectType: "agent",
         scopes: ["control:read"], allProjects: true },
     });
     // Etapa 1: plný přístup Sofie přes API (Jiří 20. 12. 2026).
@@ -244,7 +244,7 @@ test("Provoz: interní kontroly bez veřejného statusu", async () => {
     for (const id of ["web", "app", "api", "apk", "control"]) {
       assert.equal(byId[id].state, "ok", `${id}: ${JSON.stringify(byId[id])}`);
     }
-    assert.equal(byId.control.version, "1.20.31");
+    assert.equal(byId.control.version, "1.20.32");
     assert.equal(byId.api.version, "1.20.9");
     // Pošta bez interní adresy poctivě neověřená.
     assert.equal(byId.mail.state, "unknown");

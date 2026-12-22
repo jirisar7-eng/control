@@ -78,8 +78,8 @@ const bySlug = (entries) =>
   Object.fromEntries(entries.map((e) => [e.slug, e]));
 
 test("verze 1.20.25, administrace má skupinu a launcher odkaz", async () => {
-  assert.equal(VERSION, "1.20.31");
-  assert.equal(CHANGELOG[0].version, "1.20.31");
+  assert.equal(VERSION, "1.20.32");
+  assert.equal(CHANGELOG[0].version, "1.20.32");
   assert.ok(ADMIN_HTML.includes('id="directorySkupina"'));
   assert.ok(ADMIN_HTML.includes("view=launcher"));
   assert.ok(ADMIN_HTML.includes("Administrace · 1.20.25"));

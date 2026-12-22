@@ -292,23 +292,30 @@ test("pozvánka bez projektu: pozvaný projekt nevidí ani přes API, pak přid�
     assert.deepEqual(validated.json.projectIds, []);
     assert.equal((await req(f.base, "/v1/admin/invites/accept", {
       method: "POST",
-      body: { token, password: "kratke", confirmPassword: "kratke" },
+      body: { token, personName: "Pozvaná Osoba", password: "kratke", confirmPassword: "kratke" },
     })).status, 400);
     assert.equal((await req(f.base, "/v1/admin/invites/accept", {
       method: "POST",
       body: {
-        token, password: "pozvane-heslo-123",
+        token, personName: "Pozvaná Osoba",
+        password: "pozvane-heslo-123",
         confirmPassword: "jine-heslo-12345",
       },
     })).status, 400);
     const accepted = await req(f.base, "/v1/admin/invites/accept", {
       method: "POST",
       body: {
-        token, password: "pozvane-heslo-123",
+        token, personName: "Pozvaná Osoba",
+        password: "pozvane-heslo-123",
         confirmPassword: "pozvane-heslo-123",
       },
     });
     assert.equal(accepted.status, 201, JSON.stringify(accepted.json));
+    assert.equal(f.app.db.prepare(
+      "SELECT person_name FROM admin_users WHERE email = ?",
+    ).get(invitedEmail).person_name, "Pozvaná Osoba");
+    assert.ok(!JSON.stringify(f.app.db.prepare(
+      "SELECT detail_json FROM audit").all()).includes("Pozvaná Osoba"));
     // Jednorázovost: druhý pokus se stejným tokenem neprojde.
     assert.equal((await req(f.base, "/v1/admin/invites/validate", {
       method: "POST", body: { token },
@@ -316,7 +323,8 @@ test("pozvánka bez projektu: pozvaný projekt nevidí ani přes API, pak přid�
     assert.equal((await req(f.base, "/v1/admin/invites/accept", {
       method: "POST",
       body: {
-        token, password: "pozvane-heslo-123",
+        token, personName: "Pozvaná Osoba",
+        password: "pozvane-heslo-123",
         confirmPassword: "pozvane-heslo-123",
       },
     })).status, 400);

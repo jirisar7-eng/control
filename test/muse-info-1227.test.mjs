@@ -61,7 +61,7 @@ async function login(base, email) {
 const close = (app) => new Promise((r) => app.server.close(r));
 
 test("bez klíče jen veřejné informace, nic se neaktivuje", async () => {
-  assert.equal(VERSION, "1.20.31");
+  assert.equal(VERSION, "1.20.32");
   const { app, base } = await start();
   try {
     const gate = await req(base, "/muse/info");
@@ -137,7 +137,7 @@ test("admin, tým podle RBAC, agentní token i API klíč", async () => {
     // Agentní token Sofie: stránka formulářem i API.
     const tok = await req(base, "/v1/admin/agent-tokens", {
       method: "POST", cookie: sup.cookie, csrf: sup.csrf,
-      body: { name: "sofie", subjectType: "agent",
+      body: { personName: "Testovací Osoba", name: "sofie", subjectType: "agent",
         scopes: ["control:read", "help:read", "admin:write"],
         allProjects: true },
     });

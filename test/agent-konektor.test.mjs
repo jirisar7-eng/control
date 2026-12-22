@@ -138,7 +138,7 @@ async function fixture(options = {}, samState = {}) {
 async function makeToken(f, body = {}) {
   const created = await req(f.base, "/v1/admin/agent-tokens", {
     method: "POST", ...admin(f.sup),
-    body: { name: "sofie", scopes: ALL_SCOPES,
+    body: { personName: "Testovací Osoba", name: "sofie", scopes: ALL_SCOPES,
       projectIds: [SAM], ...body },
   });
   assert.equal(created.status, 201, created.text);
@@ -163,17 +163,17 @@ test("vytvoření: hodnota jednou, hash v DB, správa jen neomezený admin", asy
       admin(f.limited))).status, 403);
     assert.equal((await req(f.base, "/v1/admin/agent-tokens", {
       method: "POST", ...admin(f.limited),
-      body: { name: "x", projectIds: [MAT] },
+      body: { personName: "Testovací Osoba", name: "x", projectIds: [MAT] },
     })).status, 403);
     // Write scope neexistuje, neplatný projekt se odmítne.
     assert.equal((await req(f.base, "/v1/admin/agent-tokens", {
       method: "POST", ...admin(f.sup),
-      body: { name: "x", scopes: ["features:write"],
+      body: { personName: "Testovací Osoba", name: "x", scopes: ["neexistuje:write"],
         projectIds: [SAM] },
     })).status, 400);
     assert.equal((await req(f.base, "/v1/admin/agent-tokens", {
       method: "POST", ...admin(f.sup),
-      body: { name: "x", projectIds: ["NEEXISTUJE"] },
+      body: { personName: "Testovací Osoba", name: "x", projectIds: ["NEEXISTUJE"] },
     })).status, 400);
     const audit = f.app.db.prepare(
       "SELECT detail_json FROM audit WHERE action = 'agent_token_created'",
@@ -190,7 +190,7 @@ test("čtecí endpointy, requestId, scopes a cizí projekt fail-closed", async (
     const { agentTokenValue: token } = await makeToken(f);
     const me = await req(f.base, "/v1/agent/me", { bearer: token });
     assert.equal(me.status, 200);
-    assert.equal(me.json.name, "sofie");
+    assert.equal(me.json.name, "agent-bezpecne-se-samem-muse");
     assert.deepEqual(me.json.projectIds, [SAM]);
     assert.ok(me.json.requestId);
     for (const path of ["/v1/agent/overview", "/v1/agent/projects",

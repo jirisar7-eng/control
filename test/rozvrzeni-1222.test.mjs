@@ -8,9 +8,9 @@ import { VERSION } from "../src/server.mjs";
 import { CHANGELOG } from "../src/help.mjs";
 
 test("verze 1.20.22", () => {
-  assert.equal(VERSION, "1.20.31");
+  assert.equal(VERSION, "1.20.32");
   assert.match(ADMIN_HTML, /Administrace · 1\.20\.25/);
-  assert.equal(CHANGELOG[0].version, "1.20.31");
+  assert.equal(CHANGELOG[0].version, "1.20.32");
 });
 
 test("stihla lista: jeden radek, ikony, drobny text pod ni", () => {

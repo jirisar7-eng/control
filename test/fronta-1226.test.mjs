@@ -53,7 +53,7 @@ async function login(base) {
 const close = (app) => new Promise((r) => app.server.close(r));
 
 test("fronta: verze, přihlášení, push, priorita, nový úkol", async () => {
-  assert.equal(VERSION, "1.20.31");
+  assert.equal(VERSION, "1.20.32");
   const { app, base } = await start();
   try {
     // Bez přihlášení jen login, API 401.
@@ -71,7 +71,7 @@ test("fronta: verze, přihlášení, push, priorita, nový úkol", async () => {
     // Token Sofie s plným přístupem.
     const tok = await req(base, "/v1/admin/agent-tokens", {
       method: "POST", ...s,
-      body: { name: "sofie", subjectType: "agent",
+      body: { personName: "Testovací Osoba", name: "sofie", subjectType: "agent",
         scopes: ["control:read", "admin:write"], allProjects: true },
     });
     assert.equal(tok.status, 201, JSON.stringify(tok.json));
