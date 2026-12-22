@@ -35,7 +35,7 @@ export const CAPABILITY_DATA_CLASSES = [
   "public", "user", "family", "children", "security",
 ];
 export const CAPABILITY_ACCEPTS = [
-  "licences", "featureFlags", "content", "support",
+  "licences", "featureFlags", "identity", "content", "support",
 ];
 
 const OPERATION_LABELS = {
@@ -56,6 +56,7 @@ const DATA_CLASS_LABELS = {
 const ACCEPTS_LABELS = {
   licences: "Licence",
   featureFlags: "Přepínače funkcí",
+  identity: "Synthesis ID (pseudonym a entitlement)",
   content: "Obsah",
   support: "Podpora",
 };
@@ -120,6 +121,9 @@ export function defaultCapabilityManifest(product, context = {}) {
         "Licence/instalace připravený projekt veřejně odmítá."),
       featureFlags: entry("planned",
         "Přepínače existují v Controlu, veřejné API je nevydává."),
+      identity: entry("planned",
+        "Synthesis ID připravený projekt nedostane; " +
+        "ověření identity poběží až po aktivaci."),
       content: entry("planned", note),
       support: entry("planned", note),
     };
@@ -162,6 +166,11 @@ export function defaultCapabilityManifest(product, context = {}) {
             "/v1/project/features (scope features:read)."
           : "Přepínače přes /v1/project/features po vydání " +
             "projektového API klíče (scope features:read)."),
+      identity: entry("available",
+        "Ověření Synthesis ID přes projektový klíč " +
+        "(scope identity:verify): jen pairwise pseudonym, " +
+        "stav účtu, úroveň ověření a entitlement po " +
+        "souhlasu uživatele; nikdy e-mail ani údaje dětí."),
       content: isSam
         ? entry("available",
           "Obsahová metadata přes konektor; těla zpráv a " +
@@ -214,6 +223,7 @@ export function defaultCapabilityManifest(product, context = {}) {
     accepts: withLabels(accepts, ACCEPTS_LABELS),
     // Zkratky pro strojové čtení; pravda je ve stavech výše.
     acceptsLicences: accepts.licences.state === "available",
+    acceptsIdentity: accepts.identity.state === "available",
     acceptsFeatureFlags:
       accepts.featureFlags.state === "available",
     acceptsContent: accepts.content.state === "available",
@@ -359,6 +369,8 @@ export function effectiveCapabilityManifest(product, context, stored) {
   }
   merged.acceptsLicences =
     merged.accepts.licences.state === "available";
+  merged.acceptsIdentity =
+    merged.accepts.identity.state === "available";
   merged.acceptsFeatureFlags =
     merged.accepts.featureFlags.state === "available";
   merged.acceptsContent =
