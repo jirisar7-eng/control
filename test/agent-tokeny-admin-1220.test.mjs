@@ -183,7 +183,7 @@ const approve = (f, body = {}) => req(f.base, "/v1/admin/agent-onboarding", {
 async function createSofie(f, body = {}) {
   const res = await req(f.base, "/v1/admin/agent-tokens", {
     method: "POST", ...admin(f.sup),
-    body: { name: "sofie", scopes: ["admin:write", "control:read",
+    body: { personName: "Testovací Osoba", name: "sofie", scopes: ["admin:write", "control:read",
       "help:read", "messages:read", "messages:write"],
       allProjects: true, ...body },
   });
@@ -229,8 +229,8 @@ test("slug názvu agenta: diakritika, klient, kolize -2, rezervované varianty",
 test("picker: hledání bez diakritiky, stránkování, eligible/důvody, preset, metadata", async () => {
   const f = await fixture();
   try {
-    assert.equal(VERSION, "1.20.31");
-    assert.equal(CHANGELOG[0].version, "1.20.31");
+    assert.equal(VERSION, "1.20.32");
+    assert.equal(CHANGELOG[0].version, "1.20.32");
     // Opt-in + schválení pro metadata v pickeru.
     const optin = await req(f.base, "/v1/admin/agent-message-optins", {
       method: "POST", ...admin(f.sup),
@@ -240,7 +240,8 @@ test("picker: hledání bez diakritiky, stránkování, eligible/důvody, preset
     assert.equal(optin.status, 200, optin.text);
     const approved = await approve(f, { clientLabel: "ChatGPT" });
     assert.equal(approved.status, 201, approved.text);
-    assert.equal(approved.json.approval.agentName, "jan-novak-chatgpt");
+    assert.equal(approved.json.approval.agentName,
+      "dobrovolnik-podpora-bezpecne-se-samem-chatgpt");
     assert.equal(approved.json.approval.clientLabel, "ChatGPT");
 
     const all = await req(f.base,
@@ -274,8 +275,10 @@ test("picker: hledání bez diakritiky, stránkování, eligible/důvody, preset
     assert.equal(byId["45"].training.label, "nedokončené");
     assert.ok(byId["45"].ineligibilityReasons.length >= 1);
     // Navržený název respektuje aktivní schválení (kolize -2).
-    assert.equal(byId["42"].suggestedAgentName, "jan-novak-muse");
-    assert.equal(byId["46"].suggestedAgentName, "jan-novak-muse-2");
+    assert.equal(byId["42"].suggestedAgentName,
+      "dobrovolnik-podpora-bezpecne-se-samem-muse");
+    assert.equal(byId["46"].suggestedAgentName,
+      "dobrovolnik-cteni-bezpecne-se-samem-muse-2");
 
     // Hledání bez diakritiky + stránkování.
     const search = await req(f.base,
@@ -362,7 +365,7 @@ test("plný přístup Sofie: správa tokenů/policy/schválení přes API, hodno
     });
     // Vytvoření, rotace, zneplatnění tokenu přes zrcadlo.
     for (const [path, body] of [
-      ["agent-tokens", { name: "helper-x", scopes: ["admin:write"],
+      ["agent-tokens", { personName: "Testovací Osoba", name: "helper-x", scopes: ["admin:write"],
         allProjects: true }],
       ["agent-tokens/9999/rotate", { confirm: true }],
       ["agent-tokens/9999/revoke", { confirm: true }],
@@ -406,7 +409,7 @@ test("plný přístup Sofie: správa tokenů/policy/schválení přes API, hodno
     const emergency = { headers: { "x-control-admin-token": EMERGENCY } };
     assert.equal((await req(f.base, "/v1/admin/agent-tokens", {
       method: "POST", ...emergency,
-      body: { name: "helper-y", scopes: ["control:read"],
+      body: { personName: "Testovací Osoba", name: "helper-y", scopes: ["control:read"],
         projectIds: [SAM] },
     })).status, 403);
     assert.equal((await req(f.base, "/v1/admin/agent-policy", {
@@ -416,7 +419,7 @@ test("plný přístup Sofie: správa tokenů/policy/schválení přes API, hodno
     // Session admin může.
     const created = await req(f.base, "/v1/admin/agent-tokens", {
       method: "POST", ...admin(f.sup),
-      body: { name: "helper-y", scopes: ["control:read"],
+      body: { personName: "Testovací Osoba", name: "helper-y", scopes: ["control:read"],
         projectIds: [SAM] },
     });
     assert.equal(created.status, 201, created.text);
@@ -461,20 +464,23 @@ test("schválení: nezpůsobilý nejde, nad preset odmítnuté, rezervované/dup
     // Platné schválení s automatickým názvem.
     const ok = await approve(f);
     assert.equal(ok.status, 201, ok.text);
-    assert.equal(ok.json.approval.agentName, "jan-novak-muse");
+    assert.equal(ok.json.approval.agentName,
+      "dobrovolnik-podpora-bezpecne-se-samem-muse");
     assert.equal(ok.json.approval.clientLabel, "Muse");
-    // Duplicitní aktivní název: jiný dobrovolník stejné jméno.
+    // Ruční název se ignoruje, jméno konektoru se vždy
+    // vygeneruje automaticky a kolizi vyřeší přípona.
     const dup = await approve(f, { subjectId: "46",
       subjectEmail: "jan.novak2@example.cz",
       agentName: "jan-novak-muse" });
-    assert.equal(dup.status, 409, dup.text);
-    assert.equal(dup.json.error, "agent_name_taken");
-    assert.ok(dup.json.message.includes("už existuje"));
+    assert.equal(dup.status, 201, dup.text);
+    assert.equal(dup.json.approval.agentName,
+      "dobrovolnik-cteni-bezpecne-se-samem-muse");
     // Automatické generování kolizi vyřeší příponou -2.
     const auto = await approve(f, { subjectId: "46",
       subjectEmail: "jan.novak2@example.cz" });
     assert.equal(auto.status, 201, auto.text);
-    assert.equal(auto.json.approval.agentName, "jan-novak-muse-2");
+    assert.equal(auto.json.approval.agentName,
+      "dobrovolnik-cteni-bezpecne-se-samem-muse");
   } finally { await f.cleanup(); }
 });
 
@@ -484,21 +490,24 @@ test("sofie jen jednou aktivně, duplicitní název tokenu 409, rotace název za
     const sofie = await createSofie(f);
     assert.equal(sofie.agentToken.name, "sofie");
     assert.equal(sofie.agentToken.clientLabel, "Muse");
-    // Druhý aktivní token sofie nejde (ani automaticky).
+    // Druhý token hlavní AI dostane automaticky sofie-2.
     const dup = await req(f.base, "/v1/admin/agent-tokens", {
       method: "POST", ...admin(f.sup),
-      body: { scopes: ["control:read"], projectIds: [SAM] },
+      body: { personName: "Testovací Osoba",
+        scopes: ["admin:write"], projectIds: [SAM] },
     });
-    assert.equal(dup.status, 409, dup.text);
-    assert.equal(dup.json.error, "agent_name_taken");
-    // Rezervované varianty jinému agentovi.
+    assert.equal(dup.status, 201, dup.text);
+    assert.equal(dup.json.agentToken.name, "sofie-2");
+    // Ruční rezervované jméno se při vydání ignoruje,
+    // automatické jméno konektoru rezervované není.
     for (const name of ["sofie-2", "admin", "system-x"]) {
       const res = await req(f.base, "/v1/admin/agent-tokens", {
         method: "POST", ...admin(f.sup),
-        body: { name, scopes: ["control:read"], projectIds: [SAM] },
+        body: { personName: "Testovací Osoba", name,
+          scopes: ["control:read"], projectIds: [SAM] },
       });
-      assert.equal(res.status, 400, name);
-      assert.equal(res.json.error, "reserved_agent_name");
+      assert.equal(res.status, 201, name + " " + res.text);
+      assert.notEqual(res.json.agentToken.name, name);
     }
     // Rotace existujícího tokenu název zachová (výjimka).
     const rotated = await req(f.base,
@@ -532,7 +541,8 @@ test("štítek klienta a název: schválení → samoobslužný token, detail, z
       maxScopes: ["control:read", "help:read", "messages:read",
         "messages:write"] });
     assert.equal(approved.status, 201, approved.text);
-    assert.equal(approved.json.approval.agentName, "jan-novak-codex");
+    assert.equal(approved.json.approval.agentName,
+      "dobrovolnik-podpora-bezpecne-se-samem-codex");
     const vol = await f.volunteer();
     // Bez opt-inu zpráva z detailu nejde.
     const noOptin = await req(f.base, "/v1/admin/agent-messages", {
@@ -552,7 +562,8 @@ test("štítek klienta a název: schválení → samoobslužný token, detail, z
       method: "POST", cookie: vol.cookie, csrf: vol.csrf, body: {},
     });
     assert.equal(issued.status, 201, issued.text);
-    assert.equal(issued.json.agentToken.name, "jan-novak-codex");
+    assert.equal(issued.json.agentToken.name,
+      "dobrovolnik-podpora-bezpecne-se-samem-codex");
     assert.equal(issued.json.agentToken.clientLabel, "Codex");
     // Zpráva s opt-inem projde, audit bez těla i předmětu.
     const sent = await req(f.base, "/v1/admin/agent-messages", {
@@ -575,7 +586,7 @@ test("štítek klienta a název: schválení → samoobslužný token, detail, z
     assert.equal(detail.json.person.messageOptIn, true);
     assert.equal(detail.json.person.onboarding.approved, true);
     assert.equal(detail.json.person.onboarding.tokenIssued, true);
-    assert.equal(detail.json.approvals[0].agentName, "jan-novak-codex");
+    assert.equal(detail.json.approvals[0].agentName, "dobrovolnik-podpora-bezpecne-se-samem-codex");
     assert.equal(detail.json.tokens[0].clientLabel, "Codex");
     assert.equal(detail.json.messages.length, 1);
     assert.equal(detail.json.messages[0].subject, "Úkol pro Muse");
@@ -590,7 +601,8 @@ test("štítek klienta a název: schválení → samoobslužný token, detail, z
       { bearer: issued.json.agentTokenValue });
     assert.equal(who.status, 200, who.text);
     assert.equal(who.json.subjectType, "volunteer");
-    assert.equal(who.json.name, "jan-novak-codex");
+    assert.equal(who.json.name,
+      "dobrovolnik-podpora-bezpecne-se-samem-codex");
     assert.equal(who.json.role, "moderator");
     assert.equal(who.json.roleLabel, "dobrovolník: moderator");
     assert.equal(who.json.tokenId, issued.json.agentToken.id);
@@ -660,11 +672,13 @@ test("existující duplicity v DB: start i seznam projdou, nové vytvoření odm
         [{ name: "sofie", count: 2 }]);
       const dup = await req(second.base, "/v1/admin/agent-tokens", {
         method: "POST", ...admin(second.sup),
-        body: { name: "sofie", scopes: ["control:read"],
+        body: { personName: "Testovací Osoba", name: "sofie", scopes: ["control:read"],
           projectIds: [SAM] },
       });
-      assert.equal(dup.status, 409);
-      assert.equal(dup.json.error, "agent_name_taken");
+      // Ruční jméno se ignoruje; automatické jméno
+      // konektoru duplicitní sofie nekoliduje.
+      assert.equal(dup.status, 201, dup.text);
+      assert.notEqual(dup.json.agentToken.name, "sofie");
     } finally { await second.cleanup(); }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
