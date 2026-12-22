@@ -1,4 +1,4 @@
-# Synthesis Control 1.20.12
+# Synthesis Control 1.20.21
 
 Vlastní verze služby Control (samostatné verze služeb od 15. 12. 2026). Stav k 16. 12. 2026 večer: **produkce** backend/web 1.20.9, Synthesis Control 1.20.10, aplikace/APK 1.20.5/12009 (nasazeno ~22:28). **Lokálně připravené a nenasazené, ke schválení:** Control 1.20.12 — připravené projekty Matematika se Samem a Samovy minihry (1.20.11) + CMS shell jako WordPress/Joomla a registr Synthesis API klíčů projektů (viz níže); manifest `verze-sluzeb.json` dál popisuje nasazenou kombinaci a aktualizuje se až při schváleném nasazení. Verdikt pro veřejnou betu **BLOCKED**; `freeCall` a `safetyExit` zůstávají vypnuté. Kombinaci a kompatibilitu říká manifest `verze-sluzeb.json` v kořeni služby (lokální strom nese připravené verze).
 
@@ -730,3 +730,363 @@ Heartbeat hlásí manifest schopností projektu; prepared projekt ani
 s klíčem není veřejně aktivní. Návrh a přepracování předchozího
 Synthesis CMS/API pokusu pro naše účely:
 `workspace/vibecoding/control-audit-struktury-2026-12-16/`.
+
+## Onboarding dobrovolníků ke konektoru a stránka /muse (1.20.15, 17. 12. 2026)
+
+Lokálně připravené, nenasazené (produkce 1.20.13; nasazení až po 1.20.14).
+Neomezený administrátor přihlášený session v sekci Agentní tokeny schválí
+onboarding konkrétního dobrovolníka (ID + e-mail ověřené upstream):
+maximální scopes podle presetu role odvozeného z RBAC oprávnění (lze
+zúžit), projekt jen Bezpečně se Samem, maximální expiraci tokenu (výchozí
+90 dní) a platnost schválení. Dobrovolník si token vydá sám na stránce
+„Můj Muse konektor“ po přihlášení a upstream ověření role/e-smlouvy/
+školení; hodnotu vidí právě jednou jen on, v DB je jen hash, admin vidí
+jen metadata. Jeden aktivní samoobslužný token, rotace starý zneplatní
+okamžitě, zneplatnění schválení zneplatní i token, schránka jen s opt-inem
+dobrovolníka, `licences:read` a `admin:write` nikdy.
+
+Veřejná stránka `GET /muse` (noindex, jen GET, bez session a dat) je hlavní
+vstup pro dobrovolníka i jeho Muse: kopírovatelný příkaz, předpoklady,
+scopes podle role a bezpečnostní pravidla. `GET /muse/connector.json` je
+strojový manifest (provider, host, bearer auth, minimální verze 1.20.15,
+scopes, whoami, hranice automatizace) a
+`GET /muse/synthesis-control-connector-volunteer.tar.gz` servíruje archiv
+přibalený v `public/muse/`; SHA-256 se počítá za běhu z přibaleného
+souboru. Pilot se skutečným cizím Muse je NOT_VERIFIED.
+
+## Detailní návod pro dobrovolníky /muse/navod (1.20.16, 17. 12. 2026)
+
+Lokálně připravené, nenasazené. Jiří 17. 12. 2026 10:35 schválil zabalit
+detailní návod pro dobrovolníky do další verze jako součást stránky
+`/muse`. Návod je podstránka `GET /muse/navod` (jedno téma na stránku,
+mobil především), odkazovaná ze stránky `/muse` i z manifestu
+`connector.json` (`documentation.guide`). Obsah: kdo co dělá ručně a co
+Muse, předpoklady, připojení krok za krokem s kopírovatelným příkazem,
+co konektor umí a neumí, práce s Muse, přechod z ChatGPT (Custom GPT na
+osobních účtech vytvořit nejde, MCP plugin s OAuth se připravuje),
+Notion (vlastní vs. projektový, struktura, nahrávání podkladů, zákazy),
+formát zprávy Sofii přes schránku, bezpečnost tokenu a checklist.
+Kopírovatelné příkazy jsou v blocích s tlačítkem.
+
+Veřejná stránka dál jen GET, noindex, bez session/cookies/dat/tokenu,
+bezpečnostní hlavičky a rate limit jako `/muse`, žádný externí skript.
+Minimální verze pro konektor zůstává 1.20.15 a helper archiv se nemění,
+protože 1.20.16 přidává jen návod a odkazy, ne změnu API ani onboardingu.
+Žádná migrace DB navíc oproti 1.20.15. Pilot se skutečným cizím Muse
+je NOT_VERIFIED.
+
+## Automatický rozcestník projektů (1.20.17, 17. 12. 2026)
+
+Lokálně připravené, nenasazené. Jiří 17. 12. 2026 schválil lokální
+přípravu veřejného i interního rozcestníku projektů napojeného na
+Control, včetně ručního záznamu Tátova cesta na hlavní doméně
+`tatovacesta.cz` (jen karta s odkazem, přístup na hlavní doménu
+není potřeba).
+
+- Registr karet `project_directory_entries` je oddělený od
+  licenčních produktů: záznam může být propojený na produkt, nebo
+  ruční bez produktu. Každý produkt bez záznamu dostane při startu
+  i hned po založení automaticky skrytý návrh karty (slug
+  z `product_id`, název z produktu, pořadí za posledním). Nový
+  projekt se veřejně přidá jen doplněním odkazu a zapnutím
+  viditelnosti v globální sekci Rozcestník projektů — bez nového
+  nasazení na VPS a bez úpravy webu.
+- Počáteční karty (seed jen jednou, úpravy se nepřepisují):
+  Tátova cesta a Bezpečně se Samem veřejné, Matematika se Samem
+  a Samovy minihry skryté s označením Připravujeme a bez odkazu.
+- Veřejné výstupy jen GET, bez session/cookies/osobních dat,
+  s rate limitem, krátkou cache a ETag: stránka `GET /projekty`
+  (slovensky `?lang=sk`, fallback na češtinu), JSON
+  `GET /v1/public/projects` s `Access-Control-Allow-Origin: *`
+  jen pro tento veřejný GET a obecný vkládací skript
+  `GET /projekty/embed.js` (cíl/jazyk/kategorie/API přes data
+  atributy, karty přes DOM a `textContent`). Vložení úryvku na
+  konkrétní web musí jednou udělat někdo s přístupem tam; pak se
+  seznam aktualizuje sám z Controlu. Totéž rozhraní použije i
+  každý další web nebo portál, který se na Control napojí později.
+- Viditelnost není aktivace: připravený projekt se po výslovném
+  zapnutí ukáže jen jako Připravujeme a jeho přepínače, licence
+  ani API dál veřejně neexistují; archivovaný propojený projekt
+  se veřejně neukáže nikdy. Veřejná karta musela mít platnou
+  https adresu (od 1.20.25 může být i bez adresy, viz níže).
+- Interní API `GET/POST/PATCH/DELETE /v1/admin/project-directory`:
+  upravovat, zakládat, mazat a měnit viditelnost smí jen neomezený
+  administrátor v Controlu; omezený účet vidí jen záznamy svých
+  projektů a veřejné ruční záznamy. Ruční záznam jde smazat
+  s potvrzením, propojený jen skrýt. Každá mutace je v auditu
+  (`directory_entry_created/updated/deleted`). Agentní token
+  konektoru rozcestník měnit ani publikovat nemůže, ani se scopem
+  `admin:write` (tvrdý zákaz `directory.publish`).
+- Migrace je aditivní a idempotentní; návrat kódu tabulku nechá
+  bez škody být. Minimální verze pro konektor zůstává 1.20.15,
+  helper archiv se nemění. Nasazení, produkční chování i vložení
+  embedu na hlavní doménu jsou NOT_VERIFIED.
+
+## Služby Synthesis: launcher a skupina (1.20.25, 21. 12. 2026)
+
+Lokálně připravené, nenasazené (fronta nasazení obsazená).
+Jiří 21. 12. 2026 schválil lokální přípravu vlny 1 společné
+nabídky Služby Synthesis načítané z Controlu.
+
+- `GET /v1/public/projects?view=launcher` (CZ+SK přes `lang`)
+  navíc vrací veřejné karty bez adresy jako připravované
+  (`url: null`, `status` i `badge` `coming_soon`, neklikací)
+  a pole `skupina` (`sam` rodina Sama, `synthesis` hlavní
+  projekty, `ostatni` další projekty Synthesis; výchozí
+  `synthesis`). Pole `skupina` je aditivně i v default
+  pohledu. Default pohled, stránka `/projekty` a embed dál
+  ukazují jen karty s adresou. Neznámý `view` je 400
+  `invalid_view`. Cache 60 s, ETag (nově i podle pohledu)
+  a CORS `*` jen pro veřejný GET beze změny.
+- Skryté karty ven nejdou ani v launcheru, archivované
+  nikdy. Publikování (i karty bez adresy) dál jen neomezený
+  administrátor; viditelnost není aktivace. Nová karta ani
+  automatický návrh projektu se sám nepublikuje.
+- Veřejné adresy karet i `healthUrl`/`versionUrl` jen
+  z allowlistu `tatovacesta.cz` + subdomény, https bez
+  credentials, fail-closed i při ručním zásahu do DB (karta
+  s cizí adresou ven nejde celá, cizí endpoint padá na
+  `null`); v administraci cizí adresu nejde uložit.
+- Sloupec `skupina` aditivní idempotentní migrací, návrat
+  kódu ho nechá bez škody být. Jednorázový backfill známých
+  karet rodiny Sama a dalších projektů (jen z výchozí
+  hodnoty, značka v meta, viditelnost ani adresy se nemění,
+  nic se nepublikuje). Skupina se nastavuje v administraci
+  rozcestníku u karty.
+- Seed nové připravované karty nezakládá ani nepublikuje;
+  přesný seznam karet k založení/publikování administrátorem
+  je v runbooku vlny
+  (`sluzby-synthesis-2026-12-21/VLNA1-CONTROL-1.20.25.md`).
+  Živá data se touto verzí sama nemění.
+
+## Klíče Synthesis ID a endpointy stavu (1.20.19, 17. 12. 2026)
+
+Lokálně připravené, nenasazené, část vlny SYN-VLNA-2026-12-01.
+Vychází z nasazené 1.20.17 (rozcestník /projekty), neobsahuje
+MCP+OAuth z 1.20.18.
+
+- Registr projektů Bezpečně se Samem, Samovy minihry
+  a Matematika se Samem nese klíče `synthesisId`,
+  `synthesisIdProfiles` a `crossAppUnlock` (CZ+SK texty).
+  Klíč i u Sama je nutný: backend čte přepínače per projekt
+  a chybějící klíč znamená vypnuto, takže bez klíče u Sama
+  by globální zapnutí nikdy nenastalo. Všechny tři jsou
+  citlivé, výchozí vypnuté (fail-closed), seed chybějící
+  řádky doplní vypnuté a existující stav nikdy nepřepíše.
+  Nasazení samo nic nezapíná; pilot zapíná po jednom.
+- Měnit je smí jen neomezený administrátor přihlášený
+  v Controlu (s potvrzením citlivého přepínače). Agentní
+  token je nemění nikdy — ani se scopem `admin:write`,
+  ani se schvalovacím záznamem — a omezený admin účet
+  také ne. Vynucuje server v admin handleru i v zrcadle
+  konektoru.
+- Karta rozcestníku může nést volitelné `healthUrl`
+  a `versionUrl` (jen platné https bez přihlašovacích
+  údajů) pro stránku stavu služeb. Veřejné API
+  `/v1/public/projects` je vrací jen u viditelných karet,
+  skrytá karta endpointy ven nedává. Migrace sloupců je
+  aditivní a idempotentní, návrat kódu je nechá bez škody.
+- Číslo verze 1.20.19: čtyřdílné 1.20.17.1 by rozbilo
+  semver v package.json i řazení verzí, proto další číslo
+  v řadě. Balíček 1.20.18 (MCP+OAuth, SHA
+  2d4a6ee61260b3bdf7172d675139495476cd1a37e09be7b504d958090926b451)
+  se po nasazení 1.20.19 už nenasazuje (byl by to downgrade
+  bez klíčů Synthesis ID); zůstává auditním artefaktem
+  a po nezávislém auditu se jeho diff rebasuje na aktuální
+  verzi (číslo 1.20.20 mezitím patří předělání administrace
+  agentních tokenů níže) s novým SHA a novým schválením
+  Jiřího.
+- Bezpečnostní oprava (revize téhož balíčku 1.20.19,
+  nález 17. 12. 2026 ~21:15): dispatch `/v1/agent/admin/*`
+  v nasazené 1.20.17 technicky nevynucoval hard-deny
+  `accounts.manage` / `roles.manage` (blokoval jen
+  `account/*`, `.csv`, rozcestník a citlivé přepínače),
+  ačkoli politika a dokumentace konektoru správu účtů
+  a rolí zakazují. Nově politika řadí obě akce mezi
+  „never“ i pro `admin:write`, dispatch mutace účtů/rolí
+  odmítá 403 `hard_deny` (oprávnění admin účtů, pozvánky,
+  role uživatelů Sama, role/oprávnění dobrovolníků,
+  schvalování e-smluv/školení/identity, vlastní účet
+  a heslo) a stejný zákaz drží i admin handlery jako
+  druhá pojistka. Schvalovací záznam zákaz nepřebije
+  a pro tyto akce ho ani nejde vydat. Čtení seznamů
+  a správa člověkem v Controlu beze změny. Nasazená
+  1.20.17 mezeru dál má; oprava jde až s 1.20.19.
+- Stránka Agentní tokeny (revize téhož balíčku 1.20.19,
+  Jiří 17. 12. 2026 21:07): projekty se vybírají
+  zaškrtávátky z potvrzeného seznamu projektů včetně volby
+  Všechny projekty (ALL) místo ručního psaní ID; práva
+  (scopes) jdou vybrat všechna nebo výběr zrušit (u
+  dobrovolníka jen práva, která smí mít — `licences:read`
+  a `admin:write` nikdy); hodnota tokenu jde zkopírovat
+  tlačítkem jen při jednorázovém zobrazení po vytvoření či
+  rotaci (clipboard API s ručním fallbackem a potvrzením),
+  v seznamu se hodnota nezobrazuje a v DB je dál jen hash.
+  Části vytvoření / seznam / onboarding (a politika) jsou
+  vizuálně odlišené, mobil především, text min. 15 px.
+  Serverové oprávnění beze změny: ALL i `admin:write` jen
+  AI agent, vydává jen neomezený administrátor, dobrovolník
+  jen Bezpečně se Samem v průniku s RBAC, klíče Synthesis
+  ID agentní token nemění nikdy.
+- Minimální verze pro konektor zůstává 1.20.15, helper
+  archiv se nemění. Nasazení a produkční chování jsou
+  NOT_VERIFIED.
+
+## Administrace agentních tokenů (1.20.20, 17. 12. 2026)
+
+- Stránka `/admin#agenttokeny` kompletně předělaná (Jiří
+  17. 12. 2026 22:33): přehled nahoře (aktivní tokeny,
+  schválení aktivní/čekající na vydání, prošlá schválení,
+  tokeny před expirací do 14 dní, nikdy nepoužité aktivní),
+  seznam tokenů s hledáním a filtry (osoba/klient, stav,
+  expirace) seskupený podle osoby a klienta, detail osoby
+  (stav onboardingu krok za krokem, tokeny a schválení
+  s akcemi, kopírovatelné odkazy `/connect` a `/muse`,
+  příkaz pro Muse v jednom bloku, zpráva do schránky jen
+  s opt-inem, historie z auditu bez tajemství).
+- Picker dobrovolníka sdílený pro onboarding, vytvoření
+  dobrovolnického tokenu i opt-in: serverové hledání bez
+  diakritiky a stránkování nad upstream seznamem rolí
+  (`GET /v1/admin/agent-volunteers?q=&limit=&offset=`,
+  limit max. 25), karty se jménem/e-mailem, rolí,
+  e-smlouvou, školením (chybějící údaj v seznamu poctivě
+  „neznámé“), opt-inem, schválením, tokeny, presetem práv
+  a důvody nezpůsobilosti. Způsobilost a preset pro
+  vrácenou stránku ověří server přesně upstream `me`
+  (omezená souběžnost 5); nezpůsobilí jsou pro schválení
+  nevolitelní. Ruční pole ID/e-mailu v hlavním toku
+  nejsou, e-mail se po výběru doplní sám jen ke čtení.
+  Bez propojeného backendu Sama picker fail-closed 503.
+  Audit čtení seznamu nese jen počet a délku dotazu,
+  žádné e-maily.
+- Nové endpointy jen pro neomezeného administrátora
+  přihlášeného session: picker výše,
+  `GET /v1/admin/agent-people/:subjectId` (schválení,
+  tokeny, opt-in, zprávy jen metadata, audit historie
+  osoby max. 100 bez tajemství) a
+  `POST /v1/admin/agent-messages` (jen dobrovolníkovi
+  s opt-inem, limity jako existující schránka, audit bez
+  předmětu i těla). Agentní token Sofie i nouzový token
+  dostanou 403 a zamítnutí se audituje
+  (`agent_people_denied`).
+- Štítek klienta (`client_label`, výchozí `Muse`) u
+  schválení i tokenu, idempotentní migrace obou tabulek;
+  samoobslužné vydání i rotace ho dědí ze schválení,
+  admin rotace z původního tokenu. Formulář schválení:
+  preset práv předzaškrtnutý s CZ vysvětlením, zúžení
+  možné, nad preset vypnuté v UI a odmítnuté serverem,
+  projekt Sam pevně, souhrn před uložením + potvrzení.
+- Automatické generování názvu agenta (Jiří 17. 12. 2026
+  22:37): slug z jména dobrovolníka (jinak části e-mailu
+  před @) a klienta bez diakritiky (např.
+  `jan-novak-muse`), kolize s aktivními názvy řeší
+  přípona `-2`, `-3` (u schválení se počítají i aktivní
+  schválení a jejich budoucí tokeny). Živý náhled ve
+  formuláři (`onboardingAgentName` /
+  `onboardingAgentNamePreview`, `agentTokenName` /
+  `agentTokenNamePreview`), ruční úprava povolená, server
+  vynutí tvar (neplatný 400) i unikátnost mezi aktivními
+  tokeny a schváleními (duplicitní 409 s českou chybou).
+  Rezervovaná jména (`sofie`, `admin`, `administrator`,
+  `system`, `synthesis`, `control`, `root`, `support`)
+  i jejich varianty smí jen přesně `sofie` agentního
+  Sofie; druhý aktivní token `sofie` vytvořit nejde,
+  rotace existujícího název zachová. Samoobslužný token
+  název dědí ze schválení (`agent_name`). Existující
+  duplicity v DB start ani seznam neshodí a tiše se
+  nemění; seznam vrací `duplicateActiveNames` a přehled
+  je varovně označí (záměna identity v auditu).
+- OAuth ani MCP v 1.20.20 nejsou: větev 1.20.18 čeká
+  nezávislý bezpečnostní audit a rebase; UI to poctivě
+  uvádí a žádné OAuth tlačítko ani granty nefinguje.
+  `/connect` je alias veřejné onboarding stránky `/muse`.
+- Nasazení a produkční chování jsou NOT_VERIFIED;
+  produkce zůstává 1.20.19, dokud Jiří neschválí balíček.
+
+- Bezpečnostní oprava správy tokenů (nález 17. 12. 2026
+  22:40 z živého testu jiného Muse): dispatch
+  `/v1/agent/admin/*` v 1.20.19 blokoval účty/role,
+  rozcestník, klíče Synthesis ID a `.csv`, ale ne
+  `agent-tokens`, `agent-policy`, `agent-approvals`,
+  `agent-messages`, `agent-message-optins` ani
+  `agent-onboarding` — agentní token s `admin:write` si
+  přes zrcadlo mohl vytvářet/rotovat/zneplatňovat tokeny
+  (perzistence oprávnění), měnit politiku a vydávat
+  schválení. Nově fail-closed oběma vrstvami jako účty/role
+  v 1.20.19: (a) dispatch hard-deny `tokens.manage`
+  (nová akce mezi „never“ v `agent-policy.mjs`) pro
+  mutace správy tokenů i se schvalovacím záznamem a pro
+  čtení seznamu dobrovolníků/detailu osoby; (b) druhá
+  pojistka v admin handlerech — mutace jen neomezený
+  admin session, agentní subjekt i nouzový token 403
+  s auditem. Čtení seznamu tokenů, politiky a schválení
+  (jen metadata) přes zrcadlo dál jde; seznam
+  dobrovolníků s e-maily a detail osoby nikdy. Produkční
+  1.20.19 díru dál má do nasazení 1.20.20; proti produkci
+  se nevyužila. Aktivní je v produkci jediný token č. 3
+  `sofie` (expirace 17. 12. 2027), tokeny 1, 2, 4, 5 jsou
+  zneplatněné.
+- Whoami `/v1/agent/me`: `subjectType`, `name`,
+  `roleLabel` česky („agent Sofie“ / „dobrovolník:
+  <role>“), `tokenId`, `prefix`, `clientLabel`, scopes,
+  projekty, expirace, `writeEnabled`/`adminWrite`. Pole
+  `role` zůstává zpětně kompatibilní (dobrovolník
+  skutečnou roli, agent `null`). Audit agentních akcí
+  nese název agenta + id tokenu + prefix. Rezervovaná
+  jména i varianty (`sofie-2`, `admin-*`, `system-*`)
+  smí jen přesně `sofie` agentního subjektu; generovaný
+  název dobrovolníka s rezervovaným prvním segmentem
+  dostane prefix `dobrovolnik-`. Unikátnost názvu při
+  vytvoření drží transakční kontrola (částečný unikátní
+  index by spadl na historických duplicitách a rozbil
+  rotaci).
+
+## Nové rozvržení administrace (1.20.21, 18. 12. 2026)
+
+Etapy 1–3 nového rozvržení schválené Jiřím 18. 12. 2026
+18:46 Europe/Prague (návrh v3 vč. spodního menu). Jen
+rozvržení a navigace; API, konektor, oprávnění/RBAC,
+citlivé přepínače se schvalovacím záznamem ani
+bezpečnostní oprava správy tokenů z 1.20.20 se nemění.
+Lokálně připravené, nenasazené.
+
+- **Pevné menu a kontext:** levý tmavý sidebar,
+  hierarchické menu s podmenu (vzor WordPress/Joomla),
+  jedno menu všude stejně — Globální (Přehled, Projekty,
+  Agenti a konektory, Provoz a audit, Nastavení) +
+  Projekt: <název> (Nástěnka projektu, Obsah, Lidé a
+  role, Podpora, Licence a klíče). Horní lišta: drobečky,
+  přepínač projektu (hledání bez diakritiky, nedávné
+  první, odznaky pozornosti, položka Globální, přepnutí
+  zachová sekci), command palette (Ctrl/Cmd+K i ťuknutí,
+  skupiny Nedávné/Sekce/Akce), účet, nápověda. Mobil:
+  spodní menu Přehled (odznak) · Projekty · Hledat
+  uprostřed vystouplý kruh · aktuální projekt názvem ·
+  Menu sheet zdola; SVG ikony, popisky vždy, aktivní
+  pilulka, cíle min. 44×44, safe-area. Sekce, kterou
+  projekt nemá, je šedě s vysvětlením; položky bez
+  oprávnění se nezobrazí.
+- **Sloučená témata záložkami:** Obsah (Stránky webu,
+  Obsah aplikace, Menu webu, Přesměrování, Média);
+  Licence a klíče (Licence, Instalace, API klíče,
+  Přepínače funkcí, nastavení backendu Sama); Provoz a
+  audit (Stav služeb, Bezpečnost, Audit); Lidé a role
+  (Dobrovolníci, Uživatelé a účty); Agenti a konektory
+  (Tokeny, Onboarding, Politika a schválení, Schránka);
+  Nastavení (Systém, Admin účty a pozvánky, Retence,
+  Můj účet, Nápověda); Projekty (Veřejný rozcestník);
+  Podpora (Tickety, Podněty, Šablony); Statistiky jako
+  záložka Nástěnky projektu. Nic nezmizelo; staré hash
+  odkazy se přesměrují na nové umístění (mapa v
+  `src/rozvrzeni.mjs`, otestovaná).
+- **Přehled a Projekty:** Přehled jako nástěnka
+  (pozornost napříč projekty s přímými odkazy, nedávné
+  projekty, stav služeb, rychlé akce), Projekty jako
+  tabulka (sloupce, uložené pohledy Vše/Aktivní/
+  Připravujeme/Vyžaduje pozornost, hledání/filtry,
+  hromadné akce s náhledem dopadu a potvrzením,
+  stránkování), záložka Veřejný rozcestník.
+
+Čisté české texty, světlý vzhled výchozí, mobil
+především, jedna obrazovka = jedno téma. Zakázaná akce
+je vidět s důvodem.

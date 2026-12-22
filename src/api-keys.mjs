@@ -36,11 +36,25 @@ export function ensureApiKeyTables(db) {
       created_by TEXT,
       created_at TEXT NOT NULL,
       last_used_at TEXT,
-      revoked_at TEXT
+      revoked_at TEXT,
+      expires_at TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_project_api_keys_product
       ON project_api_keys(product_id, revoked_at);
   `);
+  // Etapa 1 (20. 12. 2026): expirace API klíčů. Staré klíče
+  // bez expires_at dál platí (NULL = bez expirace), nové jdou
+  // vydat s platností; UI varuje 30 dní předem.
+  const cols = db.prepare("PRAGMA table_info(project_api_keys)")
+    .all().map((r) => r.name);
+  if (!cols.includes("expires_at")) {
+    db.exec("ALTER TABLE project_api_keys ADD COLUMN expires_at TEXT");
+  }
+}
+export const API_KEY_EXPIRY_WARN_DAYS = 30;
+export function apiKeyExpired(row, now = Date.now()) {
+  return Boolean(row?.expires_at &&
+    Date.parse(row.expires_at) <= now);
 }
 
 export function apiKeyHash(value) {
@@ -69,7 +83,17 @@ export function validateApiKeyInput(body) {
       scopes.some((s) => !API_KEY_SCOPES.includes(s))) {
     return { error: "invalid_scopes" };
   }
-  return { environment, name, scopes: [...new Set(scopes)] };
+  // expiresDays: null/undefined = bez expirace (zpětná
+  // kompatibilita), jinak 1–730 dní.
+  let expiresDays = null;
+  if (body?.expiresDays !== undefined && body?.expiresDays !== null) {
+    if (!Number.isInteger(body.expiresDays) ||
+        body.expiresDays < 1 || body.expiresDays > 730) {
+      return { error: "invalid_expiry" };
+    }
+    expiresDays = body.expiresDays;
+  }
+  return { environment, name, scopes: [...new Set(scopes)], expiresDays };
 }
 
 // Bezpečné čtení uložených seznamů: poškozený/upravený řádek
@@ -93,7 +117,11 @@ export function parseApiKeyCapabilities(row) {
   } catch { return []; }
 }
 
-export function apiKeyView(row) {
+export function apiKeyView(row, now = Date.now()) {
+  const expired = !row.revoked_at && apiKeyExpired(row, now);
+  const expiringSoon = !row.revoked_at && !expired && row.expires_at &&
+    Date.parse(row.expires_at) - now <=
+      API_KEY_EXPIRY_WARN_DAYS * 86400000;
   return {
     id: Number(row.id),
     productId: row.product_id,
@@ -106,7 +134,9 @@ export function apiKeyView(row) {
     createdAt: row.created_at,
     lastUsedAt: row.last_used_at,
     revokedAt: row.revoked_at,
-    status: row.revoked_at ? "revoked" : "active",
+    expiresAt: row.expires_at ?? null,
+    expiringSoon: Boolean(expiringSoon),
+    status: row.revoked_at ? "revoked" : expired ? "expired" : "active",
   };
 }
 

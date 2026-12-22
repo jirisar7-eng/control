@@ -24,10 +24,14 @@ import {
   timingSafeEqual,
   verify as cryptoVerify,
 } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { dirname } from "node:path";
 import { ADMIN_HTML, LOGIN_HTML } from "./admin.mjs";
+import {
+  FRONTA_HTML, ensureQueueTables, pushQueue, queueMeta,
+  validateQueueItem,
+} from "./fronta.mjs";
 import {
   MAX_MENU_DEPTH,
   MAX_MENU_ITEMS,
@@ -51,19 +55,26 @@ import {
   validateRedirectInput,
 } from "./project-admin.mjs";
 import { VOLUNTEER_HTML } from "./volunteer.mjs";
-import { seedPreparedProjects } from "./projects-registry.mjs";
 import {
-  apiKeyView, createApiKeyValue, ensureApiKeyTables, hasScope,
+  SYNTHESIS_ID_FEATURES, SYNTHESIS_ID_KEYS, seedPreparedProjects,
+} from "./projects-registry.mjs";
+import {
+  apiKeyExpired, apiKeyView, createApiKeyValue, ensureApiKeyTables, hasScope,
   parseApiKeyCapabilities, parseApiKeyScopes,
   resolveApiKey, validateApiKeyInput, validateCapabilities,
 } from "./api-keys.mjs";
 import { WEB_ADMIN_HTML } from "./web-admin.mjs";
+import {
+  createLicence, ensureLicenceTables, licenceView,
+  validateLicenceInput, verifyLicence,
+} from "./licences.mjs";
 import { HELP_TOPICS } from "./help.mjs";
 import {
-  AGENT_SCOPES, agentActor, agentCanAccessProject, agentScopeAllowed,
+  AGENT_SCOPES, agentActor, agentAdminAllowed, agentCanAccessProject,
+  agentScopeAllowed, effectiveAdminScopes,
   agentTokenProjects, agentTokenScopes, agentTokenView,
-  createAgentTokenValue, ensureAgentTokenTables, resolveAgentToken,
-  validateAgentTokenInput,
+  createAgentTokenValue, ensureAgentTokenTables, generateAgentName,
+  resolveAgentToken, uniqueAgentName, validateAgentTokenInput,
 } from "./agent-tokens.mjs";
 import {
   approvalView, currentAgentPolicy, ensureAgentPolicyTables,
@@ -73,6 +84,46 @@ import {
   ensureAgentMessageTables, messageView, validateMessageInput,
   volunteerOptedIn,
 } from "./agent-messages.mjs";
+import {
+  MUSE_ARCHIVE_NAME, museManifest, musePageHtml,
+} from "./muse-page.mjs";
+import { museGuideHtml } from "./muse-guide.mjs";
+import {
+  MUSE_RULES_VERSION, museInfoData, museInfoGateHtml, museInfoHtml,
+} from "./muse-info.mjs";
+import {
+  ensureDirectoryEntriesForProducts, ensureProjectDirectoryTables,
+  getDirectoryEntry, listDirectoryEntries, publicDirectoryCards,
+  seedProjectDirectory, validateDirectoryInput,
+} from "./project-directory.mjs";
+import {
+  projectDirectoryEmbedScript, projectDirectoryPageHtml,
+} from "./project-directory-page.mjs";
+import {
+  ensureStoreTables, getStoreProfil, getStoreVydani,
+  listPublicStoreRows, listStoreProfily, listStoreVydani,
+  publicStoreRow, storeCanApprove, storeCanPrepare,
+  storeManifest, storeManifestCoreSha256,
+  validateStoreManifest, validateStoreProfilInput,
+  validateStoreVydaniInput,
+} from "./store-obchod.mjs";
+import {
+  SIGNING_APPROVAL_TTL_MS_DEFAULT, SIGNING_APPROVAL_TTL_MS_MAX,
+  burnSigningApproval, claimSigningApproval,
+  consumeSigningApproval, ensureSigningApprovalTables,
+} from "./signing-approval.mjs";
+import {
+  VOLUNTEER_FORBIDDEN_SCOPES, effectiveOnboardingScopes,
+  ensureAgentOnboardingTables, latestOnboardingApproval,
+  onboardingApprovalView, onboardingMaxScopes,
+  validateOnboardingApprovalInput, volunteerPresetScopes,
+} from "./agent-onboarding.mjs";
+import {
+  normalizeSearchText, volunteerAgreementOf, volunteerDisplayName,
+  volunteerEmailOf, volunteerListIneligibilityReasons,
+  volunteerMatchesQuery, volunteerRoleOf, volunteerSubjectId,
+  volunteerTrainingOf,
+} from "./agent-people.mjs";
 import {
   DEFAULT_SESSION_TTL_MS,
   DUMMY_PASSWORD_HASH,
@@ -109,7 +160,7 @@ import {
   verifyPassword,
 } from "./auth.mjs";
 
-export const VERSION = "1.20.13";
+export const VERSION = "1.20.27";
 export const SERVICE = "synthesis-control";
 
 // Statické HTML administrace (admin ~362 kB) se posílá gzipované,
@@ -117,7 +168,7 @@ export const SERVICE = "synthesis-control";
 // statický bez tajemství a odpověď dál nese cache-control:
 // no-store, takže se nic neukládá do sdílené cache.
 const HTML_GZIP = new Map(
-  [ADMIN_HTML, LOGIN_HTML, VOLUNTEER_HTML, WEB_ADMIN_HTML]
+  [ADMIN_HTML, LOGIN_HTML, VOLUNTEER_HTML, WEB_ADMIN_HTML, FRONTA_HTML]
     .map((html) => [html, gzipSync(html)]),
 );
 
@@ -206,6 +257,14 @@ const SEED_PRODUCT = {
       defaultEnabled: false,
       sensitive: true,
     },
+    // Klíče Synthesis ID (1.20.19) i pro Sama: backend čte
+    // přepínače per projekt a chybějící klíč = vypnuto, bez
+    // nich by globální zapnutí u Sama nikdy nenastalo.
+    // Citlivé, výchozí vypnuté, jen neomezený administrátor.
+    ...SYNTHESIS_ID_FEATURES.map((x) => ({
+      key: x.key, name: x.name.cs, description: x.description.cs,
+      defaultEnabled: x.defaultEnabled, sensitive: x.sensitive,
+    })),
   ],
 };
 
@@ -284,9 +343,32 @@ function openDb(dbPath) {
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
     );
+    -- Potvrzeni "vim o tom" (1.20.24, Jiri 20. 12. 2026
+    -- 20:58): citliva funkce zapnuta nad vychozi stav
+    -- nesviti na Prehledu, v oznameni ani v odznaku spodniho
+    -- menu, dokud se jeji stav/verze nezmeni. Potvrzeni plati
+    -- pro konkretni projekt+funkci+stav+verzi prepinace;
+    -- jakakoli zmena prepinace zvysi verzi a upozorneni
+    -- sviti znovu. Potvrzuje jen neomezeny admin clovek
+    -- v Controlu, agent pres API nikdy.
+    CREATE TABLE IF NOT EXISTS feature_attention_acknowledgements (
+      product_id TEXT NOT NULL,
+      feature_key TEXT NOT NULL,
+      enabled INTEGER NOT NULL,
+      feature_version INTEGER NOT NULL,
+      acknowledged_by TEXT NOT NULL,
+      acknowledged_at TEXT NOT NULL,
+      PRIMARY KEY (product_id, feature_key, enabled, feature_version)
+    );
   `);
   // Migrace 1.19.2 (QA-002): potvrzený stav nese čas změny a
   // verzi řádku pro detekci souběžného administrátora.
+  // Etapa 1 (20. 12. 2026): audit nese aktéra a korelační ID
+  // jako vlastní sloupce (dřív jen v detailu). Staré řádky
+  // zůstávají NULL, čtení je doplní z detailu.
+  const auditCols = db.prepare("PRAGMA table_info(audit)").all().map((r) => r.name);
+  if (!auditCols.includes("actor")) db.exec("ALTER TABLE audit ADD COLUMN actor TEXT");
+  if (!auditCols.includes("correlation_id")) db.exec("ALTER TABLE audit ADD COLUMN correlation_id TEXT");
   const cols = db.prepare("PRAGMA table_info(features)").all().map((r) => r.name);
   if (!cols.includes("updated_at")) db.exec("ALTER TABLE features ADD COLUMN updated_at TEXT");
   if (!cols.includes("version")) {
@@ -327,9 +409,20 @@ function openDb(dbPath) {
   // per projekt (15. 12. 2026); idempotentní migrace.
   ensureMenuRedirectTables(db);
   ensureApiKeyTables(db);
+  ensureLicenceTables(db);
   ensureAgentTokenTables(db);
   ensureAgentPolicyTables(db);
   ensureAgentMessageTables(db);
+  ensureAgentOnboardingTables(db);
+  // Rozcestník projektů (1.20.17): aditivní tabulka karet,
+  // idempotentní migrace; návrat kódu ji nechá bez škody být.
+  ensureProjectDirectoryTables(db);
+  // Obchod (free store, lokální příprava 21. 12. 2026):
+  // store_profil + store_vydani, aditivní idempotentní
+  // migrace; seed nic nezakládá, výchozí stav prázdný/skrytý.
+  ensureStoreTables(db);
+  ensureQueueTables(db);
+  ensureSigningApprovalTables(db);
   // Typy užívání u instalace licence + limity profilů podle typu
   // (Jiří 14. 12. 2026): doma 5, škola 30 (celá třída),
   // kroužek/organizace 30 jako návrh; nastavitelné v Controlu.
@@ -437,6 +530,7 @@ function loadOrCreateKeys(db, privateKeyPemFromEnv) {
 // ---------------------------------------------------------------- app
 
 export function createApp(options = {}) {
+  let currentCorrelationId = null;
   const dbPath =
     options.dbPath ?? process.env.CONTROL_DB_PATH ?? "./data/synthesis-control.sqlite";
   const adminToken = options.adminToken ?? process.env.CONTROL_ADMIN_TOKEN ?? null;
@@ -454,6 +548,36 @@ export function createApp(options = {}) {
       ? (options.samVolunteerToken ?? process.env.SAM_VOLUNTEER_SERVICE_TOKEN)
       : null;
   const volunteersConfigured = Boolean(samBackendUrl && samVolunteerToken);
+  // Podpisová služba (21. 12. 2026): vlastní servisní token
+  // jen pro /v1/internal/signing/*, min. 32 znaků, jen env.
+  // Bez něj je rozhraní vypnuté (fail-closed). Agentní token
+  // Sofie ani session sem nepatří a nefungují.
+  const signingServiceTokenRaw =
+    "signingServiceToken" in options
+      ? options.signingServiceToken
+      : process.env.CONTROL_SIGNING_SERVICE_TOKEN ?? null;
+  const signingServiceToken =
+    typeof signingServiceTokenRaw === "string" &&
+    signingServiceTokenRaw.length >= 32
+      ? signingServiceTokenRaw : null;
+  // HMAC schválení pro trezor portálu: sdílí jen Control a
+  // portál (SIGNING_APPROVAL_HMAC_SECRET, min. 32 znaků, jen
+  // env bootstrap). Bez něj claim nevydá vaultApproval a celé
+  // rozhraní je vypnuté (503).
+  const signingApprovalHmacRaw =
+    "signingApprovalHmacSecret" in options
+      ? options.signingApprovalHmacSecret
+      : process.env.SIGNING_APPROVAL_HMAC_SECRET ?? null;
+  const signingApprovalHmacSecret =
+    typeof signingApprovalHmacRaw === "string" &&
+    signingApprovalHmacRaw.length >= 32
+      ? signingApprovalHmacRaw : null;
+  // TTL claimu = max. platnost HMAC schválení portálu (600 s).
+  const signingApprovalTtlMs = Math.min(Math.max(
+    Number(options.signingApprovalTtlMs ??
+      SIGNING_APPROVAL_TTL_MS_DEFAULT) ||
+      SIGNING_APPROVAL_TTL_MS_DEFAULT, 60_000),
+    SIGNING_APPROVAL_TTL_MS_MAX);
   // Etapa 6 (provoz): stav služeb se čte ze stejných kontrol
   // jako veřejná stránka status.tatovacesta.cz (/check/web,
   // /check/app, /check/api, /check/control, /check/mail).
@@ -473,7 +597,7 @@ export function createApp(options = {}) {
     }
   } catch { statusBaseUrl = null; }
   const statusTimeoutMs = Math.min(Math.max(
-    Number(options.statusTimeoutMs ?? 5000) || 5000, 250), 15000);
+    Number(options.statusTimeoutMs ?? 10000) || 10000, 250), 30000);
   // CORS jen pro povolené originy produktů (Sam běží na jiném originu
   // než control.tatovacesta.cz), nikdy *. Bez credentials/cookies.
   const corsOrigins = new Set(
@@ -489,6 +613,9 @@ export function createApp(options = {}) {
     activate: options.rateLimits?.activate ?? 60,
     heartbeat: options.rateLimits?.heartbeat ?? 240,
     agent: options.rateLimits?.agent ?? 120,
+    muse: options.rateLimits?.muse ?? 120,
+    directory: options.rateLimits?.directory ?? 240,
+    signing: options.rateLimits?.signing ?? 60,
     windowMs: options.rateLimits?.windowMs ?? 60_000,
   };
   // Přihlášení administrátora: session cookie + CSRF. Secure cookie
@@ -525,6 +652,23 @@ export function createApp(options = {}) {
   const db = openDb(dbPath);
   seedProduct(db);
   seedPreparedProjects(db, nowIso, audit);
+  // Rozcestník (1.20.17): počáteční karty jen jednou, pak
+  // automatický skrytý návrh pro každý produkt bez záznamu.
+  // Úpravy administrátora se nikdy nepřepisují.
+  for (const entry of seedProjectDirectory(db, nowIso)) {
+    audit("directory_entry_created", {
+      productId: entry.productId ?? null,
+      detail: { actor: "system", slug: entry.slug, seed: true,
+        visibility: entry.visibility },
+    });
+  }
+  for (const entry of ensureDirectoryEntriesForProducts(db, nowIso)) {
+    audit("directory_entry_created", {
+      productId: entry.productId ?? null,
+      detail: { actor: "system", slug: entry.slug, auto: true,
+        visibility: entry.visibility },
+    });
+  }
   const keys = loadOrCreateKeys(
     db,
     options.privateKeyPem ?? process.env.CONTROL_LICENSE_PRIVATE_KEY ?? null,
@@ -583,13 +727,55 @@ export function createApp(options = {}) {
     return value;
   }
 
-  function audit(action, { productId = null, licenseId = null, featureKey = null, detail = {} } = {}) {
+  function audit(action, { productId = null, licenseId = null, featureKey = null, detail = {}, actor = null, correlationId = null } = {}) {
+    const safeDetail = sanitizeAuditDetail(detail);
+    const actorValue = actor || safeDetail.actor || safeDetail.email || null;
+    const corr = correlationId || safeDetail.correlationId ||
+      currentCorrelationId || randomUUID();
     db.prepare(
-      `INSERT INTO audit (action, product_id, license_id, feature_key, detail_json, created_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO audit (action, product_id, license_id, feature_key, detail_json, created_at, actor, correlation_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(action, productId, licenseId, featureKey,
-      JSON.stringify(sanitizeAuditDetail(detail)), nowIso());
+      JSON.stringify(safeDetail), nowIso(),
+      actorValue ? String(actorValue).slice(0, 200) : null, corr);
   }
+  // Aktivní názvy agentů (1.20.20): unikátnost se vynucuje
+  // jen při novém vytvoření/schválení. Existující duplicity
+  // v DB (tři aktivní „sofie“ z testu 17. 12. 2026) start
+  // ani seznam neshodí a tiše se nemění; přehled je jen
+  // varovně označí. Rotace téhož tokenu název dědí.
+  function activeAgentNameSet({ excludeApprovalSubjectId = null,
+    excludeTokenId = null } = {}) {
+    const now = nowIso();
+    const names = new Set();
+    for (const row of db.prepare(
+      `SELECT id, name FROM agent_tokens
+        WHERE revoked_at IS NULL AND expires_at > ?`).all(now)) {
+      if (excludeTokenId !== null &&
+          Number(row.id) === Number(excludeTokenId)) continue;
+      if (row.name) names.add(row.name);
+    }
+    for (const row of db.prepare(
+      `SELECT subject_id, agent_name FROM agent_onboarding_approvals
+        WHERE revoked_at IS NULL AND expires_at > ?
+          AND agent_name IS NOT NULL`).all(now)) {
+      if (excludeApprovalSubjectId !== null &&
+          String(row.subject_id) === String(excludeApprovalSubjectId)) {
+        continue;
+      }
+      names.add(row.agent_name);
+    }
+    return names;
+  }
+  const AGENT_NAME_ERROR_MESSAGES = {
+    invalid_agent_name:
+      "Název agenta musí být slug: malá písmena bez diakritiky, čísla a pomlčky (2–60 znaků).",
+    reserved_agent_name:
+      "Toto jméno je rezervované pro Sofii a systém; dobrovolnický token ani schválení ho dostat nesmí.",
+    agent_name_taken:
+      "Aktivní token nebo schválení s tímto názvem agenta už existuje; zvolte jiný název, ať audit identity nezamění.",
+  };
+
   // Audit filtrovaný projektem a oprávněním účtu: omezený admin
   // vidí jen řádky svých projektů a vlastní akce bez projektu
   // (přihlášení, změna hesla); cizí projekty ani jejich audit
@@ -919,20 +1105,79 @@ export function createApp(options = {}) {
     };
   }
 
-  function listFeatures(productId) {
+  function listFeatures(productId, { acknowledgements = false } = {}) {
+    // Zapnuti neomezenym adminem je samo schvaleni (Jiri
+    // 20. 12. 2026 20:59): citliva funkce, kterou pro tento
+    // stav a verzi zapnul clovek-neomezeny admin, se ve
+    // Vyzaduje pozornost vubec neukazuje. Upozorneni zustava
+    // pro zapnuti jinou cestou (agent, omezeny ucet, system,
+    // chybejici audit); tam jde pouzit potvrzeni "vim o tom".
+    const approved = new Map();
+    if (acknowledgements) {
+      const rows = db.prepare(
+        `SELECT feature_key, detail_json, actor, created_at
+           FROM audit
+          WHERE action = 'feature_toggled' AND product_id = ?
+          ORDER BY id DESC`).all(productId);
+      const seen = new Set();
+      for (const row of rows) {
+        if (seen.has(row.feature_key)) continue;
+        seen.add(row.feature_key);
+        let detail = {};
+        try { detail = JSON.parse(row.detail_json || "{}"); } catch {}
+        const actor = row.actor || detail.actor || null;
+        if (detail.to !== true || !actor ||
+            String(actor).startsWith("agent:") ||
+            actor === "system" || actor === "admin-token") continue;
+        let scope = detail.actorScope ?? null;
+        if (!scope) {
+          const user = db.prepare(
+            "SELECT id FROM admin_users WHERE email = ?").get(actor);
+          if (user) scope = getAdminProjectAccess(db, user.id).scope;
+        }
+        if (scope !== "all") continue;
+        approved.set(
+          `${row.feature_key}|1|${Number(detail.version ?? 0)}`,
+          { by: actor, at: row.created_at });
+      }
+    }
+    const acks = acknowledgements
+      ? new Map(db.prepare(
+          `SELECT feature_key, enabled, feature_version,
+                  acknowledged_by, acknowledged_at
+             FROM feature_attention_acknowledgements
+            WHERE product_id = ?`).all(productId)
+          .map((a) => [`${a.feature_key}|${a.enabled}|${a.feature_version}`, a]))
+      : null;
     return db
       .prepare("SELECT * FROM features WHERE product_id = ? ORDER BY key")
       .all(productId)
-      .map((r) => ({
-        key: r.key,
-        name: r.name,
-        description: r.description,
-        defaultEnabled: Boolean(r.default_enabled),
-        enabled: Boolean(r.enabled),
-        sensitive: Boolean(r.sensitive),
-        updatedAt: r.updated_at ?? null,
-        version: Number(r.version ?? 1),
-      }));
+      .map((r) => {
+        const version = Number(r.version ?? 1);
+        const ack = acks?.get(`${r.key}|${r.enabled}|${version}`) ?? null;
+        return {
+          key: r.key,
+          name: r.name,
+          description: r.description,
+          defaultEnabled: Boolean(r.default_enabled),
+          enabled: Boolean(r.enabled),
+          sensitive: Boolean(r.sensitive),
+          updatedAt: r.updated_at ?? null,
+          version,
+          // Jen admin pohled: potvrzeni platne pro presne
+          // tento stav a verzi; po zmene prepinace je null.
+          ...(acknowledgements ? {
+            attentionApproved: approved.get(
+              `${r.key}|${r.enabled}|${version}`) ?? null,
+            attentionAcknowledged: ack ? {
+              by: ack.acknowledged_by,
+              at: ack.acknowledged_at,
+              enabled: Boolean(ack.enabled),
+              featureVersion: Number(ack.feature_version),
+            } : null,
+          } : {}),
+        };
+      });
   }
 
   function featuresMap(productId) {
@@ -991,9 +1236,58 @@ export function createApp(options = {}) {
     return typeof v === "string" && /^[0-9A-Za-z][0-9A-Za-z.+\-_]{0,31}$/.test(v)
       ? v : null;
   }
+  // Interní kontroly (17. 12. 2026): z kontejneru Controlu
+  // veřejné status.tatovacesta.cz přes hairpin timeoutovalo
+  // u všech služeb, ačkoli zvenku běžely. Control zná sám
+  // sebe a backend Sama přes docker síť (SAM_BACKEND_URL);
+  // veřejná kontrola je až záloha. Výsledek se cachuje.
+  let statusCache = { at: 0, services: null };
+  const statusCacheMs = Math.min(Math.max(
+    Number(options.statusCacheMs ?? 60000) || 60000, 0), 600000);
+  async function internalStatusData(svc) {
+    if (svc.id === "control") {
+      return { ok: true, service: SERVICE, version: VERSION };
+    }
+    if (["web", "app", "api", "apk"].includes(svc.id) && samBackendUrl) {
+      const res = await fetch(`${samBackendUrl}/api/version`, {
+        headers: { accept: "application/json" },
+        signal: AbortSignal.timeout(3000),
+      });
+      if (!res.ok) throw new Error(`http_${res.status}`);
+      const data = await res.json();
+      if (!data || typeof data !== "object") throw new Error("bad_json");
+      if (svc.id === "web") {
+        return { status: "ok",
+          release: { version: data.release?.version ?? data.version } };
+      }
+      return data;
+    }
+    const mailUrl = process.env.CONTROL_MAIL_INTERNAL_URL;
+    if (svc.id === "mail" && mailUrl) {
+      const res = await fetch(mailUrl, {
+        signal: AbortSignal.timeout(3000),
+      });
+      if (!res.ok) throw new Error(`http_${res.status}`);
+      await res.text().catch(() => "");
+      return {};
+    }
+    return null;
+  }
   async function checkStatusService(svc, checkedAt) {
     const base = { id: svc.id, name: svc.name, link: svc.link,
       linkLabel: svc.linkLabel, checkedAt };
+    try {
+      const internal = await internalStatusData(svc);
+      // Neočekávaný tvar interní odpovědi není důkaz výpadku:
+      // spadnout na veřejnou kontrolu níže.
+      if (internal && svc.ok(internal) &&
+          (svc.id === "mail" || svc.version(internal))) {
+        const good = svc.ok(internal);
+        return { ...base, state: good ? "ok" : "down",
+          version: good ? safeVersionText(svc.version(internal)) : null,
+          detail: good ? "Běží (interní kontrola)." : "Kontrola hlásí potíže." };
+      }
+    } catch { /* záloha níže přes veřejný status */ }
     if (!statusBaseUrl) {
       return { ...base, state: "unknown", version: null,
         detail: "Zdroj stavu služeb není nastavený." };
@@ -1033,9 +1327,16 @@ export function createApp(options = {}) {
   }
   async function operationsView(auth) {
     const checkedAt = nowIso();
-    const services = await Promise.all(
-      STATUS_SERVICES.map((svc) => checkStatusService(svc, checkedAt)),
-    );
+    let services;
+    if (statusCache.services &&
+        Date.now() - statusCache.at < statusCacheMs) {
+      services = statusCache.services;
+    } else {
+      services = await Promise.all(
+        STATUS_SERVICES.map((svc) => checkStatusService(svc, checkedAt)),
+      );
+      statusCache = { at: Date.now(), services };
+    }
     const allowedIds = auth.projectScope === "restricted"
       ? (auth.projectIds ?? []) : null;
     const productRows = db.prepare(
@@ -1314,6 +1615,7 @@ export function createApp(options = {}) {
   }
 
   async function readBody(req, maxBytes = MAX_BODY_BYTES) {
+    if (req._bodyOverride !== undefined) return req._bodyOverride;
     const chunks = [];
     let size = 0;
     for await (const chunk of req) {
@@ -1342,6 +1644,9 @@ export function createApp(options = {}) {
   //    curl ze serveru; v UI se nenabízí). Vlastní hlavička sama o sobě
   //    chrání před CSRF, proto token cesta CSRF token nevyžaduje.
   function authenticateAdmin(req) {
+    // Agentní admin dispatch (1.20.14): identita už ověřená
+    // agentním tokenem se scopem admin:write v /v1/agent/admin/*.
+    if (req._agentAdminAuth) return req._agentAdminAuth;
     const presented = req.headers["x-control-admin-token"];
     if (
       adminToken &&
@@ -1510,6 +1815,7 @@ export function createApp(options = {}) {
   }
 
   async function handle(req, res) {
+    currentCorrelationId = randomUUID();
     const url = new URL(req.url ?? "/", "http://localhost");
     const path = url.pathname.replace(/\/+$/, "") || "/";
     const method = req.method ?? "GET";
@@ -1517,6 +1823,243 @@ export function createApp(options = {}) {
       try { return decodeURIComponent(part); } catch { return part; }
     });
     res._req = req;
+
+    // ---- interní schvalovací rozhraní podpisové služby
+    // (21. 12. 2026): jen POST, jen vlastní servisní token
+    // v hlavičce x-signing-service-token, žádné CORS, žádná
+    // session, žádný agentní token. Služba běží bez veřejného
+    // portu; tenhle endpoint navíc nesmí být vystavený ven
+    // (reverzní proxy ho pouští jen z interní sítě služby) —
+    // token je druhá, ne jediná hranice. Bez tokenu v env
+    // fail-closed 503.
+    if (seg[0] === "v1" && seg[1] === "internal" &&
+        seg[2] === "signing") {
+      const signingHeaders = {
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+        "referrer-policy": "no-referrer",
+        "x-frame-options": "DENY",
+      };
+      if (method !== "POST") {
+        return fail(res, 405, "method_not_allowed", {},
+          { ...signingHeaders, allow: "POST" });
+      }
+      if (rateLimited("signing", req)) {
+        return fail(res, 429, "rate_limited", {},
+          { ...signingHeaders, "retry-after": "60" });
+      }
+      if (!signingServiceToken || !signingApprovalHmacSecret) {
+        audit("signing_approval_denied", { detail: {
+          actor: "signing-service", reason: "not_configured" } });
+        return fail(res, 503, "signing_service_not_configured", {},
+          signingHeaders);
+      }
+      const presented = req.headers["x-signing-service-token"];
+      if (typeof presented !== "string" ||
+          !timingSafeStringEqual(presented, signingServiceToken)) {
+        // Agentní/bearer token sem nepatří: důvod audituje jen
+        // přítomnost hlavičky, nikdy hodnotu.
+        audit("signing_approval_denied", { detail: {
+          actor: "signing-service",
+          reason: req.headers.authorization
+            ? "bearer_token_rejected" : "bad_service_token" } });
+        return fail(res, 401, "signing_service_token_required", {},
+          signingHeaders);
+      }
+      const body = await readBody(req).catch(() => null);
+      if (!isPlainObject(body)) {
+        return fail(res, 400, "invalid_body", {}, signingHeaders);
+      }
+      let result = null;
+      if (seg.length === 5 && seg[3] === "approvals" &&
+          seg[4] === "claim") {
+        result = claimSigningApproval(db, body, {
+          ttlMs: signingApprovalTtlMs,
+          approvalHmacSecret: signingApprovalHmacSecret,
+        });
+      } else if (seg.length === 6 && seg[3] === "approvals" &&
+          seg[5] === "consume") {
+        result = consumeSigningApproval(db, seg[4], body);
+      } else if (seg.length === 6 && seg[3] === "approvals" &&
+          seg[5] === "burn") {
+        // Selhání služby po claimu: schválení se spálí a lidské
+        // schválení padá; opakování = nové schválení člověkem.
+        result = burnSigningApproval(db, seg[4], body);
+      } else {
+        return fail(res, 404, "not_found", {}, signingHeaders);
+      }
+      if (result.audit) {
+        audit(result.audit.action, {
+          productId: result.audit.productId ?? result.productId ?? null,
+          detail: result.audit.detail });
+      }
+      if (result.error) {
+        const { audit: _a, auditDetail: _d, productId: _p,
+          status, error, ...extra } = result;
+        return fail(res, status, error, extra, signingHeaders);
+      }
+      return sendJson(res, result.status,
+        { ok: true, approval: result.approval }, null, signingHeaders);
+    }
+
+    // ---- veřejný rozcestník projektů (1.20.17): stránka,
+    // JSON API pro libovolný web/portál a vkládací skript.
+    // Jen GET, bez session/cookies/osobních dat; seznam se čte
+    // z databáze při každém požadavku, takže nový projekt se
+    // objeví bez nasazení. Krátká cache + ETag.
+    if (path === "/projekty" || path === "/projekty/embed.js" ||
+        path === "/v1/public/projects" || path === "/v1/public/store") {
+      const isPublicApi = path === "/v1/public/projects" ||
+        path === "/v1/public/store";
+      const directoryHeaders = {
+        "x-content-type-options": "nosniff",
+        "referrer-policy": "no-referrer",
+        "x-frame-options": "DENY",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+      };
+      const publicApiHeaders = {
+        ...directoryHeaders,
+        // Veřejné čtení pro jakýkoli web (hlavní doména, budoucí
+        // portál, další weby): jen GET, bez credentials.
+        "access-control-allow-origin": "*",
+        "access-control-allow-methods": "GET, OPTIONS",
+        "access-control-allow-headers": "content-type",
+        "access-control-max-age": "86400",
+      };
+      if (method === "OPTIONS" && isPublicApi) {
+        res.writeHead(204, {
+          ...publicApiHeaders, "cache-control": "public, max-age=60",
+        });
+        return res.end();
+      }
+      if (method !== "GET") {
+        return fail(res, 405, "method_not_allowed", {}, {
+          ...(isPublicApi ? publicApiHeaders : directoryHeaders),
+          allow: isPublicApi ? "GET, OPTIONS" : "GET",
+        });
+      }
+      if (rateLimited("directory", req)) {
+        return fail(res, 429, "rate_limited", {}, {
+          ...(isPublicApi ? publicApiHeaders : directoryHeaders),
+          "retry-after": "60",
+        });
+      }
+      if (path === "/projekty/embed.js") {
+        const script = projectDirectoryEmbedScript();
+        const etag = `"${createHash("sha256").update(script).digest("hex")}"`;
+        if (req.headers["if-none-match"] === etag) {
+          res.writeHead(304, {
+            ...directoryHeaders, etag,
+            "cache-control": "public, max-age=60",
+          });
+          return res.end();
+        }
+        res.writeHead(200, {
+          ...directoryHeaders,
+          "content-type": "text/javascript; charset=utf-8",
+          "content-length": Buffer.byteLength(script),
+          "cache-control": "public, max-age=60",
+          etag,
+          // Skript se vkládá na cizí weby; CORP musí dovolit
+          // načtení cross-origin, jinak ho prohlížeč odmítne.
+          "cross-origin-resource-policy": "cross-origin",
+        });
+        return res.end(script);
+      }
+      const langParam = url.searchParams.get("lang");
+      if (langParam !== null && langParam !== "cs" && langParam !== "sk") {
+        return fail(res, 400, "invalid_lang", {}, {
+          ...(isPublicApi ? publicApiHeaders : directoryHeaders),
+        });
+      }
+      const lang = langParam === "sk" ? "sk" : "cs";
+      // 1.20.25: view=launcher pro společnou nabídku Služby
+      // Synthesis (navíc veřejné karty bez adresy jako
+      // připravované a pole skupina). Neznámý view je chyba,
+      // ne tichý fallback; stránka a embed view ignorují a
+      // dál ukazují jen karty s adresou.
+      const viewParam = url.searchParams.get("view");
+      if (viewParam !== null && viewParam !== "launcher") {
+        return fail(res, 400, "invalid_view", {}, {
+          ...(isPublicApi ? publicApiHeaders : directoryHeaders),
+        });
+      }
+      const view = path === "/v1/public/projects" &&
+        viewParam === "launcher" ? "launcher" : "default";
+      const category = (url.searchParams.get("category") ?? "")
+        .trim().slice(0, 60);
+      const cards = publicDirectoryCards(db, lang, category, view)
+        .map((card) => {
+          // Obchodní řádek pro status/launcher: jen publikované
+          // vydání, verze a odkazy; SHA/schválení/chyby ven
+          // nejdou. Karta bez produktu nebo bez publikovaného
+          // vydání má obchod: null.
+          const entry = getDirectoryEntry(db, card.slug);
+          return { ...card,
+            obchod: entry?.productId
+              ? publicStoreRow(db, entry.productId) : null };
+        });
+      if (path === "/v1/public/store") {
+        const rows = listPublicStoreRows(db);
+        const etag = `"${createHash("sha256")
+          .update(JSON.stringify(rows)).digest("hex")}"`;
+        if (req.headers["if-none-match"] === etag) {
+          res.writeHead(304, {
+            ...publicApiHeaders, etag,
+            "cache-control": "public, max-age=60",
+          });
+          return res.end();
+        }
+        return sendJson(res, 200, {
+          ok: true, store: rows, serverTime: nowIso(),
+        }, null, {
+          ...publicApiHeaders, etag,
+          "cache-control": "public, max-age=60",
+        });
+      }
+      if (path === "/v1/public/projects") {
+        const payload = {
+          ok: true, lang, view, projects: cards, serverTime: nowIso(),
+        };
+        // ETag jen z karet, jazyka a pohledu, ne z času odpovědi.
+        const etag = `"${createHash("sha256")
+          .update(JSON.stringify({ lang, category, view, cards }))
+          .digest("hex")}"`;
+        if (req.headers["if-none-match"] === etag) {
+          res.writeHead(304, {
+            ...publicApiHeaders, etag,
+            "cache-control": "public, max-age=60",
+          });
+          return res.end();
+        }
+        return sendJson(res, 200, payload, null, {
+          ...publicApiHeaders, etag,
+          "cache-control": "public, max-age=60",
+        });
+      }
+      const html = projectDirectoryPageHtml({
+        cards, lang, version: VERSION,
+      });
+      const etag = `"${createHash("sha256").update(html).digest("hex")}"`;
+      if (req.headers["if-none-match"] === etag) {
+        res.writeHead(304, {
+          ...directoryHeaders, etag,
+          "cache-control": "public, max-age=60",
+        });
+        return res.end();
+      }
+      res.writeHead(200, {
+        ...directoryHeaders,
+        "content-type": "text/html; charset=utf-8",
+        "content-length": Buffer.byteLength(html),
+        "cache-control": "public, max-age=60",
+        etag,
+        "content-security-policy":
+          "default-src 'none'; style-src 'unsafe-inline'; " +
+          "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      });
+      return res.end(html);
+    }
 
     // CORS preflight pro klientské API z originu produktu.
     if (method === "OPTIONS" && seg[0] === "v1") {
@@ -1533,6 +2076,297 @@ export function createApp(options = {}) {
         "cache-control": "no-store",
       });
       return res.end();
+    }
+
+    // ---- pravidla pro Muse /muse/info (1.20.27, Jiří
+    // 21. 12. 2026 22:58, 23:00 a 23:01): NENÍ veřejná.
+    // Přístup jen Jiří (admin session), přihlášený tým podle
+    // RBAC (omezený admin jen své projekty, dobrovolník jen
+    // Sam po ověření role upstream), držitel platného
+    // projektového API klíče a jakýkoliv Muse po vložení
+    // platného agentního tokenu. Bez klíče jen veřejné
+    // informace (název, veřejný rozcestník, jak klíč získat);
+    // aktivační příkaz bez klíče nic neaktivuje ani neodhalí
+    // interní pravidla, stav projektů ani operace. Ověření
+    // serverem při každém požadavku, přístup i odmítnutí
+    // se audituje bez hodnoty klíče.
+    if (path === "/muse/info" || path === "/muse/info.json") {
+      const infoHeaders = {
+        "x-robots-tag": "noindex, nofollow",
+        "x-content-type-options": "nosniff",
+        "referrer-policy": "no-referrer",
+        "x-frame-options": "DENY",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "cache-control": "no-store",
+      };
+      const wantsJson = path.endsWith(".json");
+      if (method !== "GET" && method !== "POST") {
+        return fail(res, 405, "method_not_allowed", {}, {
+          ...infoHeaders, allow: "GET, POST",
+        });
+      }
+      if (rateLimited("muse", req)) {
+        return fail(res, 429, "rate_limited", {}, {
+          ...infoHeaders, "retry-after": "60",
+        });
+      }
+      // Klíč z formuláře (POST) nebo hlavičky; hodnota se
+      // nikam neukládá ani neloguje.
+      let presented = null;
+      if (method === "POST") {
+        if (crossSiteRequest(req)) {
+          audit("muse_info_denied", { detail: {
+            actor: "anonymous", reason: "cross_site" } });
+          return fail(res, 403, "cross_site_forbidden", {}, infoHeaders);
+        }
+        const raw = await new Promise((resolve) => {
+          const chunks = []; let size = 0;
+          req.on("data", (c) => { size += c.length;
+            if (size <= 4096) chunks.push(c); });
+          req.on("end", () => resolve(
+            Buffer.concat(chunks).toString("utf8")));
+          req.on("error", () => resolve(""));
+        });
+        presented = new URLSearchParams(raw).get("key")?.trim() || null;
+      } else {
+        const header = req.headers.authorization;
+        presented = (typeof header === "string" &&
+          header.startsWith("Bearer ") ? header.slice(7).trim() : null) ||
+          req.headers["x-synthesis-api-key"] || null;
+      }
+      const volunteerUpstreamOk = async (subjectId) => {
+        if (!volunteersConfigured) return null;
+        try {
+          const upstream = await fetch(
+            `${samBackendUrl}/api/volunteer-admin/me`, {
+              headers: { "content-type": "application/json",
+                "x-volunteer-service-token": samVolunteerToken,
+                "x-volunteer-user-id": String(subjectId) },
+              signal: AbortSignal.timeout(10_000),
+            });
+          const data = await upstream.json().catch(() => null);
+          return data?.ok ? data : null;
+        } catch { return null; }
+      };
+      let access = null;
+      const adminAuth = authenticateAdmin(req);
+      if (adminAuth) {
+        access = { kind: adminAuth.projectScope === "all"
+            ? "admin" : "team-admin",
+          label: adminAuth.projectScope === "all"
+            ? "admin" : "tým (omezený admin)",
+          actor: adminAuth.actor,
+          projectIds: adminAuth.projectScope === "all"
+            ? null : (adminAuth.projectIds ?? []) };
+      }
+      if (!access) {
+        const cookies = parseCookies(req.headers.cookie);
+        const vToken = cookies[VOLUNTEER_SESSION_COOKIE];
+        const vSession = vToken ? getVolunteerSession(db, vToken) : null;
+        if (vSession) {
+          const upstream = await volunteerUpstreamOk(vSession.samUserId);
+          if (upstream) {
+            access = { kind: "team-volunteer",
+              label: `tým (dobrovolník: ${upstream.role ?? "bez role"})`,
+              actor: vSession.email, projectIds: [SAM_PRODUCT_ID] };
+          }
+        }
+      }
+      if (!access && presented) {
+        const agentRow = resolveAgentToken(db, presented);
+        if (agentRow && !agentRow.revoked_at &&
+            Date.parse(agentRow.expires_at) > Date.now()) {
+          if (agentRow.subject_type === "volunteer") {
+            const upstream =
+              await volunteerUpstreamOk(agentRow.subject_id);
+            if (upstream) {
+              access = { kind: "agent-volunteer",
+                label: `Muse dobrovolníka (${agentRow.name})`,
+                actor: agentActor(agentRow, upstream.email),
+                projectIds: [SAM_PRODUCT_ID] };
+            }
+          } else {
+            access = { kind: "agent",
+              label: `agent ${agentRow.name}`,
+              actor: agentActor(agentRow),
+              projectIds: agentRow.project_scope === "all"
+                ? null : agentTokenProjects(agentRow) };
+          }
+        }
+      }
+      if (!access && presented) {
+        const keyRow = resolveApiKey(db, presented);
+        if (keyRow && !keyRow.revoked_at && !apiKeyExpired(keyRow)) {
+          const product = getProduct(keyRow.product_id);
+          if (product && product.status !== "archived") {
+            access = { kind: "project-api-key",
+              label: `API klíč projektu ${product.name}`,
+              actor: `api-key:${keyRow.key_prefix}`,
+              projectIds: [product.productId] };
+            db.prepare(
+              "UPDATE project_api_keys SET last_used_at = ? WHERE id = ?",
+            ).run(nowIso(), keyRow.id);
+          }
+        }
+      }
+      if (!access) {
+        audit("muse_info_denied", { detail: {
+          actor: "anonymous",
+          reason: presented ? "invalid_key" : "no_key",
+          rulesVersion: MUSE_RULES_VERSION } });
+        if (wantsJson) {
+          return fail(res, 401, "muse_info_key_required", {
+            message: "Pravidla pro Muse jsou za klíčem. Bez platného klíče, tokenu nebo přihlášení se zobrazí jen veřejné informace.",
+            publicDirectory: "/projekty",
+          }, infoHeaders);
+        }
+        const gate = museInfoGateHtml({
+          error: presented
+            ? "Klíč nebo token není platný, byl zneplatněný nebo expiroval."
+            : "",
+        });
+        res.writeHead(401, { ...infoHeaders,
+          "content-type": "text/html; charset=utf-8",
+          "content-length": Buffer.byteLength(gate),
+          "content-security-policy":
+            "default-src 'none'; style-src 'unsafe-inline'; " +
+            "base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+        });
+        return res.end(gate);
+      }
+      const allIds = db.prepare(
+        "SELECT product_id FROM products ORDER BY product_id",
+      ).all().map((r) => r.product_id);
+      const visibleIds = access.projectIds === null
+        ? allIds : allIds.filter((id) => access.projectIds.includes(id));
+      const projects = visibleIds.map((id) => {
+        const p = getProduct(id);
+        const capRow = db.prepare(
+          `SELECT capabilities_json FROM project_api_keys
+            WHERE product_id = ? AND revoked_at IS NULL
+              AND capabilities_json IS NOT NULL
+            ORDER BY last_used_at DESC LIMIT 1`,
+        ).get(id);
+        let capabilities = [];
+        try {
+          const parsed = JSON.parse(capRow?.capabilities_json || "[]");
+          if (Array.isArray(parsed)) {
+            capabilities = parsed.filter(
+              (c) => typeof c === "string").slice(0, 50);
+          }
+        } catch { capabilities = []; }
+        return { productId: p.productId, name: p.name,
+          status: p.status, capabilities };
+      });
+      audit("muse_info_access", { detail: {
+        actor: access.actor, kind: access.kind,
+        rulesVersion: MUSE_RULES_VERSION,
+        projects: visibleIds.length } });
+      if (wantsJson) {
+        return sendJson(res, 200, museInfoData({
+          version: VERSION, projects,
+          access: { kind: access.kind, label: access.label },
+        }), null, infoHeaders);
+      }
+      const html = museInfoHtml({ version: VERSION, projects,
+        accessLabel: access.label });
+      res.writeHead(200, { ...infoHeaders,
+        "content-type": "text/html; charset=utf-8",
+        "content-length": Buffer.byteLength(html),
+        "content-security-policy":
+          "default-src 'none'; style-src 'unsafe-inline'; " +
+          "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      });
+      return res.end(html);
+    }
+
+    // ---- veřejná onboarding stránka /muse (1.20.15):
+    // hlavní vstup pro dobrovolníka i jeho Muse. Jen GET,
+    // žádné session/cookies, žádná osobní/provozní data,
+    // noindex. Archiv se servíruje výhradně z přibaleného
+    // souboru pevné cesty (žádný path traversal) a jeho
+    // SHA-256 se počítá za běhu, aby seděla i po výměně
+    // archivu koordinátorem.
+    if (path === "/muse" || path === "/connect" ||
+        path.startsWith("/muse/")) {
+      const museHeaders = {
+        "x-robots-tag": "noindex, nofollow",
+        "x-content-type-options": "nosniff",
+        "referrer-policy": "no-referrer",
+        "x-frame-options": "DENY",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+      };
+      if (method !== "GET") {
+        return fail(res, 405, "method_not_allowed", {}, {
+          ...museHeaders, allow: "GET",
+        });
+      }
+      if (rateLimited("muse", req)) {
+        return fail(res, 429, "rate_limited", {}, {
+          ...museHeaders, "retry-after": "60",
+        });
+      }
+      let archive = null;
+      try {
+        archive = readFileSync(new URL(
+          `../public/muse/${MUSE_ARCHIVE_NAME}`, import.meta.url));
+      } catch { archive = null; }
+      const archiveSha256 = archive
+        ? createHash("sha256").update(archive).digest("hex") : null;
+      const archiveSize = archive ? archive.length : null;
+      if (path === "/muse" || path === "/connect") {
+        const html = musePageHtml({
+          version: VERSION, archiveSha256, archiveSize,
+        });
+        res.writeHead(200, {
+          ...museHeaders,
+          "content-type": "text/html; charset=utf-8",
+          "content-length": Buffer.byteLength(html),
+          "cache-control": "no-cache",
+          "content-security-policy":
+            "default-src 'none'; script-src 'unsafe-inline'; " +
+            "style-src 'unsafe-inline'; base-uri 'none'; " +
+            "form-action 'none'; frame-ancestors 'none'",
+        });
+        return res.end(html);
+      }
+      if (path === "/muse/navod") {
+        const html = museGuideHtml({ version: VERSION });
+        res.writeHead(200, {
+          ...museHeaders,
+          "content-type": "text/html; charset=utf-8",
+          "content-length": Buffer.byteLength(html),
+          "cache-control": "no-cache",
+          "content-security-policy":
+            "default-src 'none'; script-src 'unsafe-inline'; " +
+            "style-src 'unsafe-inline'; base-uri 'none'; " +
+            "form-action 'none'; frame-ancestors 'none'",
+        });
+        return res.end(html);
+      }
+      if (path === "/muse/connector.json") {
+        return sendJson(res, 200, museManifest({
+          version: VERSION, archiveSha256, archiveSize,
+        }), null, museHeaders);
+      }
+      if (path === `/muse/${MUSE_ARCHIVE_NAME}`) {
+        if (!archive) {
+          return fail(res, 503, "archive_unavailable", {
+            message: "Onboarding archiv zatím není přibalený.",
+          }, museHeaders);
+        }
+        res.writeHead(200, {
+          ...museHeaders,
+          "content-type": "application/gzip",
+          "content-length": archive.length,
+          "content-disposition":
+            `attachment; filename="${MUSE_ARCHIVE_NAME}"`,
+          "cache-control": "no-cache",
+          "x-archive-sha256": archiveSha256,
+        });
+        return res.end(archive);
+      }
+      return fail(res, 404, "not_found", {}, museHeaders);
     }
 
     // ---- veřejné
@@ -1733,6 +2567,18 @@ export function createApp(options = {}) {
       const auth = authenticateAdmin(req);
       return sendHtmlPage(req, res,
         auth?.kind === "session" ? ADMIN_HTML : LOGIN_HTML,
+        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
+        "img-src 'self' data: https:; " +
+        "connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+    }
+
+    // ---- živý náhled fronty úkolů (Jiří 21. 12. 2026 19:02):
+    // /fronta i /fronta/ jen pro přihlášeného admina (session),
+    // jinak přihlašovací formulář jako /admin.
+    if (method === "GET" && (path === "/fronta" || path === "/fronta/")) {
+      const auth = authenticateAdmin(req);
+      return sendHtmlPage(req, res,
+        auth?.kind === "session" ? FRONTA_HTML : LOGIN_HTML,
         "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
         "img-src 'self' data: https:; " +
         "connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
@@ -2140,6 +2986,337 @@ export function createApp(options = {}) {
       });
     }
 
+    // ---- Můj Muse konektor: samoobslužný onboarding
+    // dobrovolníka (1.20.15). Token si vydá jen přihlášený
+    // dobrovolník po ověření session upstream stejně jako
+    // /v1/volunteer/session, výhradně v mezích schválení
+    // neomezeného admina a aktuálního RBAC. Hodnota právě
+    // jednou jen v odpovědi jemu; admin ji nikdy nevidí.
+    // Jeden aktivní samoobslužný token na dobrovolníka;
+    // rotace starý zneplatní okamžitě. Zneplatnění vlastního
+    // tokenu jde i bez upstream (bezpečná akce), vydání
+    // a rotace bez upstream ověření nikdy (fail-closed).
+    if (seg[0] === "v1" && seg[1] === "volunteer" &&
+        seg[2] === "connector") {
+      const session = volunteerSessionOf(req);
+      if (!session) return fail(res, 401, "unauthorized");
+      const subjectId = String(session.samUserId);
+      const denyOnboarding = (status, error, rule, message) => {
+        audit("agent_onboarding_denied", {
+          productId: SAM_PRODUCT_ID,
+          detail: { actor: session.email, subjectId, rule },
+        });
+        return fail(res, status, error, { rule, message });
+      };
+      const activeSelfToken = () => db.prepare(
+        `SELECT * FROM agent_tokens
+          WHERE subject_type = 'volunteer' AND subject_id = ?
+            AND self_service = 1 AND revoked_at IS NULL
+            AND expires_at > ?
+          ORDER BY id DESC LIMIT 1`,
+      ).get(subjectId, nowIso()) ?? null;
+      const latestSelfToken = () => db.prepare(
+        `SELECT * FROM agent_tokens
+          WHERE subject_type = 'volunteer' AND subject_id = ?
+            AND self_service = 1
+          ORDER BY id DESC LIMIT 1`,
+      ).get(subjectId) ?? null;
+      // Zneplatnění vlastního tokenu: jen session + CSRF,
+      // cizí účet přes podvržené ID nikdy.
+      if (method === "POST" && path === "/v1/volunteer/connector/token/revoke") {
+        if (crossSiteRequest(req)) return fail(res, 403, "cross_site_forbidden");
+        if (!csrfTokenValid(session.token, req.headers["x-csrf-token"], "volunteer")) {
+          return fail(res, 403, "csrf_failed");
+        }
+        const body = await readBody(req).catch(() => ({}));
+        if (isPlainObject(body) && body.subjectId != null &&
+            String(body.subjectId) !== subjectId) {
+          return denyOnboarding(403, "foreign_account_forbidden",
+            "foreign_account", "Cizí token zneplatnit nejde.");
+        }
+        const row = activeSelfToken();
+        if (!row) {
+          return fail(res, 409, "no_active_token", {
+            message: "Žádný aktivní samoobslužný token nemáte.",
+          });
+        }
+        db.prepare("UPDATE agent_tokens SET revoked_at = ? WHERE id = ?")
+          .run(nowIso(), row.id);
+        audit("agent_onboarding_token_revoked", {
+          productId: SAM_PRODUCT_ID,
+          detail: { actor: session.email, subjectId,
+            tokenId: Number(row.id), prefix: row.token_prefix,
+            via: "self_service" },
+        });
+        const updated = db.prepare(
+          "SELECT * FROM agent_tokens WHERE id = ?").get(row.id);
+        return sendJson(res, 200, {
+          ok: true, agentToken: agentTokenView(updated),
+        });
+      }
+      if (!volunteersConfigured) {
+        return fail(res, 503, "volunteers_not_configured", {
+          message: "Konektor dobrovolníka není propojený s backendem Bezpečně se Samem.",
+        });
+      }
+      // Upstream ověření role/e-smlouvy/školení při každém
+      // požadavku, stejně jako /v1/volunteer/session.
+      let upstream;
+      try {
+        upstream = await samVolunteerFetch("me", "GET", null, {
+          "x-volunteer-user-id": subjectId,
+        });
+      } catch {
+        return fail(res, 502, "volunteers_backend_unreachable", {
+          message: "Backend Bezpečně se Samem není dostupný; token se fail-closed nevydá.",
+        });
+      }
+      if (!upstream.data?.ok) {
+        deleteVolunteerSession(db, session.token);
+        audit("agent_onboarding_denied", {
+          productId: SAM_PRODUCT_ID,
+          detail: { actor: session.email, subjectId,
+            rule: "volunteer_access_revoked" },
+        });
+        return sendJson(res, upstream.status || 403, {
+          ok: false,
+          error: upstream.data?.code || "access_revoked",
+          message: upstream.data?.error ||
+            "Role, e-smlouva nebo školení už neplatí; token se nevydá.",
+        }, null, {
+          "set-cookie": clearVolunteerSessionCookie({ secure: cookieSecure }),
+        });
+      }
+      const volunteer = {
+        email: typeof upstream.data.email === "string"
+          ? upstream.data.email.trim().toLowerCase() : session.email,
+        role: upstream.data.role ?? null,
+        permissions: Array.isArray(upstream.data.permissions)
+          ? upstream.data.permissions : [],
+      };
+      const approval = latestOnboardingApproval(db, subjectId);
+      const approvalView = approval
+        ? onboardingApprovalView(approval) : null;
+      const presetScopes = volunteerPresetScopes(volunteer.permissions);
+      const effectiveScopes = approval
+        ? effectiveOnboardingScopes(approval, volunteer.permissions)
+        : [];
+      if (method === "GET" && path === "/v1/volunteer/connector") {
+        const token = latestSelfToken();
+        return sendJson(res, 200, {
+          ok: true,
+          email: volunteer.email,
+          role: volunteer.role,
+          projectId: SAM_PRODUCT_ID,
+          approval: approvalView,
+          presetScopes,
+          effectiveMaxScopes: approvalView?.status === "active"
+            ? effectiveScopes : [],
+          agentToken: token ? agentTokenView(token) : null,
+          messageOptIn: volunteerOptedIn(db, subjectId),
+          csrfToken: csrfTokenForSession(session.token, "volunteer"),
+        });
+      }
+      // Opt-in schránky si dobrovolník zapíná/vypíná sám
+      // (souhlas je jeho); bez opt-inu scopes schránky
+      // token nedostane a schránka ho odmítne.
+      if (method === "POST" &&
+          path === "/v1/volunteer/connector/opt-in") {
+        if (crossSiteRequest(req)) return fail(res, 403, "cross_site_forbidden");
+        if (!csrfTokenValid(session.token, req.headers["x-csrf-token"], "volunteer")) {
+          return fail(res, 403, "csrf_failed");
+        }
+        const optBody = await readBody(req).catch(() => null);
+        if (!isPlainObject(optBody) ||
+            typeof optBody.optedIn !== "boolean" ||
+            optBody.confirm !== true) {
+          return fail(res, 400, "invalid_optin");
+        }
+        db.prepare(
+          `INSERT INTO agent_message_optins
+             (subject_id, subject_email, opted_in, updated_by, updated_at)
+           VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(subject_id) DO UPDATE SET
+             subject_email = excluded.subject_email,
+             opted_in = excluded.opted_in,
+             updated_by = excluded.updated_by,
+             updated_at = excluded.updated_at`,
+        ).run(subjectId, volunteer.email,
+          optBody.optedIn ? 1 : 0, volunteer.email, nowIso());
+        audit("agent_message_optin_updated", {
+          productId: SAM_PRODUCT_ID,
+          detail: { actor: volunteer.email, subjectId,
+            optedIn: optBody.optedIn, via: "self_service" },
+        });
+        return sendJson(res, 200, {
+          ok: true, messageOptIn: optBody.optedIn,
+        });
+      }
+      const isIssue = method === "POST" &&
+        path === "/v1/volunteer/connector/token";
+      const isRotate = method === "POST" &&
+        path === "/v1/volunteer/connector/token/rotate";
+      if (!isIssue && !isRotate) return fail(res, 404, "not_found");
+      if (crossSiteRequest(req)) return fail(res, 403, "cross_site_forbidden");
+      if (!csrfTokenValid(session.token, req.headers["x-csrf-token"], "volunteer")) {
+        return fail(res, 403, "csrf_failed");
+      }
+      const body = await readBody(req).catch(() => null);
+      if (!isPlainObject(body)) return fail(res, 400, "invalid_body");
+      // Podvržené požadavky: cizí účet, jiný projekt,
+      // all-projects, zakázané scopes — server odmítne
+      // a zamítnutí audituje bez hodnoty tokenu.
+      if ((body.subjectId != null && String(body.subjectId) !== subjectId) ||
+          (typeof body.subjectEmail === "string" &&
+            body.subjectEmail.trim().toLowerCase() !== volunteer.email)) {
+        return denyOnboarding(403, "foreign_account_forbidden",
+          "foreign_account", "Token jde vydat jen vlastnímu účtu.");
+      }
+      if (body.allProjects === true) {
+        return denyOnboarding(403, "volunteer_all_projects_forbidden",
+          "all_projects", "Dobrovolnický token platí jen pro projekt Bezpečně se Samem.");
+      }
+      const askedProject = body.productId ?? body.projectId ??
+        (Array.isArray(body.projectIds)
+          ? (body.projectIds.length === 1 ? body.projectIds[0] : "MULTI")
+          : null);
+      if (askedProject !== null && askedProject !== SAM_PRODUCT_ID) {
+        return denyOnboarding(403, "volunteer_project_not_supported",
+          "foreign_project", "Dobrovolnický token platí jen pro projekt Bezpečně se Samem.");
+      }
+      if (!approval || approvalView.status !== "active") {
+        return denyOnboarding(403, "onboarding_not_approved",
+          approval ? `approval_${approvalView.status}` : "approval_missing",
+          "Bez platného schválení neomezeného administrátora token vydat nejde.");
+      }
+      if (approval.subject_email !== volunteer.email) {
+        return denyOnboarding(403, "onboarding_email_mismatch",
+          "email_mismatch",
+          "Schválení patří jinému e-mailu, než má váš účet.");
+      }
+      const current = activeSelfToken();
+      if (isIssue && current) {
+        return denyOnboarding(409, "token_already_active",
+          "one_active_token",
+          "Už máte aktivní samoobslužný token; použijte rotaci nebo ho zneplatněte.");
+      }
+      if (isRotate && !current) {
+        return denyOnboarding(409, "no_active_token",
+          "rotate_without_token",
+          "Není aktivní token k rotaci; nejdřív si token vydejte.");
+      }
+      const optedIn = volunteerOptedIn(db, subjectId);
+      let scopes;
+      if (body.scopes === undefined || body.scopes === null) {
+        scopes = (isRotate
+          ? agentTokenScopes(current)
+              .filter((sc) => effectiveScopes.includes(sc))
+          : [...effectiveScopes])
+          .filter((sc) => optedIn || !sc.startsWith("messages:"));
+      } else {
+        if (!Array.isArray(body.scopes) || !body.scopes.length ||
+            body.scopes.some((sc) => typeof sc !== "string")) {
+          return denyOnboarding(400, "invalid_scopes",
+            "invalid_scopes", "Scopes musí být neprázdný seznam.");
+        }
+        scopes = [...new Set(body.scopes)];
+        if (scopes.some((sc) => VOLUNTEER_FORBIDDEN_SCOPES.includes(sc))) {
+          return denyOnboarding(403, "volunteer_scope_forbidden",
+            "forbidden_scope",
+            "Scopes licences:read a admin:write dobrovolník nikdy nedostane.");
+        }
+        if (!optedIn && scopes.some((sc) => sc.startsWith("messages:"))) {
+          return denyOnboarding(403, "mailbox_opt_in_required",
+            "mailbox_opt_in_required",
+            "Scopes schránky jdou vydat jen se zapnutým opt-inem schránky.");
+        }
+        if (scopes.some((sc) => !effectiveScopes.includes(sc))) {
+          return denyOnboarding(403, "scopes_exceed_approval",
+            "scopes_exceed_approval",
+            "Scopes přesahují schválené maximum nebo vaše aktuální RBAC oprávnění.");
+        }
+      }
+      if (!scopes.length) {
+        return denyOnboarding(403, "no_scopes_for_role",
+          "no_scopes_for_role",
+          "Vaše aktuální role nemá žádné oprávnění pro konektor.");
+      }
+      const maxDays = Number(approval.max_token_days);
+      const expiresDays = body.expiresDays ??
+        Math.min(90, maxDays);
+      if (!Number.isInteger(expiresDays) || expiresDays < 1 ||
+          expiresDays > maxDays) {
+        return denyOnboarding(400, "invalid_expiry",
+          "expiry_exceeds_approval",
+          `Expirace tokenu smí být 1 až ${maxDays} dní podle schválení.`);
+      }
+      const created = createAgentTokenValue();
+      const expiresAt = new Date(
+        Date.now() + expiresDays * 86_400_000).toISOString();
+      // Název dědí ze schválení; starší schválení bez názvu
+      // ho vygeneruje z e-mailu a klienta. Kolize s jiným
+      // aktivním názvem řeší přípona, rotace vlastního
+      // tokenu se nepočítá jako kolize.
+      const selfAgentName = uniqueAgentName(
+        approval.agent_name || generateAgentName({
+          email: volunteer.email,
+          clientLabel: approval.client_label || "Muse",
+          taken: new Set(),
+        }),
+        activeAgentNameSet({
+          excludeApprovalSubjectId: subjectId,
+          excludeTokenId: current?.id ?? null,
+        }));
+      // Rotace: starý token se zneplatní okamžitě ve stejné
+      // transakci, žádný překryv dvou platných hodnot.
+      db.exec("BEGIN");
+      try {
+        if (isRotate) {
+          db.prepare("UPDATE agent_tokens SET revoked_at = ? WHERE id = ?")
+            .run(nowIso(), current.id);
+        }
+        const info = db.prepare(
+          `INSERT INTO agent_tokens
+             (name, subject_type, subject_id, subject_email,
+              token_prefix, token_hash, scopes_json, project_scope,
+              project_ids_json, expires_at, created_by, created_at,
+              onboarding_approval_id, self_service, client_label)
+           VALUES (?, 'volunteer', ?, ?, ?, ?, ?, 'restricted',
+              ?, ?, ?, ?, ?, 1, ?)`,
+        ).run(selfAgentName, subjectId,
+          volunteer.email, created.prefix, created.hash,
+          JSON.stringify(scopes), JSON.stringify([SAM_PRODUCT_ID]),
+          expiresAt, volunteer.email, nowIso(), approval.id,
+          approval.client_label || "Muse");
+        db.exec("COMMIT");
+        var newRow = db.prepare(
+          "SELECT * FROM agent_tokens WHERE id = ?",
+        ).get(Number(info.lastInsertRowid));
+      } catch (err) {
+        db.exec("ROLLBACK");
+        throw err;
+      }
+      audit(isRotate
+        ? "agent_onboarding_token_rotated"
+        : "agent_onboarding_token_issued", {
+        productId: SAM_PRODUCT_ID,
+        detail: { actor: volunteer.email, subjectId,
+          approvalId: Number(approval.id),
+          tokenId: Number(newRow.id), prefix: newRow.token_prefix,
+          ...(isRotate ? { fromTokenId: Number(current.id),
+            fromPrefix: current.token_prefix } : {}),
+          scopes, expiresAt, via: "self_service",
+          clientLabel: newRow.client_label || "Muse",
+          agentName: selfAgentName },
+      });
+      return sendJson(res, 201, {
+        ok: true,
+        agentToken: agentTokenView(newRow),
+        agentTokenValue: created.value,
+        warning: "Hodnota tokenu se ukazuje právě jednou a jen vám. Vložte ji jen na zabezpečené stránce Muse při připojení konektoru, nikdy do chatu, Notionu ani Gitu. Administrátor hodnotu nikdy nevidí.",
+      });
+    }
+
     if (seg[0] === "v1" && seg[1] === "volunteer" && seg[2] === "workspace") {
       const session = volunteerSessionOf(req);
       if (!session) return fail(res, 401, "unauthorized");
@@ -2541,7 +3718,8 @@ export function createApp(options = {}) {
     // i archivovaný projekt = odmítnout. Prepared projekt ani
     // s klíčem není veřejně aktivní (features vrací 404).
     if (seg[0] === "v1" && seg[1] === "project" &&
-        (path === "/v1/project/heartbeat" || path === "/v1/project/features")) {
+        (path === "/v1/project/heartbeat" || path === "/v1/project/features" ||
+         path === "/v1/project/licence" || path === "/v1/project/info")) {
       // Přepracovaný API standard: každá odpověď nese requestId,
       // chyba stabilní machine-readable kód (viz ARCHITEKTURA).
       const requestId = randomUUID();
@@ -2568,10 +3746,10 @@ export function createApp(options = {}) {
         return fail(res, 429, "rate_limited", { requestId },
           { "retry-after": String(Math.ceil(rateLimits.windowMs / 1000)) });
       }
-      if (!keyRow || keyRow.revoked_at) {
+      if (!keyRow || keyRow.revoked_at || apiKeyExpired(keyRow)) {
         return fail(res, 401, "api_key_invalid", {
           requestId,
-          message: "Synthesis API klíč projektu není platný nebo byl zneplatněn.",
+          message: "Synthesis API klíč projektu není platný, byl zneplatněn nebo expiroval.",
         });
       }
       const product = getProduct(keyRow.product_id);
@@ -2582,8 +3760,10 @@ export function createApp(options = {}) {
           message: "Projekt je archivovaný; API klíč se nepoužívá, dokud ho správce neobnoví.",
         });
       }
-      const scope = path.endsWith("/heartbeat") ? "heartbeat" : "features:read";
-      if (!hasScope(keyRow, scope)) {
+      const scope = path.endsWith("/heartbeat") ? "heartbeat"
+        : path.endsWith("/licence") ? "licences:read"
+        : path.endsWith("/info") ? null : "features:read";
+      if (scope && !hasScope(keyRow, scope)) {
         audit("api_key_scope_denied", {
           productId: product.productId,
           detail: { keyId: Number(keyRow.id), prefix: keyRow.key_prefix, scope },
@@ -2592,6 +3772,50 @@ export function createApp(options = {}) {
           requestId,
           message: "API klíč projektu nemá potřebné oprávnění (scope).",
         });
+      }
+      if (path === "/v1/project/info") {
+        // Pravidla pro Muse přes projektový API klíč
+        // (1.20.27): jakýkoliv platný klíč, jen vlastní
+        // projekt v seznamu, audit bez hodnoty klíče.
+        db.prepare("UPDATE project_api_keys SET last_used_at = ? WHERE id = ?")
+          .run(nowIso(), keyRow.id);
+        audit("muse_info_access", { productId: product.productId,
+          detail: { actor: `api-key:${keyRow.key_prefix}`,
+            kind: "project-api-key",
+            rulesVersion: MUSE_RULES_VERSION } });
+        let capabilities = [];
+        try {
+          const parsed = JSON.parse(keyRow.capabilities_json || "[]");
+          if (Array.isArray(parsed)) capabilities =
+            parsed.filter((c) => typeof c === "string").slice(0, 50);
+        } catch { capabilities = []; }
+        return sendJson(res, 200, { requestId, ...museInfoData({
+          version: VERSION,
+          projects: [{ productId: product.productId,
+            name: product.name, status: product.status, capabilities }],
+          access: { kind: "project-api-key",
+            label: `API klíč projektu ${product.name}` },
+        }) });
+      }
+      if (path === "/v1/project/licence") {
+        // Licence napříč Synthesis: projekt si přes svůj klíč
+        // ověří nárok účtu/instalace pro sebe (scope
+        // licences:read). Prepared projekt veřejně neaktivní.
+        if (product.status === "prepared") {
+          return fail(res, 404, "unknown_product", { requestId });
+        }
+        const result = verifyLicence(db, {
+          licenceId: url.searchParams.get("licenceId") || null,
+          accountRef: url.searchParams.get("accountRef") || null,
+          installationRef: url.searchParams.get("installationRef") || null,
+          productId: product.productId,
+        });
+        db.prepare("UPDATE project_api_keys SET last_used_at = ? WHERE id = ?")
+          .run(nowIso(), keyRow.id);
+        return sendJson(res, 200, { ok: true, requestId,
+          productId: product.productId, valid: result.valid,
+          reason: result.reason ?? null,
+          licence: result.licence ?? null });
       }
       if (path === "/v1/project/features") {
         if (product.status === "prepared") {
@@ -2663,6 +3887,7 @@ export function createApp(options = {}) {
         }
         audit("agent_request_denied", {
           detail: { actor: agentActor(row), via: "connector",
+            tokenId: Number(row.id), agentName: row.name,
             prefix: row.token_prefix, rule: "token_expired",
             policyVersion: policy.version },
         });
@@ -2681,6 +3906,7 @@ export function createApp(options = {}) {
       if (rateLimits.agent > 0 && bucket.count > rateLimits.agent) {
         audit("agent_request_denied", {
           detail: { actor: agentActor(row), via: "connector",
+            tokenId: Number(row.id), agentName: row.name,
             prefix: row.token_prefix, rule: "rate_limited",
             policyVersion: policy.version },
         });
@@ -2712,12 +3938,36 @@ export function createApp(options = {}) {
           audit("agent_request_denied", {
             productId: SAM_PRODUCT_ID,
             detail: { actor: agentActor(row), via: "connector",
+              tokenId: Number(row.id), agentName: row.name,
               prefix: row.token_prefix, rule: "volunteer_access_revoked",
               policyVersion: policy.version },
           });
           return agentFail(403, "volunteer_access_revoked", {
             message: "Role, e-smlouva nebo školení dobrovolníka už neplatí; token se nepoužije.",
           });
+        }
+        // Zneplatněné schválení onboardingu samoobslužný
+        // token okamžitě vyřadí, i kdyby zneplatnění tokenu
+        // při revokaci schválení nějak minulo. Prošlé
+        // schválení token neruší: platnost schválení je okno
+        // pro vydání/rotaci, token platí do vlastní expirace.
+        if (row.onboarding_approval_id != null) {
+          const appr = db.prepare(
+            "SELECT revoked_at FROM agent_onboarding_approvals WHERE id = ?",
+          ).get(row.onboarding_approval_id);
+          if (!appr || appr.revoked_at) {
+            audit("agent_request_denied", {
+              productId: SAM_PRODUCT_ID,
+              detail: { actor: agentActor(row), via: "connector",
+                tokenId: Number(row.id), agentName: row.name,
+                prefix: row.token_prefix,
+                rule: "onboarding_approval_revoked",
+                policyVersion: policy.version },
+            });
+            return agentFail(403, "onboarding_approval_revoked", {
+              message: "Schválení onboardingu bylo zneplatněné; token se nepoužije.",
+            });
+          }
         }
         volunteer = {
           email: upstream.data.email ?? row.subject_email,
@@ -2730,7 +3980,9 @@ export function createApp(options = {}) {
       const deny = (status, error, verdict, productId = null) => {
         audit("agent_request_denied", {
           productId,
-          detail: { actor, via: "connector", prefix: row.token_prefix,
+          detail: { actor, via: "connector",
+            tokenId: Number(row.id), agentName: row.name,
+            prefix: row.token_prefix,
             rule: verdict.rule, class: verdict.class,
             subjectType: row.subject_type, role: volunteer?.role ?? null,
             policyVersion: policy.version },
@@ -2738,6 +3990,312 @@ export function createApp(options = {}) {
         return agentFail(status, error, { message: verdict.reason,
           rule: verdict.rule });
       };
+
+      // ---- Plná administrativní práva Sofie (1.20.14, Jiří
+      // 17. 12. 2026 08:06): /v1/agent/admin/* zrcadlí admin
+      // API neomezeného admina. Jen agentní subjekt se scopem
+      // admin:write (vydává jen neomezený admin); dobrovolník
+      // sem nikdy. Citlivý přepínač jen se schvalovacím
+      // záznamem v Controlu. Hodnoty klíčů/tokenů se přes API
+      // nikdy nevracejí (redakce), dětská data a hromadné
+      // exporty zůstávají zakázané, vlastní účet/heslo agent
+      // nemění. Mutace vyžadují Idempotency-Key.
+      if (seg[2] === "admin") {
+        const restSeg = seg.slice(3);
+        const restPath = restSeg.join("/");
+        // Etapa 1: užší admin scopes; starý admin:write =
+        // všechny (zpětná kompatibilita, token Sofie dál jede).
+        const isAdminAgent = agentAdminAllowed(row, method, restSeg);
+        // Plný přístup Sofie přes API (Jiří 20. 12. 2026 20:07):
+        // token se všemi admin scopes (legacy admin:write =
+        // všechny) smí přes API vše jako neomezený admin vč.
+        // správy tokenů/účtů, rozcestníku a nouzové revokace.
+        // Citlivé přepínače dál jen se schvalovacím záznamem
+        // a hodnoty tajemství se přes API nikdy nevracejí.
+        const fullAdminAgent = row.subject_type === "agent" &&
+          effectiveAdminScopes(row).length === 6 &&
+          row.project_scope === "all";
+        if (!isAdminAgent) {
+          return deny(403, "agent_policy_denied", {
+            rule: "admin_write_scope_missing", class: "write_approval",
+            reason: "Admin zápis přes konektor vyžaduje příslušný užší scope (projects/features/content/licences/support/operations:write) nebo legacy admin:write; dobrovolník nikdy.",
+          });
+        }
+        if (restPath.endsWith(".csv") && !fullAdminAgent) {
+          return deny(403, "agent_policy_denied", {
+            rule: "hard_deny", class: "forbidden",
+            reason: "Hromadné exporty přes konektor nejdou.",
+          });
+        }
+        // Správa účtů a rolí (bezpečnostní oprava revize
+        // 1.20.19, nález 17. 12. 2026 ~21:15): hard-deny
+        // accounts.manage / roles.manage platí i pro
+        // admin:write a schvalovací záznam. Nasazená 1.20.17
+        // tu blokovala jen account/*, takže přes zrcadlo šlo
+        // měnit oprávnění admin účtů, zvát účty a přiřazovat
+        // role. Čtení seznamů dál jde, mutace nikdy; druhá
+        // pojistka je přímo v admin handlerech níže.
+        const accountRoleAction =
+          restSeg[0] === "account" ? "accounts.manage"
+          : method === "GET" ? null
+          : ["admin-accounts", "invites"].includes(restSeg[0])
+            ? "accounts.manage"
+          : restSeg[0] === "sam" && restSeg[1] === "users"
+            ? (restSeg[3] === "role" ? "roles.manage"
+              : "accounts.manage")
+          : restSeg[0] === "volunteers" && restSeg[1] === "roles"
+            ? "roles.manage"
+          : restSeg[0] === "volunteers" &&
+              ["agreements", "training", "identity"]
+                .includes(restSeg[1])
+            ? "accounts.manage"
+          : null;
+        // Správa agentních tokenů (bezpečnostní oprava
+        // 1.20.20, nález 17. 12. 2026 22:40): dispatch
+        // v 1.20.19 blokoval účty/role, rozcestník, klíče
+        // Synthesis ID a .csv, ale ne agent-tokens,
+        // agent-policy, agent-approvals, agent-messages,
+        // agent-message-optins ani agent-onboarding — token
+        // s admin:write si tak přes zrcadlo mohl vytvářet,
+        // rotovat a zneplatňovat tokeny (perzistence
+        // oprávnění), měnit politiku a vydávat schválení.
+        // Nově hard-deny tokens.manage pro všechny mutace
+        // správy tokenů i se schvalovacím záznamem a pro
+        // čtení seznamu dobrovolníků/detailu osoby (e-maily
+        // osob agent nikdy). Čtení seznamu tokenů, politiky
+        // a schválení (jen metadata) přes zrcadlo dál jde.
+        // Druhá pojistka je přímo v admin handlerech níže.
+        const tokenManageAction =
+          ["agent-volunteers", "agent-people", "agent-messages",
+           "agent-message-optins", "agent-onboarding"]
+            .includes(restSeg[0])
+            ? "tokens.manage"
+          : method === "GET" ? null
+          : ["agent-tokens", "agent-policy", "agent-approvals",
+             "agent-messages", "agent-message-optins",
+             "agent-onboarding"].includes(restSeg[0])
+            ? "tokens.manage" : null;
+        if (tokenManageAction && !fullAdminAgent) {
+          const verdict = evaluateAgentRequest({
+            policy, tokenRow: row, action: tokenManageAction,
+            scope: "admin:write",
+          });
+          return deny(403, "agent_policy_denied", {
+            ...verdict, rule: "hard_deny", class: "forbidden",
+            reason: "Správu agentních tokenů, politiky, " +
+              "schválení, opt-inů a onboardingu přes konektor " +
+              "nejde provádět ani se scopem admin:write a " +
+              "schvalovacím záznamem; seznam dobrovolníků " +
+              "a detail osoby agent nedostane nikdy. Správu " +
+              "tokenů dělá jen člověk v Controlu.",
+          });
+        }
+        if (accountRoleAction && !fullAdminAgent) {
+          const verdict = evaluateAgentRequest({
+            policy, tokenRow: row, action: accountRoleAction,
+            scope: "admin:write",
+          });
+          return deny(403, "agent_policy_denied", {
+            ...verdict, rule: "hard_deny", class: "forbidden",
+            reason: "Správu účtů a rolí přes konektor nejde " +
+              "provádět ani se scopem admin:write a " +
+              "schvalovacím záznamem; účty, pozvánky, oprávnění " +
+              "a role spravuje jen člověk v Controlu.",
+          });
+        }
+        // Rozcestník projektů (1.20.17): agentní token ho nesmí
+        // měnit ani publikovat, ani se scopem admin:write.
+        // Publikování patří člověku v Controlu.
+        if (restSeg[0] === "project-directory" && method !== "GET" && !fullAdminAgent) {
+          const verdict = evaluateAgentRequest({
+            policy, tokenRow: row, action: "directory.publish",
+            scope: "admin:write",
+          });
+          return deny(403, "agent_policy_denied", {
+            ...verdict,
+            reason: "Rozcestník projektů přes konektor měnit ani " +
+              "publikovat nejde; publikování patří člověku v Controlu.",
+          });
+        }
+        // Obchod (free store): agentní token sám nevydává —
+        // schválení, označení publikace a stažení vydání přes
+        // konektor nejde ani plnému tokenu Sofie. Připravit
+        // profil/návrh plný token smí; vydává jen člověk-
+        // neomezený administrátor v Controlu (druhá pojistka
+        // storeCanApprove v admin handleru).
+        if (restSeg[0] === "store" && method !== "GET" &&
+            ["schvalit", "publikovat", "stahnout"]
+              .includes(restSeg[restSeg.length - 1])) {
+          const verdict = evaluateAgentRequest({
+            policy, tokenRow: row, action: "store.publish",
+            scope: "admin:write",
+          });
+          return deny(403, "agent_policy_denied", {
+            ...verdict, rule: "hard_deny", class: "forbidden",
+            reason: "Schválení a vydání v obchodu přes konektor " +
+              "nejde; agentní token sám nevydává, schvaluje jen " +
+              "člověk-neomezený administrátor v Controlu.",
+          });
+        }
+        // Klíče Synthesis ID (1.20.19): agentní token je
+        // nemění nikdy, ani se scopem admin:write a ani se
+        // schvalovacím záznamem. Zapíná je jen neomezený
+        // administrátor přihlášený v Controlu (druhá pojistka
+        // je přímo v admin handleru přepínačů).
+        if (method === "POST" && restSeg[0] === "products" &&
+            restSeg[2] === "features" && restSeg.length === 4 &&
+            SYNTHESIS_ID_KEYS.includes(restSeg[3]) && !fullAdminAgent) {
+          return deny(403, "agent_policy_denied", {
+            rule: "hard_deny", class: "forbidden",
+            reason: "Přepínače Synthesis ID přes konektor měnit " +
+              "nejde; zapíná je jen neomezený administrátor v Controlu.",
+          });
+        }
+        const mutation = method !== "GET";
+        if (mutation && !policy.rules.adminWriteEnabled) {
+          return deny(403, "agent_policy_denied", {
+            rule: "admin_write_disabled", class: "write_approval",
+            reason: "Admin zápis konektoru je politikou vypnutý.",
+          });
+        }
+        let bodyObj = {};
+        if (mutation) {
+          try { bodyObj = await readBody(req); }
+          catch { return agentFail(400, "invalid_json"); }
+          if (!isPlainObject(bodyObj)) bodyObj = {};
+        }
+        // Citlivý přepínač: schválení musí být záznam v
+        // Controlu pro tento token, akci a projekt.
+        let approvalRow = null;
+        const sensitiveMatch = method === "POST" &&
+          restSeg[0] === "products" && restSeg[2] === "features" &&
+          restSeg.length === 4;
+        if (sensitiveMatch) {
+          const feat = db.prepare(
+            "SELECT sensitive FROM features WHERE product_id = ? AND key = ?",
+          ).get(restSeg[1], restSeg[3]);
+          if (feat?.sensitive) {
+            const approvalId = Number(req.headers["x-agent-approval-id"]);
+            approvalRow = Number.isInteger(approvalId) && approvalId > 0
+              ? db.prepare("SELECT * FROM agent_approvals WHERE id = ?")
+                .get(approvalId) ?? null : null;
+            const verdict = evaluateAgentRequest({
+              policy, tokenRow: row,
+              action: "features.sensitive_toggle",
+              scope: "admin:write", productId: restSeg[1],
+              approval: approvalRow,
+            });
+            if (!verdict.allow) {
+              return deny(403, "agent_policy_denied", verdict, restSeg[1]);
+            }
+            bodyObj = { ...bodyObj, confirm: true };
+          }
+        }
+        // Idempotence mutací.
+        let idemKey = null;
+        let bodyHash = null;
+        if (mutation) {
+          idemKey = String(req.headers["idempotency-key"] ?? "");
+          if (!/^[A-Za-z0-9._-]{8,128}$/.test(idemKey)) {
+            return agentFail(400, "idempotency_key_required", {
+              message: "Zápis přes konektor vyžaduje hlavičku Idempotency-Key (8–128 znaků).",
+            });
+          }
+          db.exec(`CREATE TABLE IF NOT EXISTS agent_idempotency (
+            token_id INTEGER NOT NULL, idem_key TEXT NOT NULL,
+            method TEXT NOT NULL, path TEXT NOT NULL,
+            body_hash TEXT NOT NULL, status INTEGER NOT NULL,
+            response_json TEXT NOT NULL, created_at TEXT NOT NULL,
+            PRIMARY KEY (token_id, idem_key))`);
+          bodyHash = createHash("sha256")
+            .update(JSON.stringify(bodyObj)).digest("hex");
+          const prior = db.prepare(
+            "SELECT * FROM agent_idempotency WHERE token_id = ? AND idem_key = ?",
+          ).get(row.id, idemKey);
+          if (prior) {
+            if (prior.method !== method || prior.path !== restPath ||
+                prior.body_hash !== bodyHash) {
+              return agentFail(409, "idempotency_conflict", {
+                message: "Idempotency-Key už byl použitý pro jiný požadavek.",
+              });
+            }
+            return sendJson(res, prior.status,
+              JSON.parse(prior.response_json));
+          }
+        }
+        // Vnitřní dispatch na admin handlery s agentní identitou.
+        const captured = { status: 500, headers: {}, body: "" };
+        const fakeRes = {
+          _req: req,
+          writeHead(status, headers = {}) {
+            captured.status = status; captured.headers = headers;
+            return this;
+          },
+          end(chunk) { if (chunk) captured.body += String(chunk); },
+        };
+        const origUrl = req.url;
+        req.url = `/v1/admin/${restPath}${url.search}`;
+        req._bodyOverride = bodyObj;
+        req._agentAdminAuth = {
+          kind: "agent", email: null, actor, fullAdmin: fullAdminAgent,
+          projectScope: row.project_scope === "all" ? "all" : "restricted",
+          projectIds: agentTokenProjects(row),
+        };
+        try { await handle(req, fakeRes); }
+        finally {
+          req.url = origUrl;
+          delete req._bodyOverride;
+          delete req._agentAdminAuth;
+        }
+        let payload = null;
+        try { payload = JSON.parse(captured.body || "{}"); }
+        catch { payload = { ok: false, error: "invalid_upstream_response" }; }
+        // Redakce hodnot tajemství: klíče/tokeny se přes API
+        // nikdy nevracejí, ani při vytvoření/rotaci.
+        const redact = (v) => {
+          if (Array.isArray(v)) return v.map(redact);
+          if (v && typeof v === "object") {
+            const out = {};
+            for (const [k, val] of Object.entries(v)) {
+              out[k] = /^(value|token|apiKey|secret|password|csrfToken)$/i.test(k)
+                ? "[redacted]" : redact(val);
+            }
+            return out;
+          }
+          if (typeof v === "string" &&
+              /syn_(agent|prod|test)_[A-Za-z0-9_-]{8,}/.test(v)) {
+            return "[redacted]";
+          }
+          return v;
+        };
+        payload = redact(payload);
+        if (approvalRow && captured.status >= 200 && captured.status < 300) {
+          db.prepare(
+            "UPDATE agent_approvals SET used_at = ?, status = 'used' WHERE id = ?",
+          ).run(nowIso(), approvalRow.id);
+        }
+        if (mutation) {
+          db.prepare(
+            `INSERT OR IGNORE INTO agent_idempotency
+               (token_id, idem_key, method, path, body_hash, status,
+                response_json, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          ).run(row.id, idemKey, method, restPath, bodyHash,
+            captured.status, JSON.stringify(payload), nowIso());
+          audit("agent_admin_write", {
+            detail: { actor, via: "connector", tokenId: Number(row.id),
+              agentName: row.name, prefix: row.token_prefix,
+              method, path: restPath, status: captured.status,
+              policyVersion: policy.version },
+          });
+        }
+        db.prepare(
+          "UPDATE agent_tokens SET last_used_at = ? WHERE id = ?",
+        ).run(nowIso(), row.id);
+        return sendJson(res, captured.status,
+          { ...payload, requestId });
+      }
+
       // Zápisové pokusy: klasifikace + politika. Tělo požadavku
       // se vůbec nečte jako důkaz schválení; schválení musí
       // existovat jako záznam v Controlu a zápis musí být
@@ -2748,6 +4306,7 @@ export function createApp(options = {}) {
         const action = rest.includes("features")
           ? (rest.includes("sensitive")
             ? "features.sensitive_toggle" : "features.toggle")
+          : rest.includes("project-directory") ? "directory.publish"
           : rest.includes("publish") ? "content.publish"
           : rest.includes("content") ? "content.draft"
           : rest.includes("support") ? "support.reply"
@@ -2810,7 +4369,8 @@ export function createApp(options = {}) {
       };
       const auditRead = (action, productId, scope) => audit(action, {
         productId,
-        detail: { actor, via: "connector", prefix: row.token_prefix,
+        detail: { actor, via: "connector", tokenId: Number(row.id),
+              agentName: row.name, prefix: row.token_prefix,
           scope, subjectType: row.subject_type,
           role: volunteer?.role ?? null,
           policyVersion: policy.version },
@@ -2862,6 +4422,7 @@ export function createApp(options = {}) {
                 audit("agent_message_delivered", {
                   productId: m.product_id,
                   detail: { actor, via: "connector",
+                    tokenId: Number(row.id), agentName: row.name,
                     prefix: row.token_prefix, messageId: Number(m.id),
                     policyVersion: policy.version },
                 });
@@ -2941,6 +4502,7 @@ export function createApp(options = {}) {
           audit("agent_message_sent", {
             productId,
             detail: { actor, via: "connector",
+              tokenId: Number(row.id), agentName: row.name,
               prefix: row.token_prefix, messageId: Number(created.id),
               recipientSubjectId: input.recipientSubjectId,
               recipientRole: input.recipientRole,
@@ -2987,6 +4549,7 @@ export function createApp(options = {}) {
             audit("agent_message_read", {
               productId: msg.product_id,
               detail: { actor, via: "connector",
+                tokenId: Number(row.id), agentName: row.name,
                 prefix: row.token_prefix, messageId: Number(msg.id),
                 policyVersion: policy.version },
             });
@@ -3023,6 +4586,7 @@ export function createApp(options = {}) {
             audit("agent_message_answered", {
               productId: msg.product_id,
               detail: { actor, via: "connector",
+                tokenId: Number(row.id), agentName: row.name,
                 prefix: row.token_prefix, messageId: Number(msg.id),
                 policyVersion: policy.version },
             });
@@ -3045,6 +4609,7 @@ export function createApp(options = {}) {
             audit("agent_message_closed", {
               productId: msg.product_id,
               detail: { actor, via: "connector",
+                tokenId: Number(row.id), agentName: row.name,
                 prefix: row.token_prefix, messageId: Number(msg.id),
                 policyVersion: policy.version },
             });
@@ -3058,12 +4623,49 @@ export function createApp(options = {}) {
         }
         return agentFail(404, "not_found");
       }
+      if (path === "/v1/agent/info") {
+        // Pravidla pro Muse přes agentní token (1.20.27):
+        // jakýkoliv platný token po ověření identity výše
+        // (dobrovolník včetně upstream role), projekty jen
+        // v rozsahu tokenu, audit bez hodnoty tokenu.
+        if (method !== "GET") return agentFail(405, "method_not_allowed");
+        const ids = allowedProjectIds();
+        const projects = ids.map((id) => {
+          const p = getProduct(id);
+          return { productId: p.productId, name: p.name,
+            status: p.status, capabilities: [] };
+        });
+        audit("muse_info_access", { detail: {
+          actor, via: "connector", tokenId: Number(row.id),
+          agentName: row.name, prefix: row.token_prefix,
+          kind: row.subject_type === "volunteer"
+            ? "agent-volunteer" : "agent",
+          rulesVersion: MUSE_RULES_VERSION } });
+        return sendJson(res, 200, { requestId, ...museInfoData({
+          version: VERSION, projects,
+          access: { kind: row.subject_type === "volunteer"
+              ? "agent-volunteer" : "agent",
+            label: row.subject_type === "volunteer"
+              ? `Muse dobrovolníka (${row.name})`
+              : `agent ${row.name}` },
+        }) });
+      }
       if (path === "/v1/agent/me") {
         touch();
         return sendJson(res, 200, {
           ok: true, requestId,
           subjectType: row.subject_type,
           name: row.name,
+          // Srozumitelná identita (1.20.20): roleLabel česky
+          // pro cizí Muse, tokenId+prefix rozliší audit.
+          // Pole role zůstává zpětně kompatibilní: dobrovolník
+          // skutečnou roli, agent null (není dobrovolník).
+          roleLabel: row.subject_type === "volunteer"
+            ? `dobrovolník: ${volunteer?.role ?? "bez role"}`
+            : "agent Sofie",
+          tokenId: Number(row.id),
+          prefix: row.token_prefix,
+          clientLabel: row.client_label || "Muse",
           email: volunteer?.email ?? row.subject_email,
           role: volunteer?.role ?? null,
           scopes: agentTokenScopes(row),
@@ -3071,7 +4673,14 @@ export function createApp(options = {}) {
           projectIds: allowedProjectIds(),
           expiresAt: row.expires_at,
           policyVersion: policy.version,
-          writeEnabled: policy.rules.writeEnabled,
+          writeEnabled: policy.rules.writeEnabled ||
+            (row.subject_type === "agent" &&
+             agentTokenScopes(row).includes("admin:write") &&
+             policy.rules.adminWriteEnabled),
+          adminWrite: row.subject_type === "agent" &&
+            effectiveAdminScopes(row).length > 0 &&
+            policy.rules.adminWriteEnabled,
+          adminScopes: effectiveAdminScopes(row),
         });
       }
       if (path === "/v1/agent/operations") {
@@ -3175,6 +4784,8 @@ export function createApp(options = {}) {
             productId: r.product_id, featureKey: r.feature_key,
             detail: sanitizeAuditDetail(
               JSON.parse(r.detail_json || "{}")),
+            actor: r.actor ?? null,
+            correlationId: r.correlation_id ?? null,
             createdAt: r.created_at,
           })),
         });
@@ -3374,6 +4985,648 @@ export function createApp(options = {}) {
     if (seg[0] === "v1" && seg[1] === "admin") {
       const auth = requireAdmin(req, res, { mutation: method !== "GET" });
       if (!auth) return;
+      // Druhá pojistka hard-deny správy účtů a rolí (revize
+      // 1.20.19): agentní identita ze zrcadla konektoru
+      // mutace účtů/rolí nedostane ani přímo v handlerech,
+      // kdyby dispatch cestu nějak pustil. Člověk v Controlu
+      // (session) a nouzový serverový token beze změny.
+      const agentAccountRoleDeny = () => fail(
+        res, 403, "agent_policy_denied", {
+          rule: "hard_deny",
+          message: "Správu účtů a rolí přes konektor nejde " +
+            "provádět ani se scopem admin:write a schvalovacím " +
+            "záznamem; spravuje jen člověk v Controlu.",
+        });
+
+      // ---- Rozcestník projektů (1.20.17): interní seznam všech
+      // karet včetně skrytých a archivovaných. Upravovat,
+      // zakládat, mazat a měnit viditelnost smí jen neomezený
+      // administrátor (člověk); omezený účet vidí jen záznamy
+      // svých projektů a veřejné ruční záznamy a nic nemění.
+      // Agentní token mutaci nedostane ani přes zrcadlo výše,
+      // tady je druhá pojistka pro přímou cestu.
+      // ---- Licence napříč Synthesis (Jiří 20. 12. 2026 20:13):
+      // centrální autorita licencí celého ekosystému. Správa jen
+      // neomezený admin session nebo plný token Sofie; omezený
+      // účet vidí licence svých projektů a nic nemění.
+      // ---- Fronta úkolů Sofie (Jiří 21. 12. 2026 19:02–19:04):
+      // GET čte admin session i Sofie přes zrcadlo (včetně změn
+      // od admina), POST pushuje Sofie stav z checklistu a
+      // Notionu, admin člověk mění prioritu a zadává úkoly.
+      // Priorita od admina je zamčená, push ji nepřepíše.
+      if (seg[2] === "queue") {
+        const actorName = auth.email ?? auth.actor ?? auth.kind;
+        if (method === "GET" && seg.length === 3) {
+          return sendJson(res, 200, { ok: true, ...queueMeta(db) });
+        }
+        const body = await readBody(req).catch(() => null);
+        if (!isPlainObject(body)) return fail(res, 400, "invalid_body");
+        if (method === "POST" && seg[3] === "push") {
+          if (auth.kind !== "agent") {
+            return fail(res, 403, "queue_push_agent_only", {
+              message: "Stav fronty pushuje jen Sofie přes agentní token.",
+            });
+          }
+          if (!Array.isArray(body.items) || body.items.length > 500) {
+            return fail(res, 400, "invalid_queue_items");
+          }
+          const items = [];
+          for (const raw of body.items) {
+            const v = validateQueueItem(raw);
+            if (v.error) return fail(res, 400, v.error);
+            items.push(v.item);
+          }
+          const result = pushQueue(db, items, actorName, nowIso);
+          audit("task_queue_pushed", { detail: {
+            actor: actorName, count: items.length,
+            inserted: result.inserted, updated: result.updated,
+            priorityKept: result.priorityKept } });
+          return sendJson(res, 200, { ok: true, ...result,
+            ...queueMeta(db) });
+        }
+        // Změny od člověka: jen neomezený admin session.
+        const humanAdmin = auth.kind === "session" &&
+          auth.projectScope === "all";
+        if (!humanAdmin) {
+          return fail(res, 403, "queue_admin_only", {
+            message: "Prioritu a nové úkoly zadává jen neomezený administrátor v Controlu.",
+          });
+        }
+        if (method === "POST" && seg.length === 3) {
+          const v = validateQueueItem({
+            id: `fronta-${Date.now().toString(36)}-` +
+              Math.random().toString(36).slice(2, 8),
+            title: body.title, project: body.project,
+            detail: body.detail, executor: body.executor,
+            priority: body.priority, author: "Jiří",
+            source: "fronta", status: "ceka",
+          });
+          if (v.error) return fail(res, 400, v.error);
+          const ts = nowIso();
+          db.prepare(`INSERT INTO task_queue (id, position, priority,
+            priority_locked, priority_set_by, priority_set_at,
+            project, chat, title, status, author, executor, detail,
+            source, created_by, created_at, updated_at, updated_by)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+            v.item.id, 0, v.item.priority, 1, actorName, ts,
+            v.item.project, "", v.item.title, "ceka", "Jiří",
+            v.item.executor, v.item.detail, "fronta", actorName,
+            ts, ts, actorName);
+          audit("task_queue_created", { detail: {
+            actor: actorName, queueId: v.item.id,
+            project: v.item.project, executor: v.item.executor } });
+          return sendJson(res, 201, { ok: true, ...queueMeta(db) });
+        }
+        if (method === "POST" && seg.length === 5 &&
+            seg[4] === "priority") {
+          const row = db.prepare(
+            "SELECT * FROM task_queue WHERE id = ?").get(seg[3]);
+          if (!row) return fail(res, 404, "unknown_queue_item");
+          let priority = row.priority;
+          if (Number.isInteger(body.priority)) {
+            priority = Math.min(9999, Math.max(1, body.priority));
+          } else if (body.move === -1 || body.move === 1) {
+            const all = queueMeta(db).items;
+            const idx = all.findIndex((i) => i.id === row.id);
+            const other = all[idx + body.move];
+            priority = other
+              ? Math.max(1, other.priority + (body.move < 0 ? -1 : 1))
+              : Math.max(1, row.priority + body.move * 10);
+            if (other && priority === row.priority) {
+              priority = Math.max(1, row.priority + body.move);
+            }
+          } else {
+            return fail(res, 400, "invalid_priority");
+          }
+          const ts = nowIso();
+          db.prepare(`UPDATE task_queue SET priority = ?,
+            priority_locked = 1, priority_set_by = ?,
+            priority_set_at = ?, updated_at = ?, updated_by = ?
+            WHERE id = ?`).run(priority, actorName, ts, ts,
+            actorName, row.id);
+          audit("task_queue_priority", { detail: {
+            actor: actorName, queueId: row.id,
+            from: row.priority, to: priority } });
+          return sendJson(res, 200, { ok: true, ...queueMeta(db) });
+        }
+        return fail(res, 404, "not_found");
+      }
+
+      if (seg[2] === "licences") {
+        const canManage = auth.projectScope === "all" &&
+          (auth.kind === "session" || auth.fullAdmin ||
+           auth.kind === "token");
+        if (method === "GET" && seg.length === 3) {
+          const rows = db.prepare(
+            "SELECT * FROM synthesis_licences ORDER BY created_at DESC LIMIT 500",
+          ).all().map((r) => licenceView(r));
+          const visible = auth.projectScope === "all" ? rows
+            : rows.filter((v) => v.projects.includes("ALL") ||
+                v.projects.some((id) =>
+                  (auth.projectIds ?? []).includes(id)));
+          return sendJson(res, 200, { ok: true, licences: visible,
+            canManage });
+        }
+        if (method === "GET" && seg[3] === "verify") {
+          const productId = url.searchParams.get("productId") || "";
+          if (!productId) return fail(res, 400, "product_required");
+          if (!requireProjectAccess(res, auth, productId,
+              { allowArchived: true })) return;
+          const result = verifyLicence(db, {
+            licenceId: url.searchParams.get("licenceId") || null,
+            accountRef: url.searchParams.get("accountRef") || null,
+            installationRef: url.searchParams.get("installationRef") || null,
+            productId,
+          });
+          return sendJson(res, 200, { ok: true, productId,
+            valid: result.valid, reason: result.reason ?? null,
+            licence: result.licence ?? null });
+        }
+        if (!canManage) {
+          return fail(res, 403, "licences_unlimited_only", {
+            message: "Licence napříč Synthesis spravuje jen neomezený administrátor nebo Sofie přes API.",
+          });
+        }
+        const body = await readBody(req).catch(() => null);
+        if (!isPlainObject(body)) return fail(res, 400, "invalid_body");
+        if (method === "POST" && seg.length === 3) {
+          const input = validateLicenceInput(body);
+          if (input.error) return fail(res, 400, input.error);
+          const row = createLicence(db, input,
+            auth.email ?? auth.actor ?? auth.kind, nowIso);
+          audit("synthesis_licence_created", {
+            detail: { actor: auth.email ?? auth.actor ?? auth.kind,
+              licenceId: row.id, edition: input.edition,
+              projects: input.projects },
+          });
+          return sendJson(res, 201, { ok: true,
+            licence: licenceView(row) });
+        }
+        if (method === "POST" && seg.length === 5 &&
+            seg[4] === "revoke") {
+          if (body.confirm !== true) {
+            return fail(res, 409, "confirm_required");
+          }
+          const row = db.prepare(
+            "SELECT * FROM synthesis_licences WHERE id = ?").get(seg[3]);
+          if (!row) return fail(res, 404, "unknown_licence");
+          if (row.revoked_at) return fail(res, 409, "licence_already_revoked");
+          db.prepare(
+            "UPDATE synthesis_licences SET status = 'revoked', revoked_at = ? WHERE id = ?",
+          ).run(nowIso(), row.id);
+          audit("synthesis_licence_revoked", {
+            detail: { actor: auth.email ?? auth.actor ?? auth.kind,
+              licenceId: row.id },
+          });
+          const updated = db.prepare(
+            "SELECT * FROM synthesis_licences WHERE id = ?").get(row.id);
+          return sendJson(res, 200, { ok: true,
+            licence: licenceView(updated) });
+        }
+        return fail(res, 404, "not_found");
+      }
+
+      // ---- Obchod (free store, lokální příprava 21. 12. 2026):
+      // profil + vydání + manifest jako jediný zdroj pravdy.
+      // Připravit smí neomezený admin / plný agentní token;
+      // schválit, označit publikované a stáhnout jen člověk-
+      // neomezený administrátor v session (agentní token sám
+      // nevydává). Omezený účet čte jen své produkty.
+      if (seg[2] === "store") {
+        const canPrepare = storeCanPrepare(auth);
+        const canApprove = storeCanApprove(auth);
+        const visibleProduct = (productId) =>
+          auth.projectScope === "all" ||
+          (auth.projectIds ?? []).includes(productId);
+        if (method === "GET" && seg.length === 3) {
+          return sendJson(res, 200, {
+            ok: true,
+            profily: listStoreProfily(db)
+              .filter((p) => visibleProduct(p.productId)),
+            vydani: listStoreVydani(db)
+              .filter((v) => visibleProduct(v.productId)),
+            canPrepare, canApprove,
+            publicStoreUrl: "/v1/public/store",
+            serverTime: nowIso(),
+          });
+        }
+        if (method === "GET" && seg.length === 6 &&
+            seg[3] === "vydani" && seg[5] === "manifest") {
+          const vydani = getStoreVydani(db, Number(seg[4]));
+          if (!vydani || !visibleProduct(vydani.productId)) {
+            return fail(res, 404, "store_vydani_not_found");
+          }
+          const manifest = storeManifest(
+            getStoreProfil(db, vydani.productId), vydani);
+          return sendJson(res, 200, {
+            ok: true, manifest,
+            chyby: validateStoreManifest(manifest),
+            manifestCoreSha256: storeManifestCoreSha256(manifest),
+          });
+        }
+        if (method !== "GET" && !canPrepare && !canApprove) {
+          return fail(res, 403, "store_unlimited_only", {
+            message: "Obchod připravuje jen neomezený administrátor " +
+              "nebo plný token Sofie; schvaluje a vydává jen člověk-" +
+              "neomezený administrátor v Controlu.",
+          });
+        }
+        const body = method === "GET" ? {}
+          : await readBody(req).catch(() => null);
+        if (!isPlainObject(body)) return fail(res, 400, "invalid_body");
+        if (method === "PUT" && seg.length === 5 &&
+            seg[3] === "profil") {
+          if (!canPrepare) {
+            return fail(res, 403, "store_unlimited_only");
+          }
+          const productId = seg[4];
+          if (!getProduct(productId)) {
+            return fail(res, 404, "unknown_product");
+          }
+          if (projectArchived(productId)) {
+            return fail(res, 409, "project_archived");
+          }
+          const input = validateStoreProfilInput(body);
+          if (input.error) {
+            return fail(res, 400, input.error, { chyby: input.chyby });
+          }
+          const ts = nowIso();
+          const cols = Object.keys(input.values);
+          db.prepare(
+            `INSERT INTO store_profil
+               (product_id, ${cols.join(", ")},
+                created_at, updated_at, updated_by)
+             VALUES (?, ${cols.map(() => "?").join(", ")}, ?, ?, ?)
+             ON CONFLICT(product_id) DO UPDATE SET
+               ${cols.map((c) => `${c} = excluded.${c}`).join(", ")},
+               updated_at = excluded.updated_at,
+               updated_by = excluded.updated_by`,
+          ).run(productId, ...cols.map((c) => input.values[c]),
+            ts, ts, auth.email ?? auth.actor ?? auth.kind);
+          audit("store_profil_saved", {
+            productId,
+            detail: { actor: auth.email ?? auth.actor ?? auth.kind,
+              manifestProductId: input.values.manifest_product_id,
+              packageId: input.values.package_id },
+          });
+          return sendJson(res, 200, {
+            ok: true, profil: getStoreProfil(db, productId),
+          });
+        }
+        if (method === "POST" && seg.length === 4 &&
+            seg[3] === "vydani") {
+          if (!canPrepare) {
+            return fail(res, 403, "store_unlimited_only");
+          }
+          const productId = String(body.productId ?? "");
+          if (!getProduct(productId)) {
+            return fail(res, 404, "unknown_product");
+          }
+          if (projectArchived(productId)) {
+            return fail(res, 409, "project_archived");
+          }
+          const profil = getStoreProfil(db, productId);
+          const input = validateStoreVydaniInput(body, profil);
+          if (input.error) {
+            return fail(res, 400, input.error, { chyby: input.chyby });
+          }
+          const dupe = db.prepare(
+            `SELECT id FROM store_vydani
+              WHERE product_id = ? AND version_code = ?`,
+          ).get(productId, input.values.version_code);
+          if (dupe) return fail(res, 409, "store_version_code_exists");
+          const ts = nowIso();
+          const cols = Object.keys(input.values);
+          const info = db.prepare(
+            `INSERT INTO store_vydani
+               (product_id, ${cols.join(", ")}, stav,
+                created_at, updated_at, created_by)
+             VALUES (?, ${cols.map(() => "?").join(", ")},
+                     'navrh', ?, ?, ?)`,
+          ).run(productId, ...cols.map((c) => input.values[c]),
+            ts, ts, auth.email ?? auth.actor ?? auth.kind);
+          const vydani = getStoreVydani(db, Number(info.lastInsertRowid));
+          audit("store_vydani_created", {
+            productId,
+            detail: { actor: auth.email ?? auth.actor ?? auth.kind,
+              vydaniId: vydani.id, versionName: vydani.versionName,
+              versionCode: vydani.versionCode,
+              unsignedSha256: vydani.unsignedSha256,
+              waveId: vydani.waveId },
+          });
+          return sendJson(res, 201, { ok: true, vydani });
+        }
+        if (seg.length === 6 && seg[3] === "vydani" &&
+            ["schvalit", "publikovat", "stahnout"].includes(seg[5])) {
+          // Vydávací brána: jen člověk-neomezený admin v session.
+          if (!canApprove) {
+            audit("store_publish_denied", {
+              detail: { actor: auth.email ?? auth.actor ?? auth.kind,
+                kind: auth.kind, action: seg[5],
+                rule: "store_human_unlimited_only" },
+            });
+            return fail(res, 403, "store_human_unlimited_only", {
+              message: "Schválit, označit publikované a stáhnout " +
+                "vydání v obchodu smí jen člověk-neomezený " +
+                "administrátor přihlášený v Controlu; agentní " +
+                "token sám nevydává.",
+            });
+          }
+          const vydani = getStoreVydani(db, Number(seg[4]));
+          if (!vydani) return fail(res, 404, "store_vydani_not_found");
+          if (body.confirm !== true) {
+            return fail(res, 409, "confirm_required");
+          }
+          const profil = getStoreProfil(db, vydani.productId);
+          const manifest = storeManifest(profil, vydani);
+          const chyby = validateStoreManifest(manifest);
+          if (seg[5] === "schvalit") {
+            if (vydani.stav !== "navrh") {
+              return fail(res, 409, "store_vydani_not_draft");
+            }
+            // Schválení váže konkrétní nepodepsaný vstup, ne verzi
+            // obecně: klient musí poslat přesný versionCode +
+            // unsignedSha256 (sha256 je jen alias téhož pole).
+            const approvedUnsigned =
+              body.unsignedSha256 ?? body.sha256;
+            if (body.versionCode !== vydani.versionCode ||
+                approvedUnsigned !== vydani.unsignedSha256 ||
+                (body.unsignedSha256 !== undefined &&
+                 body.sha256 !== undefined &&
+                 body.unsignedSha256 !== body.sha256)) {
+              return fail(res, 409, "store_approval_binding_mismatch", {
+                message: "Schválení musí vázat přesný versionCode " +
+                  "a unsignedSha256 nepodepsaného vstupu z manifestu.",
+              });
+            }
+            if (chyby.length) {
+              return fail(res, 400, "store_manifest_invalid", { chyby });
+            }
+            const ts = nowIso();
+            db.prepare(
+              `UPDATE store_vydani SET stav = 'schvaleno',
+                 schvaleni_role = 'neomezeny-admin', schvalil = ?,
+                 schvaleno_kdy = ?, schvaleni_version_code = ?,
+                 schvaleni_sha256 = ?,
+                 schvaleni_manifest_sha256 = ?,
+                 schvaleni_generace = schvaleni_generace + 1,
+                 signed_sha256 = NULL, signed_size_bytes = NULL,
+                 signed_at = NULL, updated_at = ?
+               WHERE id = ?`,
+            ).run(auth.email, ts, vydani.versionCode,
+              vydani.unsignedSha256,
+              storeManifestCoreSha256(manifest), ts, vydani.id);
+            audit("store_vydani_approved", {
+              productId: vydani.productId,
+              detail: { actor: auth.email, vydaniId: vydani.id,
+                versionCode: vydani.versionCode,
+                unsignedSha256: vydani.unsignedSha256,
+                waveId: vydani.waveId },
+            });
+            return sendJson(res, 200, {
+              ok: true, vydani: getStoreVydani(db, vydani.id),
+            });
+          }
+          if (seg[5] === "publikovat") {
+            if (vydani.stav !== "schvaleno") {
+              return fail(res, 409, "store_vydani_not_approved");
+            }
+            // Zápis dokončené vlny, ne publikace sama: člověk
+            // potvrzuje, že vlna (APK -> metadata poslední)
+            // proběhla a ověřila se zvenku.
+            if (body.waveDokoncena !== true) {
+              return fail(res, 409, "store_wave_not_confirmed", {
+                message: "Označení publikace vyžaduje potvrzení " +
+                  "dokončené a zvenku ověřené vlny.",
+              });
+            }
+            if (chyby.length) {
+              return fail(res, 400, "store_manifest_invalid", { chyby });
+            }
+            if (vydani.schvaleni?.versionCode !== vydani.versionCode ||
+                vydani.schvaleni?.unsignedSha256 !==
+                  vydani.unsignedSha256 ||
+                vydani.schvaleni?.manifestSha256 !==
+                  storeManifestCoreSha256(manifest)) {
+              return fail(res, 409, "store_manifest_changed_after_approval", {
+                message: "Manifest se po schválení změnil; " +
+                  "schválení neplatí, je potřeba nové schválení " +
+                  "konkrétního artefaktu.",
+              });
+            }
+            // Publikace váže PODEPSANOU APK: signed SHA smí
+            // existovat jen ze spotřebovaného lístku podpisové
+            // služby téže generace a člověk ho při označení
+            // publikace musí přesně potvrdit.
+            const consumedTicket = db.prepare(
+              `SELECT id FROM store_signing_approval
+                WHERE vydani_id = ? AND generation = ?
+                  AND stav = 'consumed'
+                  AND signed_sha256 = ?`,
+            ).get(vydani.id, vydani.schvaleniGenerace,
+              vydani.signedSha256 ?? "");
+            if (!vydani.signedSha256 || !consumedTicket ||
+                body.signedSha256 !== vydani.signedSha256) {
+              return fail(res, 409, "store_signed_artifact_required", {
+                message: "Publikace vyžaduje podepsanou APK: " +
+                  "signedSha256 ze spotřebovaného schválení " +
+                  "podpisové služby a jeho přesné potvrzení.",
+              });
+            }
+            const publishChyby = validateStoreManifest({
+              ...manifest, stav: "publikovano",
+              publishedAt: nowIso(),
+            });
+            if (publishChyby.length) {
+              return fail(res, 400, "store_manifest_invalid",
+                { chyby: publishChyby });
+            }
+            const ts = nowIso();
+            db.prepare(
+              `UPDATE store_vydani SET stav = 'publikovano',
+                 published_at = ?, updated_at = ? WHERE id = ?`,
+            ).run(ts, ts, vydani.id);
+            audit("store_vydani_published", {
+              productId: vydani.productId,
+              detail: { actor: auth.email, vydaniId: vydani.id,
+                versionCode: vydani.versionCode,
+                unsignedSha256: vydani.unsignedSha256,
+                signedSha256: vydani.signedSha256,
+                waveId: vydani.waveId },
+            });
+            return sendJson(res, 200, {
+              ok: true, vydani: getStoreVydani(db, vydani.id),
+            });
+          }
+          // stahnout
+          if (vydani.stav === "stazeno") {
+            return fail(res, 409, "store_vydani_already_withdrawn");
+          }
+          const ts = nowIso();
+          db.prepare(
+            `UPDATE store_vydani SET stav = 'stazeno',
+               updated_at = ? WHERE id = ?`,
+          ).run(ts, vydani.id);
+          audit("store_vydani_withdrawn", {
+            productId: vydani.productId,
+            detail: { actor: auth.email, vydaniId: vydani.id,
+              versionCode: vydani.versionCode,
+              unsignedSha256: vydani.unsignedSha256 },
+          });
+          return sendJson(res, 200, {
+            ok: true, vydani: getStoreVydani(db, vydani.id),
+          });
+        }
+        return fail(res, 404, "not_found");
+      }
+
+      if (seg[2] === "project-directory") {
+        const canEdit = (auth.kind !== "agent" || auth.fullAdmin) &&
+          auth.projectScope === "all";
+        if (method === "GET" && seg.length === 3) {
+          // Automatika i tady: produkt založený jinou cestou
+          // (seed, import) má v interním seznamu svůj návrh.
+          for (const entry of ensureDirectoryEntriesForProducts(db, nowIso)) {
+            audit("directory_entry_created", {
+              productId: entry.productId ?? null,
+              detail: { actor: "system", slug: entry.slug,
+                auto: true, visibility: entry.visibility },
+            });
+          }
+          const all = listDirectoryEntries(db);
+          const entries = auth.projectScope === "all" ? all
+            : all.filter((entry) => entry.productId
+              ? (auth.projectIds ?? []).includes(entry.productId)
+              : entry.visibility === "public");
+          return sendJson(res, 200, {
+            ok: true, entries, canEdit,
+            projectScope: auth.projectScope,
+            publicUrl: "/projekty",
+            publicApiUrl: "/v1/public/projects",
+            launcherApiUrl: "/v1/public/projects?view=launcher",
+            embedUrl: "/projekty/embed.js",
+            serverTime: nowIso(),
+          });
+        }
+        if (method !== "GET" && !canEdit) {
+          return fail(res, 403, "directory_unlimited_only", {
+            message: "Rozcestník projektů upravuje a publikuje jen " +
+              "neomezený administrátor přihlášený v Controlu.",
+          });
+        }
+        if (method === "POST" && seg.length === 3) {
+          const body = await readBody(req).catch(() => null);
+          if (!isPlainObject(body)) return fail(res, 400, "invalid_body");
+          // Ruční záznam je bez produktu; propojený záznam vzniká
+          // automaticky se založením projektu a mazat nejde.
+          if (body.productId !== undefined && body.productId !== null &&
+              body.productId !== "") {
+            return fail(res, 400, "directory_product_link_auto", {
+              message: "Záznam propojený na projekt vzniká " +
+                "automaticky se založením projektu; ručně se " +
+                "zakládají jen záznamy bez produktu.",
+            });
+          }
+          const input = validateDirectoryInput(body);
+          if (input.error) return fail(res, 400, input.error);
+          if (getDirectoryEntry(db, input.values.slug)) {
+            return fail(res, 409, "directory_slug_exists");
+          }
+          const ts = nowIso();
+          db.prepare(
+            `INSERT INTO project_directory_entries
+               (slug, product_id, name_cs, name_sk, description_cs,
+                description_sk, url, category, icon, accent,
+                sort_order, visibility, badge, health_url,
+                version_url, skupina, created_at, updated_at)
+             VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ).run(
+            input.values.slug, input.values.name_cs,
+            input.values.name_sk, input.values.description_cs,
+            input.values.description_sk, input.values.url,
+            input.values.category, input.values.icon,
+            input.values.accent, input.values.sort_order,
+            input.values.visibility, input.values.badge,
+            input.values.health_url ?? "",
+            input.values.version_url ?? "",
+            input.values.skupina ?? "synthesis", ts, ts,
+          );
+          audit("directory_entry_created", {
+            detail: { actor: auth.actor, slug: input.values.slug,
+              manual: true, visibility: input.values.visibility },
+          });
+          return sendJson(res, 201, {
+            ok: true, entry: getDirectoryEntry(db, input.values.slug),
+          });
+        }
+        if ((method === "PATCH" || method === "DELETE") &&
+            seg.length === 4) {
+          const existing = getDirectoryEntry(db, seg[3]);
+          if (!existing) {
+            return fail(res, 404, "directory_entry_not_found");
+          }
+          const body = await readBody(req).catch(() => null);
+          if (!isPlainObject(body)) return fail(res, 400, "invalid_body");
+          if (method === "DELETE") {
+            if (existing.productId) {
+              return fail(res, 409, "directory_linked_entry", {
+                message: "Záznam propojený na projekt smazat nejde " +
+                  "(automatika by ho založila znovu); skryjte ho.",
+              });
+            }
+            if (body.confirm !== true) {
+              return fail(res, 409, "confirmation_required", {
+                message: "Smazání záznamu rozcestníku vyžaduje potvrzení.",
+              });
+            }
+            db.prepare(
+              "DELETE FROM project_directory_entries WHERE slug = ?",
+            ).run(existing.slug);
+            audit("directory_entry_deleted", {
+              detail: { actor: auth.actor, slug: existing.slug,
+                manual: true },
+            });
+            return sendJson(res, 200, {
+              ok: true, deleted: existing.slug,
+            });
+          }
+          if (Object.hasOwn(body, "slug") && body.slug !== existing.slug) {
+            return fail(res, 400, "directory_slug_immutable");
+          }
+          if (Object.hasOwn(body, "productId") &&
+              (body.productId ?? null) !== existing.productId) {
+            return fail(res, 400, "directory_product_link_auto");
+          }
+          const input = validateDirectoryInput(body, {
+            partial: true, existing,
+          });
+          if (input.error) return fail(res, 400, input.error);
+          const sets = [];
+          const params = [];
+          for (const [column, value] of Object.entries(input.values)) {
+            if (column === "slug") continue;
+            sets.push(`${column} = ?`);
+            params.push(value);
+          }
+          if (!sets.length) return fail(res, 400, "nothing_to_update");
+          sets.push("updated_at = ?");
+          params.push(nowIso(), existing.slug);
+          db.prepare(
+            `UPDATE project_directory_entries SET ${sets.join(", ")}
+              WHERE slug = ?`,
+          ).run(...params);
+          const entry = getDirectoryEntry(db, existing.slug);
+          audit("directory_entry_updated", {
+            productId: entry.productId,
+            detail: { actor: auth.actor, slug: entry.slug,
+              fields: Object.keys(input.values)
+                .filter((k) => k !== "slug"),
+              visibility: entry.visibility },
+          });
+          return sendJson(res, 200, { ok: true, entry });
+        }
+        return fail(res, 404, "not_found");
+      }
 
       // ---- Agentní tokeny, politika a schválení (1.20.13).
       // Spravuje jen neomezený administrátor přihlášený
@@ -3383,8 +5636,51 @@ export function createApp(options = {}) {
       // účinnost; tvrdé zákazy politikou vypnout nejdou.
       if (seg[2] === "agent-tokens" || seg[2] === "agent-policy" ||
           seg[2] === "agent-approvals" || seg[2] === "agent-messages" ||
-          seg[2] === "agent-message-optins") {
-        if (auth.kind !== "session" || auth.projectScope !== "all") {
+          seg[2] === "agent-message-optins" ||
+          seg[2] === "agent-onboarding" ||
+          seg[2] === "agent-volunteers" ||
+          seg[2] === "agent-people") {
+        // Picker dobrovolníků, detail osoby a odeslání zprávy
+        // z administrace (1.20.20) smí jen neomezený admin
+        // přihlášený session. Agentní token Sofie ani nouzový
+        // token seznam osob ani detail nedostanou a zprávu
+        // jménem admina nepošlou; zamítnutí se audituje.
+        const sessionOnlyPeople =
+          seg[2] === "agent-volunteers" || seg[2] === "agent-people" ||
+          seg[2] === "agent-messages" ||
+          seg[2] === "agent-message-optins";
+        if (sessionOnlyPeople && !auth.fullAdmin &&
+            (auth.kind !== "session" || auth.projectScope !== "all")) {
+          audit("agent_people_denied", {
+            productId: SAM_PRODUCT_ID,
+            detail: { actor: auth.email ?? auth.actor ?? auth.kind,
+              rule: "people_unlimited_session_only",
+              target: seg[2], method },
+          });
+          return fail(res, 403, "people_unlimited_only", {
+            message: "Seznam dobrovolníků, detail osoby a odeslání zprávy z administrace smí jen neomezený administrátor přihlášený e-mailem a heslem.",
+          });
+        }
+        // Druhá pojistka správy tokenů (1.20.20): mutace
+        // agent-tokens/agent-policy/agent-approvals/
+        // agent-messages/agent-message-optins/
+        // agent-onboarding smí jen neomezený admin session.
+        // Agentní subjekt ze zrcadla ani nouzový token ne;
+        // čtení seznamů (metadata) agentovi dál jde, seznam
+        // osob a detail nikdy (brána výše).
+        if (method !== "GET" && !auth.fullAdmin &&
+            (auth.kind !== "session" || auth.projectScope !== "all")) {
+          audit("agent_token_management_denied", {
+            productId: SAM_PRODUCT_ID,
+            detail: { actor: auth.email ?? auth.actor ?? auth.kind,
+              rule: "tokens_manage_unlimited_session_only",
+              target: seg[2], method },
+          });
+          return fail(res, 403, "tokens_manage_unlimited_only", {
+            message: "Správu agentních tokenů, politiky, schválení a opt-inů smí jen neomezený administrátor přihlášený e-mailem a heslem; agentní ani nouzový token ne.",
+          });
+        }
+        if ((auth.kind !== "session" && auth.kind !== "agent") || auth.projectScope !== "all") {
           return fail(res, 403, "agent_tokens_unlimited_only", {
             message: "Agentní tokeny, politiku a schválení spravuje jen neomezený administrátor přihlášený e-mailem a heslem.",
           });
@@ -3452,14 +5748,24 @@ export function createApp(options = {}) {
             if (!/^[a-z][a-z0-9_.-]{2,80}$/.test(action)) {
               return fail(res, 400, "invalid_action");
             }
+            const tokenId0 = Number(body.tokenId);
+            const token0 = Number.isInteger(tokenId0)
+              ? db.prepare("SELECT * FROM agent_tokens WHERE id = ?")
+                .get(tokenId0) : null;
             const verdict = evaluateAgentRequest({
               policy: currentAgentPolicy(db),
-              tokenRow: { id: body.tokenId, subject_type: "agent",
-                project_scope: "all", project_ids_json: "[]",
-                scopes_json: "[]" },
+              tokenRow: token0 ?? { id: body.tokenId,
+                subject_type: "agent", project_scope: "all",
+                project_ids_json: "[]", scopes_json: "[]" },
               action,
             });
-            if (verdict.class === "forbidden") {
+            // Citlivý přepínač smí schválit jen záznam pro
+            // admin token Sofie (1.20.14); ostatní tvrdé
+            // zákazy schválit nejdou.
+            if (verdict.class === "forbidden" &&
+                !(action === "features.sensitive_toggle" &&
+                  token0?.subject_type === "agent" &&
+                  agentTokenScopes(token0).includes("admin:write"))) {
               return fail(res, 403, "hard_deny", {
                 message: "Tvrdě zakázanou akci nejde schválit ani záznamem v Controlu.",
               });
@@ -3556,6 +5862,378 @@ export function createApp(options = {}) {
             ok: true, messages: rows.map(messageView),
           });
         }
+        // ---- Picker dobrovolníků (1.20.20): výběr ze seznamu
+        // místo ručního ID, e-mail se doplní sám. Jen
+        // neomezený admin session (brána výše). Hledání bez
+        // diakritiky a stránkování serverově nad upstream
+        // seznamem rolí; způsobilost a preset scopes pro
+        // vrácenou stránku (max 25) ověří upstream "me"
+        // přesně jako schválení onboardingu. Bez backendu
+        // fail-closed 503. Audit čtení bez e-mailů i dotazu.
+        if (seg[2] === "agent-volunteers") {
+          if (method !== "GET" || seg.length !== 3) {
+            return fail(res, 404, "not_found");
+          }
+          if (!volunteersConfigured) {
+            return fail(res, 503, "volunteers_not_configured", {
+              message: "Seznam dobrovolníků nejde načíst: backend Bezpečně se Samem není propojený, způsobilost nejde ověřit.",
+            });
+          }
+          const query = String(url.searchParams.get("q") ?? "")
+            .slice(0, 120);
+          const limitRaw = Number(url.searchParams.get("limit") ?? 25);
+          const limit = Number.isFinite(limitRaw)
+            ? Math.min(Math.max(Math.trunc(limitRaw), 1), 25) : 25;
+          const offsetRaw = Number(url.searchParams.get("offset") ?? 0);
+          const offset = Number.isFinite(offsetRaw)
+            ? Math.max(Math.trunc(offsetRaw), 0) : 0;
+          let upstream;
+          try {
+            upstream = await samVolunteerFetch("roles", "GET");
+          } catch {
+            return fail(res, 502, "volunteers_backend_unreachable", {
+              message: "Backend Bezpečně se Samem není dostupný; seznam dobrovolníků se fail-closed nenačte.",
+            });
+          }
+          const users = Array.isArray(upstream.data?.users)
+            ? upstream.data.users : null;
+          if (!upstream.data?.ok || !users) {
+            return fail(res, 502, "volunteers_backend_bad_response", {
+              message: "Backend Bezpečně se Samem nevrátil seznam dobrovolníků.",
+            });
+          }
+          const normalizedQuery = normalizeSearchText(query);
+          const matched = users
+            .filter((u) => u && typeof u === "object" &&
+              volunteerSubjectId(u))
+            .filter((u) => volunteerMatchesQuery(u, normalizedQuery))
+            .sort((a, b) => String(
+              volunteerDisplayName(a) || volunteerEmailOf(a) || "")
+              .localeCompare(String(
+                volunteerDisplayName(b) || volunteerEmailOf(b) || ""),
+                "cs"));
+          const page = matched.slice(offset, offset + limit);
+          const nowMs = Date.now();
+          const takenNames = activeAgentNameSet();
+          const volunteers = new Array(page.length);
+          let cursor = 0;
+          const verifyOne = async () => {
+            while (cursor < page.length) {
+              const index = cursor++;
+              const user = page[index];
+              const subjectId = volunteerSubjectId(user);
+              const email = volunteerEmailOf(user);
+              const listReasons =
+                volunteerListIneligibilityReasons(user);
+              let presetScopes = [];
+              let verifiedUpstream = false;
+              let meRole = null;
+              const reasons = [...listReasons];
+              try {
+                const me = await samVolunteerFetch("me", "GET", null, {
+                  "x-volunteer-user-id": subjectId,
+                });
+                const meEmail = typeof me.data?.email === "string"
+                  ? me.data.email.trim().toLowerCase() : null;
+                if (me.data?.ok && meEmail && meEmail === email) {
+                  verifiedUpstream = true;
+                  meRole = typeof me.data.role === "string"
+                    ? me.data.role : null;
+                  presetScopes = volunteerPresetScopes(
+                    Array.isArray(me.data.permissions)
+                      ? me.data.permissions : []);
+                  // Upstream "me" je autorita způsobilosti:
+                  // prošel-li, důvody ze seznamu (role,
+                  // e-smlouva) už neplatí.
+                  reasons.length = 0;
+                  if (!presetScopes.length) {
+                    reasons.push(
+                      "Role nemá žádné oprávnění pro konektor (prázdný preset).");
+                  }
+                } else if (me.data?.ok) {
+                  reasons.push(
+                    "E-mail v seznamu nesedí s ověřeným účtem.");
+                } else {
+                  reasons.push(
+                    "Upstream ověření role, e-smlouvy a školení neprošlo.");
+                }
+              } catch {
+                reasons.push(
+                  "Upstream ověření způsobilosti není dostupné.");
+              }
+              const approvalRow = latestOnboardingApproval(
+                db, subjectId);
+              const tokenRows = db.prepare(
+                `SELECT revoked_at, expires_at FROM agent_tokens
+                  WHERE subject_type = 'volunteer' AND subject_id = ?`,
+              ).all(subjectId);
+              volunteers[index] = {
+                id: subjectId,
+                subjectId,
+                name: volunteerDisplayName(user),
+                email,
+                emailVerified: typeof user.emailVerified === "boolean"
+                  ? user.emailVerified : null,
+                role: meRole || volunteerRoleOf(user),
+                agreement: volunteerAgreementOf(user),
+                training: volunteerTrainingOf(user),
+                messageOptIn: volunteerOptedIn(db, subjectId),
+                approval: approvalRow ? {
+                  id: Number(approvalRow.id),
+                  status: onboardingApprovalView(approvalRow, nowMs)
+                    .status,
+                  clientLabel: approvalRow.client_label || "Muse",
+                  expiresAt: approvalRow.expires_at,
+                } : null,
+                tokens: {
+                  total: tokenRows.length,
+                  active: tokenRows.filter((t) => !t.revoked_at &&
+                    Date.parse(t.expires_at) > nowMs).length,
+                },
+                suggestedAgentName: (() => {
+                  const suggested = generateAgentName({
+                    displayName: volunteerDisplayName(user),
+                    email, clientLabel: "Muse",
+                    taken: takenNames,
+                  });
+                  takenNames.add(suggested);
+                  return suggested;
+                })(),
+                eligible: verifiedUpstream && !reasons.length,
+                ineligibilityReasons: [...new Set(reasons)],
+                presetScopes,
+                verifiedUpstream,
+              };
+            }
+          };
+          await Promise.all(Array.from(
+            { length: Math.min(5, page.length) }, verifyOne));
+          audit("agent_volunteers_listed", {
+            productId: SAM_PRODUCT_ID,
+            detail: { actor: auth.email, count: volunteers.length,
+              total: matched.length, queryLength: query.length,
+              limit, offset },
+          });
+          return sendJson(res, 200, {
+            ok: true, volunteers, total: matched.length,
+            limit, offset,
+          });
+        }
+        // ---- Detail osoby (1.20.20): schválení, tokeny,
+        // opt-in, zprávy (jen metadata) a audit historie
+        // osoby. Jen neomezený admin session (brána výše).
+        if (seg[2] === "agent-people") {
+          if (method !== "GET" || seg.length !== 4 ||
+              !/^\d{1,18}$/.test(seg[3])) {
+            return fail(res, 404, "unknown_person");
+          }
+          const subjectId = seg[3];
+          const approvals = db.prepare(
+            `SELECT * FROM agent_onboarding_approvals
+              WHERE subject_id = ? ORDER BY id DESC LIMIT 20`,
+          ).all(subjectId);
+          const tokens = db.prepare(
+            `SELECT * FROM agent_tokens
+              WHERE subject_type = 'volunteer' AND subject_id = ?
+              ORDER BY id DESC LIMIT 50`,
+          ).all(subjectId);
+          const optinRow = db.prepare(
+            "SELECT * FROM agent_message_optins WHERE subject_id = ?",
+          ).get(subjectId) ?? null;
+          const messageRows = db.prepare(
+            `SELECT * FROM agent_messages
+              WHERE recipient_subject_id = ?
+              ORDER BY id DESC LIMIT 50`,
+          ).all(subjectId);
+          // Základní údaje ze seznamu rolí, když je backend
+          // propojený; bez něj detail ukáže lokální záznamy
+          // a poctivě řekne, že upstream údaje chybí.
+          let upstreamPerson = null;
+          let upstreamNote = null;
+          if (volunteersConfigured) {
+            try {
+              const roles = await samVolunteerFetch("roles", "GET");
+              const found = Array.isArray(roles.data?.users)
+                ? roles.data.users.find(
+                    (u) => volunteerSubjectId(u) === subjectId)
+                : null;
+              if (found) {
+                upstreamPerson = {
+                  name: volunteerDisplayName(found),
+                  email: volunteerEmailOf(found),
+                  emailVerified:
+                    typeof found.emailVerified === "boolean"
+                      ? found.emailVerified : null,
+                  role: volunteerRoleOf(found),
+                  agreement: volunteerAgreementOf(found),
+                  training: volunteerTrainingOf(found),
+                };
+              }
+            } catch {
+              upstreamNote =
+                "Backend Bezpečně se Samem není dostupný; údaje o roli, e-smlouvě a školení nejsou ověřené.";
+            }
+          } else {
+            upstreamNote =
+              "Backend Bezpečně se Samem není propojený; údaje o roli, e-smlouvě a školení nejsou ověřené.";
+          }
+          if (!approvals.length && !tokens.length && !optinRow &&
+              !messageRows.length && !upstreamPerson) {
+            return fail(res, 404, "unknown_person", {
+              message: "Osoba nemá v Controlu žádné záznamy konektoru a v seznamu dobrovolníků není.",
+            });
+          }
+          const email = upstreamPerson?.email ||
+            approvals[0]?.subject_email || tokens[0]?.subject_email ||
+            optinRow?.subject_email || null;
+          const latestApproval = approvals[0] ?? null;
+          const selfTokens = tokens.filter((t) => t.self_service);
+          const firstUsed = tokens
+            .map((t) => t.last_used_at).filter(Boolean).sort()[0] ??
+            null;
+          const approvalIds = new Set(
+            approvals.map((a) => Number(a.id)));
+          const tokenIds = new Set(tokens.map((t) => Number(t.id)));
+          const auditHistory = db.prepare(
+            `SELECT * FROM audit WHERE action LIKE 'agent_%'
+              ORDER BY id DESC LIMIT 1000`,
+          ).all().filter((row) => {
+            let detail;
+            try { detail = JSON.parse(row.detail_json || "{}"); }
+            catch { return false; }
+            return String(detail.subjectId ?? "") === subjectId ||
+              String(detail.recipientSubjectId ?? "") === subjectId ||
+              approvalIds.has(Number(detail.approvalId)) ||
+              tokenIds.has(Number(detail.tokenId)) ||
+              tokenIds.has(Number(detail.fromTokenId));
+          }).slice(0, 100).map((row) => {
+            let detail = {};
+            try { detail = JSON.parse(row.detail_json || "{}"); }
+            catch { detail = {}; }
+            const clean = sanitizeAuditDetail(detail);
+            // Historie bez těl zpráv a bez tajemství.
+            delete clean.body;
+            delete clean.replyBody;
+            return {
+              id: Number(row.id), action: row.action,
+              productId: row.product_id, createdAt: row.created_at,
+              detail: clean,
+            };
+          });
+          audit("agent_person_detail_viewed", {
+            productId: SAM_PRODUCT_ID,
+            detail: { actor: auth.email, subjectId },
+          });
+          return sendJson(res, 200, {
+            ok: true,
+            person: {
+              subjectId, email,
+              name: upstreamPerson?.name ?? null,
+              role: upstreamPerson?.role ??
+                latestApproval?.role_at_approval ?? null,
+              emailVerified: upstreamPerson?.emailVerified ?? null,
+              agreement: upstreamPerson?.agreement ?? null,
+              training: upstreamPerson?.training ?? null,
+              upstreamNote,
+              messageOptIn: Boolean(optinRow?.opted_in),
+              optInUpdatedAt: optinRow?.updated_at ?? null,
+              onboarding: {
+                approved: Boolean(latestApproval &&
+                  onboardingApprovalView(latestApproval).status ===
+                    "active"),
+                approvalStatus: latestApproval
+                  ? onboardingApprovalView(latestApproval).status
+                  : null,
+                tokenIssued: selfTokens.length > 0,
+                firstUsedAt: firstUsed,
+              },
+            },
+            approvals: approvals.map(
+              (a) => onboardingApprovalView(a)),
+            tokens: tokens.map((t) => agentTokenView(t)),
+            messages: messageRows.map((m) => ({
+              id: Number(m.id), subject: m.subject,
+              status: m.status === "closed" ? "closed"
+                : Date.parse(m.expires_at) <= Date.now()
+                  ? "expired" : m.status,
+              priority: m.priority, senderActor: m.sender_actor,
+              productId: m.product_id, createdAt: m.created_at,
+              expiresAt: m.expires_at, deliveredAt: m.delivered_at,
+              readAt: m.read_at, answeredAt: m.answered_at,
+              closedAt: m.closed_at,
+            })),
+            audit: auditHistory,
+          });
+        }
+        // ---- Odeslání zprávy z detailu osoby (1.20.20):
+        // jen neomezený admin session (brána výše), jen
+        // dobrovolníkovi s opt-inem, limity jako existující
+        // schránka, audit bez předmětu i těla zprávy.
+        if (seg[2] === "agent-messages" && method === "POST" &&
+            seg.length === 3) {
+          const msgBody = await readBody(req).catch(() => null);
+          if (!isPlainObject(msgBody)) {
+            return fail(res, 400, "invalid_body");
+          }
+          if (msgBody.confirm !== true) {
+            return fail(res, 409, "confirm_required", {
+              message: "Odeslání zprávy do schránky dobrovolníka vyžaduje výslovné potvrzení.",
+            });
+          }
+          const input = validateMessageInput({
+            subject: msgBody.subject, body: msgBody.body,
+            priority: msgBody.priority,
+            recipientSubjectId: msgBody.recipientSubjectId ??
+              msgBody.subjectId,
+            expiresDays: msgBody.expiresDays,
+          });
+          if (input.error) return fail(res, 400, input.error);
+          if (!input.recipientSubjectId) {
+            return fail(res, 400, "recipient_required", {
+              message: "Zpráva z detailu osoby patří konkrétnímu dobrovolníkovi, ne roli.",
+            });
+          }
+          if (!volunteerOptedIn(db, input.recipientSubjectId)) {
+            audit("agent_message_denied", {
+              productId: SAM_PRODUCT_ID,
+              detail: { actor: auth.email,
+                subjectId: input.recipientSubjectId,
+                rule: "recipient_not_opted_in", via: "admin_detail" },
+            });
+            return fail(res, 403, "recipient_not_opted_in", {
+              message: "Dobrovolník nemá zapnutý opt-in schránky zpráv; zprávu mu poslat nejde.",
+            });
+          }
+          const optin = db.prepare(
+            "SELECT subject_email FROM agent_message_optins WHERE subject_id = ?",
+          ).get(input.recipientSubjectId);
+          const expiresAt = new Date(
+            Date.now() + input.expiresDays * 86_400_000).toISOString();
+          const info = db.prepare(
+            `INSERT INTO agent_messages
+               (sender_token_id, sender_actor, recipient_subject_id,
+                recipient_email, recipient_role, product_id, subject,
+                body, priority, status, expires_at, created_at)
+             VALUES (NULL, ?, ?, ?, NULL, ?, ?, ?, ?, 'new', ?, ?)`,
+          ).run(auth.email, input.recipientSubjectId,
+            optin?.subject_email ?? null, SAM_PRODUCT_ID,
+            input.subject, input.body, input.priority,
+            expiresAt, nowIso());
+          const created = db.prepare(
+            "SELECT * FROM agent_messages WHERE id = ?",
+          ).get(Number(info.lastInsertRowid));
+          audit("agent_message_sent", {
+            productId: SAM_PRODUCT_ID,
+            detail: { actor: auth.email, via: "admin_detail",
+              messageId: Number(created.id),
+              subjectId: input.recipientSubjectId,
+              recipientSubjectId: input.recipientSubjectId,
+              priority: input.priority },
+          });
+          return sendJson(res, 201, {
+            ok: true, message: messageView(created),
+          });
+        }
         if (seg[2] === "agent-message-optins") {
           if (method === "GET" && seg.length === 3) {
             const rows = db.prepare(
@@ -3609,14 +6287,263 @@ export function createApp(options = {}) {
           }
           return fail(res, 404, "not_found");
         }
+        // ---- Onboarding dobrovolníků (1.20.15): schválení
+        // vydává jen neomezený admin přihlášený session —
+        // agentní token Sofie ani nouzový token ne, aby si
+        // konektor nemohl schvalovat další přístupy sám.
+        // Admin vidí jen metadata tokenů, hodnotu nikdy.
+        if (seg[2] === "agent-onboarding") {
+          if (!auth.fullAdmin &&
+              (auth.kind !== "session" || auth.projectScope !== "all")) {
+            audit("agent_onboarding_denied", {
+              productId: SAM_PRODUCT_ID,
+              detail: { actor: auth.email ?? auth.actor ?? auth.kind,
+                rule: "onboarding_unlimited_session_only" },
+            });
+            return fail(res, 403, "onboarding_unlimited_only", {
+              message: "Onboarding dobrovolníků schvaluje jen neomezený administrátor přihlášený e-mailem a heslem.",
+            });
+          }
+          const approvalWithTokens = (row) => ({
+            ...onboardingApprovalView(row),
+            tokens: db.prepare(
+              `SELECT * FROM agent_tokens
+                WHERE subject_type = 'volunteer' AND subject_id = ?
+                  AND self_service = 1
+                ORDER BY id DESC LIMIT 5`,
+            ).all(row.subject_id).map((t) => agentTokenView(t)),
+          });
+          if (method === "GET" && seg.length === 3) {
+            const rows = db.prepare(
+              "SELECT * FROM agent_onboarding_approvals ORDER BY id DESC LIMIT 100",
+            ).all();
+            return sendJson(res, 200, {
+              ok: true,
+              approvals: rows.map(approvalWithTokens),
+              volunteerScopes: AGENT_SCOPES.filter(
+                (sc) => !VOLUNTEER_FORBIDDEN_SCOPES.includes(sc)),
+            });
+          }
+          const onbBody = await readBody(req).catch(() => null);
+          if (!isPlainObject(onbBody)) return fail(res, 400, "invalid_body");
+          if (method === "POST" && seg.length === 3) {
+            // Účet, role a oprávnění se ověří upstream ještě
+            // před schválením; bez backendu fail-closed.
+            const subjectId0 = onbBody.subjectId == null
+              ? "" : String(onbBody.subjectId).trim();
+            if (!volunteersConfigured) {
+              return fail(res, 503, "volunteers_not_configured", {
+                message: "Onboarding nejde schválit: backend Sama není propojený, účet nejde ověřit.",
+              });
+            }
+            let upstream;
+            try {
+              upstream = await samVolunteerFetch("me", "GET", null, {
+                "x-volunteer-user-id": subjectId0,
+              });
+            } catch {
+              return fail(res, 502, "volunteers_backend_unreachable");
+            }
+            const upstreamEmail = typeof upstream.data?.email === "string"
+              ? upstream.data.email.trim().toLowerCase() : null;
+            const askedEmail = typeof onbBody.subjectEmail === "string"
+              ? onbBody.subjectEmail.trim().toLowerCase() : "";
+            if (!upstream.data?.ok || upstreamEmail !== askedEmail) {
+              audit("agent_onboarding_denied", {
+                productId: SAM_PRODUCT_ID,
+                detail: { actor: auth.email, subjectId: subjectId0,
+                  rule: "volunteer_not_verified" },
+              });
+              return fail(res, 400, "volunteer_not_verified", {
+                message: "Účet dobrovolníka se nepodařilo ověřit: ID a e-mail musí patřit aktivnímu dobrovolníkovi s rolí, e-smlouvou a školením.",
+              });
+            }
+            const permissions = Array.isArray(upstream.data.permissions)
+              ? upstream.data.permissions : [];
+            const presetScopes = volunteerPresetScopes(permissions);
+            const input = validateOnboardingApprovalInput(onbBody, {
+              presetScopes, samProductId: SAM_PRODUCT_ID,
+            });
+            if (input.error) {
+              audit("agent_onboarding_denied", {
+                productId: SAM_PRODUCT_ID,
+                detail: { actor: auth.email, subjectId: subjectId0,
+                  rule: input.error },
+              });
+              return fail(res,
+                input.error === "confirm_required" ? 409 : 400,
+                input.error,
+                AGENT_NAME_ERROR_MESSAGES[input.error]
+                  ? { message: AGENT_NAME_ERROR_MESSAGES[input.error] }
+                  : {});
+            }
+            const takenNames = activeAgentNameSet({
+              excludeApprovalSubjectId: input.subjectId,
+            });
+            const agentName = input.agentName || generateAgentName({
+              displayName: volunteerDisplayName(upstream.data),
+              email: input.subjectEmail,
+              clientLabel: input.clientLabel,
+              taken: takenNames,
+            });
+            if (input.agentName && takenNames.has(agentName)) {
+              audit("agent_onboarding_denied", {
+                productId: SAM_PRODUCT_ID,
+                detail: { actor: auth.email,
+                  subjectId: input.subjectId,
+                  rule: "agent_name_taken", agentName },
+              });
+              return fail(res, 409, "agent_name_taken", {
+                message: AGENT_NAME_ERROR_MESSAGES.agent_name_taken,
+              });
+            }
+            const expiresAt = new Date(
+              Date.now() + input.approvalDays * 86_400_000).toISOString();
+            // Jedno aktivní schválení na dobrovolníka: nové
+            // nahrazuje předchozí (staré se zneplatní, token
+            // vydaný pod ním se zneplatní také).
+            db.exec("BEGIN");
+            try {
+              const prior = db.prepare(
+                `SELECT * FROM agent_onboarding_approvals
+                  WHERE subject_id = ? AND revoked_at IS NULL
+                    AND expires_at > ?`,
+              ).all(input.subjectId, nowIso());
+              for (const old of prior) {
+                db.prepare(
+                  `UPDATE agent_onboarding_approvals
+                      SET revoked_at = ?, revoked_by = ? WHERE id = ?`,
+                ).run(nowIso(), auth.email, old.id);
+                db.prepare(
+                  `UPDATE agent_tokens SET revoked_at = ?
+                    WHERE onboarding_approval_id = ?
+                      AND revoked_at IS NULL`,
+                ).run(nowIso(), old.id);
+              }
+              var info = db.prepare(
+                `INSERT INTO agent_onboarding_approvals
+                   (subject_id, subject_email, role_at_approval,
+                    max_scopes_json, project_id, max_token_days,
+                    expires_at, issued_by, created_at, client_label,
+                    agent_name)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              ).run(input.subjectId, input.subjectEmail,
+                upstream.data.role ?? null,
+                JSON.stringify(input.maxScopes), SAM_PRODUCT_ID,
+                input.maxTokenDays, expiresAt, auth.email, nowIso(),
+                input.clientLabel, agentName);
+              db.exec("COMMIT");
+            } catch (err) {
+              db.exec("ROLLBACK");
+              throw err;
+            }
+            const row = db.prepare(
+              "SELECT * FROM agent_onboarding_approvals WHERE id = ?",
+            ).get(Number(info.lastInsertRowid));
+            audit("agent_onboarding_approved", {
+              productId: SAM_PRODUCT_ID,
+              detail: { actor: auth.email,
+                approvalId: Number(row.id),
+                subjectId: input.subjectId,
+                subjectEmail: input.subjectEmail,
+                role: upstream.data.role ?? null,
+                maxScopes: input.maxScopes,
+                maxTokenDays: input.maxTokenDays, expiresAt,
+                clientLabel: input.clientLabel, agentName },
+            });
+            return sendJson(res, 201, {
+              ok: true, approval: approvalWithTokens(row),
+              presetScopes,
+            });
+          }
+          if (method === "POST" && seg.length === 5 &&
+              seg[4] === "revoke") {
+            if (onbBody.confirm !== true) {
+              return fail(res, 409, "confirm_required");
+            }
+            const id = Number(seg[3]);
+            const row = Number.isInteger(id)
+              ? db.prepare(
+                  "SELECT * FROM agent_onboarding_approvals WHERE id = ?",
+                ).get(id) : null;
+            if (!row) return fail(res, 404, "unknown_onboarding_approval");
+            if (row.revoked_at) {
+              return fail(res, 409, "onboarding_already_revoked");
+            }
+            // Zneplatnění schválení okamžitě zneplatní i
+            // samoobslužný token vydaný pod ním.
+            db.exec("BEGIN");
+            try {
+              db.prepare(
+                `UPDATE agent_onboarding_approvals
+                    SET revoked_at = ?, revoked_by = ? WHERE id = ?`,
+              ).run(nowIso(), auth.email, row.id);
+              var revokedTokens = db.prepare(
+                `UPDATE agent_tokens SET revoked_at = ?
+                  WHERE onboarding_approval_id = ?
+                    AND revoked_at IS NULL`,
+              ).run(nowIso(), row.id);
+              db.exec("COMMIT");
+            } catch (err) {
+              db.exec("ROLLBACK");
+              throw err;
+            }
+            audit("agent_onboarding_revoked", {
+              productId: SAM_PRODUCT_ID,
+              detail: { actor: auth.email, approvalId: Number(row.id),
+                subjectId: row.subject_id,
+                subjectEmail: row.subject_email,
+                revokedTokens: Number(revokedTokens.changes ?? 0) },
+            });
+            const updated = db.prepare(
+              "SELECT * FROM agent_onboarding_approvals WHERE id = ?",
+            ).get(row.id);
+            return sendJson(res, 200, {
+              ok: true, approval: approvalWithTokens(updated),
+            });
+          }
+          return fail(res, 404, "not_found");
+        }
         // agent-tokens
+        // Etapa 1: nouzová revokace všech agentních tokenů
+        // jedním krokem. Jen neomezený admin session (guard
+        // výše), výslovné potvrzení, audit s počtem.
+        if (method === "POST" && seg.length === 4 &&
+            seg[3] === "revoke-all") {
+          const body = await readBody(req);
+          if (!isPlainObject(body) || body.confirm !== true) {
+            return fail(res, 409, "confirm_required", {
+              message: "Nouzová revokace všech agentních tokenů vyžaduje výslovné potvrzení.",
+            });
+          }
+          const info = db.prepare(
+            "UPDATE agent_tokens SET revoked_at = ? WHERE revoked_at IS NULL",
+          ).run(nowIso());
+          audit("agent_tokens_emergency_revoke_all", {
+            detail: { actor: auth.email ?? auth.actor ?? auth.kind,
+              revokedTokens: Number(info.changes ?? 0) },
+          });
+          return sendJson(res, 200, { ok: true,
+            revokedTokens: Number(info.changes ?? 0) });
+        }
         if (method === "GET" && seg.length === 3) {
           const rows = db.prepare(
             "SELECT * FROM agent_tokens ORDER BY id DESC",
           ).all();
+          const activeNameCounts = new Map();
+          for (const r of rows) {
+            const view = agentTokenView(r);
+            if (view.status === "active" && r.name) {
+              activeNameCounts.set(r.name,
+                (activeNameCounts.get(r.name) ?? 0) + 1);
+            }
+          }
           return sendJson(res, 200, {
             ok: true, agentTokens: rows.map((r) => agentTokenView(r)),
             scopes: AGENT_SCOPES,
+            duplicateActiveNames: [...activeNameCounts.entries()]
+              .filter(([, count]) => count > 1)
+              .map(([name, count]) => ({ name, count })),
           });
         }
         const body = await readBody(req);
@@ -3625,7 +6552,12 @@ export function createApp(options = {}) {
           const input = validateAgentTokenInput(body, {
             samProductId: SAM_PRODUCT_ID,
           });
-          if (input.error) return fail(res, 400, input.error);
+          if (input.error) {
+            return fail(res, 400, input.error,
+              AGENT_NAME_ERROR_MESSAGES[input.error]
+                ? { message: AGENT_NAME_ERROR_MESSAGES[input.error] }
+                : {});
+          }
           for (const pid of input.projectIds) {
             if (!getProduct(pid)) {
               return fail(res, 400, "unknown_product", { productId: pid });
@@ -3658,29 +6590,79 @@ export function createApp(options = {}) {
                 message: "Účet dobrovolníka se nepodařilo ověřit: ID a e-mail musí patřit aktivnímu dobrovolníkovi.",
               });
             }
+            input.volunteerDisplayName =
+              volunteerDisplayName(upstream.data);
+          }
+          const takenNames = activeAgentNameSet();
+          const agentName = input.name || (input.subjectType === "agent"
+            ? (input.clientLabel === "Muse" ? "sofie"
+              : generateAgentName({ displayName: "sofie",
+                  clientLabel: input.clientLabel, taken: takenNames }))
+            : generateAgentName({
+                displayName: input.volunteerDisplayName,
+                email: input.subjectEmail,
+                clientLabel: input.clientLabel, taken: takenNames,
+              }));
+          if (takenNames.has(agentName)) {
+            audit("agent_token_denied", {
+              detail: { actor: auth.email, rule: "agent_name_taken",
+                agentName, subjectType: input.subjectType,
+                subjectId: input.subjectId },
+            });
+            return fail(res, 409, "agent_name_taken", {
+              message: AGENT_NAME_ERROR_MESSAGES.agent_name_taken,
+            });
           }
           const created = createAgentTokenValue();
           const expiresAt = new Date(
             Date.now() + input.expiresDays * 86_400_000).toISOString();
-          const info = db.prepare(
+          // Transakční pojistka unikátnosti názvu: kontrola
+          // a vložení v jedné transakci. Částečný unikátní
+          // index by spadl na historických duplicitách
+          // a rozbil rotaci (starý token zůstává aktivní),
+          // proto se nepoužívá.
+          db.exec("BEGIN IMMEDIATE");
+          try {
+            if (activeAgentNameSet().has(agentName)) {
+              db.exec("ROLLBACK");
+              audit("agent_token_denied", {
+                detail: { actor: auth.email,
+                  rule: "agent_name_taken", agentName,
+                  subjectType: input.subjectType,
+                  subjectId: input.subjectId },
+              });
+              return fail(res, 409, "agent_name_taken", {
+                message: AGENT_NAME_ERROR_MESSAGES.agent_name_taken,
+              });
+            }
+            var info = db.prepare(
             `INSERT INTO agent_tokens
                (name, subject_type, subject_id, subject_email,
                 token_prefix, token_hash, scopes_json, project_scope,
-                project_ids_json, expires_at, created_by, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          ).run(input.name, input.subjectType, input.subjectId,
+                project_ids_json, expires_at, created_by, created_at,
+                client_label)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ).run(agentName, input.subjectType, input.subjectId,
             input.subjectEmail, created.prefix, created.hash,
             JSON.stringify(input.scopes), input.projectScope,
             JSON.stringify(input.projectIds), expiresAt,
-            auth.email, nowIso());
+            auth.email, nowIso(), input.clientLabel);
+            db.exec("COMMIT");
+          } catch (err) {
+            try { db.exec("ROLLBACK"); } catch { /* už uzavřená */ }
+            throw err;
+          }
           const row = db.prepare(
             "SELECT * FROM agent_tokens WHERE id = ?",
           ).get(Number(info.lastInsertRowid));
           audit("agent_token_created", {
             detail: { actor: auth.email, tokenId: Number(row.id),
-              prefix: row.token_prefix, name: input.name,
+              prefix: row.token_prefix, name: agentName,
+              agentName,
               subjectType: input.subjectType,
+              subjectId: input.subjectId,
               subjectEmail: input.subjectEmail,
+              clientLabel: input.clientLabel,
               scopes: input.scopes, projectScope: input.projectScope,
               projectIds: input.projectIds, expiresAt },
           });
@@ -3711,7 +6693,9 @@ export function createApp(options = {}) {
             ).run(nowIso(), row.id);
             audit("agent_token_revoked", {
               detail: { actor: auth.email, tokenId: Number(row.id),
-                prefix: row.token_prefix, name: row.name },
+                prefix: row.token_prefix, name: row.name,
+                subjectId: row.subject_id,
+                clientLabel: row.client_label || "Muse" },
             });
             const updated = db.prepare(
               "SELECT * FROM agent_tokens WHERE id = ?",
@@ -3742,20 +6726,23 @@ export function createApp(options = {}) {
             `INSERT INTO agent_tokens
                (name, subject_type, subject_id, subject_email,
                 token_prefix, token_hash, scopes_json, project_scope,
-                project_ids_json, expires_at, created_by, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                project_ids_json, expires_at, created_by, created_at,
+                client_label)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           ).run(row.name, row.subject_type, row.subject_id,
             row.subject_email, created.prefix, created.hash,
             JSON.stringify(agentTokenScopes(row)), row.project_scope,
             JSON.stringify(agentTokenProjects(row)),
-            expiresAt, auth.email, nowIso());
+            expiresAt, auth.email, nowIso(),
+            row.client_label || "Muse");
           const fresh = db.prepare(
             "SELECT * FROM agent_tokens WHERE id = ?",
           ).get(Number(info.lastInsertRowid));
           audit("agent_token_rotated", {
             detail: { actor: auth.email, fromTokenId: Number(row.id),
               tokenId: Number(fresh.id), prefix: fresh.token_prefix,
-              name: row.name },
+              name: row.name, subjectId: row.subject_id,
+              clientLabel: row.client_label || "Muse" },
           });
           return sendJson(res, 201, {
             ok: true, agentToken: agentTokenView(fresh),
@@ -3883,6 +6870,9 @@ export function createApp(options = {}) {
       // vlastní oprávnění si rozšířit nemůže. Poslední
       // neomezený účet nejde omezit (záchrana pak jen CLI).
       if (seg[2] === "admin-accounts") {
+        if (auth.kind === "agent" && !auth.fullAdmin && method !== "GET") {
+          return agentAccountRoleDeny();
+        }
         if (auth.projectScope !== "all") {
           return fail(res, 403, "project_access_denied", {
             message: "Oprávnění admin účtů spravuje jen neomezený administrátor.",
@@ -3991,7 +6981,10 @@ export function createApp(options = {}) {
       // auditu se token ani hash nezapisuje. Výchozí oprávnění
       // pozvaného je omezené bez projektu (nejmenší přístup).
       if (seg[2] === "invites") {
-        if (auth.projectScope !== "all" || auth.kind !== "session") {
+        if (auth.kind === "agent" && !auth.fullAdmin && method !== "GET") {
+          return agentAccountRoleDeny();
+        }
+        if (auth.projectScope !== "all" || (auth.kind !== "session" && auth.kind !== "agent")) {
           return fail(res, 403, "project_access_denied", {
             message: "Pozvánky spravuje jen neomezený administrátor přihlášený e-mailem a heslem.",
           });
@@ -4118,11 +7111,11 @@ export function createApp(options = {}) {
           const rows = db.prepare(
             "SELECT * FROM project_api_keys WHERE product_id = ? ORDER BY id DESC",
           ).all(productId);
-          return sendJson(res, 200, { ok: true, apiKeys: rows.map(apiKeyView) });
+          return sendJson(res, 200, { ok: true, apiKeys: rows.map((r) => apiKeyView(r)) });
         }
         if (!requireProjectAccess(res, auth, productId)) return;
         if (!product) return fail(res, 404, "unknown_product");
-        if (auth.kind !== "session" || auth.projectScope !== "all") {
+        if ((auth.kind !== "session" && auth.kind !== "agent") || auth.projectScope !== "all") {
           return fail(res, 403, "api_keys_unlimited_only", {
             message: "Synthesis API klíče projektu spravuje jen neomezený administrátor přihlášený e-mailem a heslem.",
           });
@@ -4136,10 +7129,13 @@ export function createApp(options = {}) {
           const info = db.prepare(
             `INSERT INTO project_api_keys
                (product_id, environment, name, key_prefix, key_hash,
-                scopes_json, created_by, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+                scopes_json, created_by, created_at, expires_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           ).run(productId, input.environment, input.name, created.prefix,
-            created.hash, JSON.stringify(input.scopes), auth.email, nowIso());
+            created.hash, JSON.stringify(input.scopes), auth.email, nowIso(),
+            input.expiresDays
+              ? new Date(Date.now() + input.expiresDays * 86400000).toISOString()
+              : null);
           const row = db.prepare(
             "SELECT * FROM project_api_keys WHERE id = ?",
           ).get(Number(info.lastInsertRowid));
@@ -4198,12 +7194,13 @@ export function createApp(options = {}) {
           const info = db.prepare(
             `INSERT INTO project_api_keys
                (product_id, environment, name, key_prefix, key_hash,
-                scopes_json, capabilities_json, created_by, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                scopes_json, capabilities_json, created_by, created_at,
+                expires_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           ).run(productId, row.environment, row.name, created.prefix,
             created.hash, JSON.stringify(parseApiKeyScopes(row)),
             JSON.stringify(parseApiKeyCapabilities(row)),
-            auth.email, nowIso());
+            auth.email, nowIso(), row.expires_at ?? null);
           const fresh = db.prepare(
             "SELECT * FROM project_api_keys WHERE id = ?",
           ).get(Number(info.lastInsertRowid));
@@ -4235,7 +7232,7 @@ export function createApp(options = {}) {
           if (!product) return fail(res, 404, "unknown_product");
           return sendJson(res, 200, {
             ok: true,
-            product: { ...product, features: listFeatures(productId) },
+            product: { ...product, features: listFeatures(productId, { acknowledgements: true }) },
           });
         }
         if (method === "GET" && seg.length === 5 && seg[4] === "members") {
@@ -4322,7 +7319,7 @@ export function createApp(options = {}) {
               ok: true,
               product: {
                 ...getProduct(productId),
-                features: listFeatures(productId),
+                features: listFeatures(productId, { acknowledgements: true }),
               },
             });
           }
@@ -4350,7 +7347,7 @@ export function createApp(options = {}) {
               ok: true,
               product: {
                 ...getProduct(productId),
-                features: listFeatures(productId),
+                features: listFeatures(productId, { acknowledgements: true }),
               },
             });
           }
@@ -4514,7 +7511,7 @@ export function createApp(options = {}) {
               .get(p.productId);
             return {
               ...p,
-              features: listFeatures(p.productId),
+              features: listFeatures(p.productId, { acknowledgements: true }),
               installationsTotal: Number(counts.total ?? 0),
               revoked: Number(counts.revoked ?? 0),
             };
@@ -4608,10 +7605,26 @@ export function createApp(options = {}) {
           productId: body.productId,
           detail: { features: features.map((f) => f.key), actor: auth.actor },
         });
+        // Rozcestník (1.20.17): nový projekt dostane hned skrytý
+        // návrh karty, bez restartu a bez nového nasazení.
+        // Veřejně se ukáže až po doplnění odkazu a zapnutí
+        // viditelnosti v sekci Rozcestník projektů.
+        let directoryEntry = null;
+        for (const entry of ensureDirectoryEntriesForProducts(db, nowIso)) {
+          audit("directory_entry_created", {
+            productId: entry.productId ?? null,
+            detail: { actor: auth.actor, slug: entry.slug,
+              auto: true, visibility: entry.visibility },
+          });
+          if (entry.productId === body.productId) {
+            directoryEntry = getDirectoryEntry(db, entry.slug);
+          }
+        }
         const product = getProduct(body.productId);
         return sendJson(res, 201, {
           ok: true,
           product: { ...product, features: listFeatures(product.productId) },
+          directoryEntry,
         });
       }
 
@@ -4735,6 +7748,81 @@ export function createApp(options = {}) {
         });
       }
 
+      // Potvrzeni "vim o tom" (1.20.24): jen neomezeny
+      // admin clovek prihlaseny v Controlu. Agent pres API
+      // (ani plny pristup Sofie) potvrzeni nikdy nevytvori,
+      // aby upozorneni neslo zhasnout bez Jiriho ruky.
+      if (
+        method === "POST" &&
+        seg.length === 7 &&
+        seg[2] === "products" &&
+        seg[4] === "features" &&
+        seg[6] === "acknowledge"
+      ) {
+        const body = await readBody(req).catch(() => ({}));
+        if (auth.kind === "agent") {
+          return fail(res, 403, "acknowledgement_human_only", {
+            message: "Potvrzení citlivé funkce dělá jen neomezený administrátor v Controlu, ne agent přes API.",
+          });
+        }
+        if (auth.projectScope !== "all") {
+          return fail(res, 403, "acknowledgement_unlimited_only", {
+            message: "Potvrzení citlivé funkce dělá jen neomezený administrátor.",
+          });
+        }
+        const product = getProduct(seg[3]);
+        if (!product) return fail(res, 404, "unknown_product");
+        const feature = db
+          .prepare("SELECT * FROM features WHERE product_id = ? AND key = ?")
+          .get(seg[3], seg[5]);
+        if (!feature) return fail(res, 404, "unknown_feature");
+        if (!(feature.sensitive && feature.enabled && !feature.default_enabled)) {
+          return fail(res, 409, "not_attention_feature", {
+            message: "Potvrdit jde jen citlivá funkce zapnutá nad výchozí stav.",
+          });
+        }
+        const version = Number(feature.version ?? 1);
+        if (body && body.expectedVersion !== undefined &&
+            body.expectedVersion !== version) {
+          return fail(res, 409, "feature_conflict", {
+            productId: seg[3],
+            feature: listFeatures(seg[3], { acknowledgements: true })
+              .find((f) => f.key === seg[5]),
+            serverTime: nowIso(),
+          });
+        }
+        const existing = db.prepare(
+          `SELECT * FROM feature_attention_acknowledgements
+            WHERE product_id = ? AND feature_key = ?
+              AND enabled = ? AND feature_version = ?`,
+        ).get(seg[3], seg[5], feature.enabled, version);
+        if (!existing) {
+          const ts = nowIso();
+          db.prepare(
+            `INSERT INTO feature_attention_acknowledgements
+               (product_id, feature_key, enabled, feature_version,
+                acknowledged_by, acknowledged_at)
+             VALUES (?, ?, ?, ?, ?, ?)`,
+          ).run(seg[3], seg[5], feature.enabled, version, auth.actor, ts);
+          audit("feature_attention_acknowledged", {
+            productId: seg[3],
+            featureKey: seg[5],
+            detail: {
+              actor: auth.actor, enabled: Boolean(feature.enabled),
+              featureVersion: version,
+            },
+          });
+        }
+        return sendJson(res, 200, {
+          ok: true,
+          productId: seg[3],
+          alreadyAcknowledged: Boolean(existing),
+          feature: listFeatures(seg[3], { acknowledgements: true })
+            .find((f) => f.key === seg[5]),
+          serverTime: nowIso(),
+        });
+      }
+
       if (
         method === "POST" &&
         seg.length === 6 &&
@@ -4746,6 +7834,18 @@ export function createApp(options = {}) {
           return fail(res, 400, "invalid_enabled");
         }
         if (!requireProjectAccess(res, auth, seg[3])) return;
+        // Klíče Synthesis ID (1.20.19): mění jen neomezený
+        // administrátor přihlášený v Controlu. Agentní token
+        // (i admin:write) a omezený admin účet ne, ani
+        // s potvrzením. Platí pro zapnutí i vypnutí.
+        if (SYNTHESIS_ID_KEYS.includes(seg[5]) &&
+            ((auth.kind === "agent" && !auth.fullAdmin) ||
+             auth.projectScope !== "all")) {
+          return fail(res, 403, "synthesis_id_unlimited_only", {
+            message: "Přepínače Synthesis ID mění jen neomezený " +
+              "administrátor přihlášený v Controlu.",
+          });
+        }
         const product = getProduct(seg[3]);
         if (!product) return fail(res, 404, "unknown_product");
         const feature = db
@@ -4793,14 +7893,16 @@ export function createApp(options = {}) {
           detail: {
             from, to: body.enabled, enabled: body.enabled,
             sensitive: Boolean(feature.sensitive), version: currentVersion + 1,
-            actor: auth.actor,
+            actor: auth.actor, actorKind: auth.kind ?? null,
+            actorScope: auth.projectScope ?? null,
           },
         });
         return sendJson(res, 200, {
           ok: true,
           productId: seg[3],
           features: featuresMap(seg[3]),
-          feature: listFeatures(seg[3]).find((f) => f.key === seg[5]),
+          feature: listFeatures(seg[3], { acknowledgements: true })
+            .find((f) => f.key === seg[5]),
           serverTime: ts,
         });
       }
@@ -4899,6 +8001,10 @@ export function createApp(options = {}) {
       if (seg[2] === "sam") {
         if (!requireSamProject(res, auth, url)) return;
         const rest = seg.slice(3).join("/");
+        if (auth.kind === "agent" && !auth.fullAdmin && method !== "GET" &&
+            (rest === "users" || rest.startsWith("users/"))) {
+          return agentAccountRoleDeny();
+        }
         // Export statistik do CSV (16. 12. 2026): stejné RBAC
         // jako zobrazení statistik výše (admin session/token +
         // oprávnění k projektu Sama, requireSamProject), zdroj
@@ -5042,6 +8148,10 @@ export function createApp(options = {}) {
           });
         }
         const rest = seg.slice(3).join("/");
+        if (auth.kind === "agent" && !auth.fullAdmin && method !== "GET" &&
+            /^(roles|agreements|training|identity)(\/|$)/.test(rest)) {
+          return agentAccountRoleDeny();
+        }
         const allowed =
           (method === "GET" &&
             (["dashboard", "agreements/pending", "roles", "audit", "comms/rooms", "comms/reports"].includes(rest) ||
@@ -5506,6 +8616,8 @@ export function createApp(options = {}) {
               try { return JSON.parse(r.detail_json || "{}"); }
               catch { return {}; }
             })()),
+            actor: r.actor ?? null,
+            correlationId: r.correlation_id ?? null,
             createdAt: r.created_at,
           })),
         });

@@ -59,11 +59,10 @@ test("nabídka účtu v hlavičce a počet oznámení", () => {
   assert.ok(ADMIN_HTML.includes("function setAccountMenu(open)"));
 });
 
-test("drobečková navigace vč. sekce a globálního nastavení", () => {
+test("drobečková navigace Globální/projekt › sekce › záložka", () => {
   assert.ok(ADMIN_HTML.includes('id="breadcrumbSection"'));
-  assert.ok(ADMIN_HTML.includes('id="breadcrumbSep2"'));
-  assert.ok(ADMIN_HTML.includes("var CATEGORY_LABELS = {"));
-  assert.ok(ADMIN_HTML.includes("CATEGORY_LABELS[currentCategory]"));
-  assert.ok(ADMIN_HTML.includes('"Globální nastavení"'));
+  assert.ok(ADMIN_HTML.includes('id="breadcrumbRoot"'));
+  assert.ok(ADMIN_HTML.includes('id="breadcrumbTab"'));
+  assert.ok(ADMIN_HTML.includes('isGlobalSection(currentSection) ? "Globální"'));
   assert.ok(ADMIN_HTML.includes('aria-label="Drobečková navigace"'));
 });

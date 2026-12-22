@@ -289,6 +289,7 @@ test("dobrovolník: průnik scopes a RBAC, odebraná role zneplatní", async () 
     const vol = await makeToken(f, {
       name: "dobrovolnik-42", subjectType: "volunteer",
       subjectId: "42", subjectEmail: "dobro@example.cz",
+      scopes: ALL_SCOPES.filter((x) => x !== "licences:read"),
     });
     const token = vol.agentTokenValue;
     const me = await req(f.base, "/v1/agent/me", { bearer: token });
@@ -449,6 +450,7 @@ test("schránka zpráv: opt-in, doručení, přečtení, odpověď, uzavření",
     const vol = await makeToken(f, {
       name: "dobrovolnik-42", subjectType: "volunteer",
       subjectId: "42", subjectEmail: "dobro@example.cz",
+      scopes: ALL_SCOPES.filter((x) => x !== "licences:read"),
     });
     // Bez opt-inu zpráva neodejde.
     const denied = await req(f.base, "/v1/agent/messages", {
@@ -499,6 +501,7 @@ test("schránka zpráv: opt-in, doručení, přečtení, odpověď, uzavření",
     const other = await makeToken(f, {
       name: "dobrovolnik-43", subjectType: "volunteer",
       subjectId: "43", subjectEmail: "jiny@example.cz",
+      scopes: ALL_SCOPES.filter((x) => x !== "licences:read"),
     });
     assert.equal((await req(f.base, `/v1/agent/messages/${id}/read`,
       { method: "POST", bearer: other.agentTokenValue,

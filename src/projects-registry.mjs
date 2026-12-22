@@ -67,6 +67,28 @@ const MINIHY_GAMES = [
   ["velkymaly", "Velký a malý", "Veľký a malý"],
 ];
 
+
+// Klíče Synthesis ID (1.20.19, vlna SYN-VLNA-2026-12-01):
+// stejné tři klíče pro Minihry, Matematiku i Sama. Backend
+// Sama čte přepínače per projekt (BEZPECNE_SE_SAMEM /
+// SAMOVY_MINIHY / MATEMATIKA_SE_SAMEM) a chybějící klíč
+// znamená vypnuto, takže bez klíče u Sama by globální
+// zapnutí nikdy nenastalo. Všechny citlivé, výchozí
+// vypnuté (fail-closed); zapíná jen neomezený administrátor
+// v Controlu, agentní token je měnit nesmí (server.mjs).
+export const SYNTHESIS_ID_FEATURES = [
+  f("synthesisId", "Synthesis ID — společný účet", "Synthesis ID — spoločný účet",
+    "Citlivé: společný rodičovský účet projektů se Samem (přihlášení /api/v1/id/*). Výchozí vypnuto; zapnutí až v pilotu po jednom, jen neomezený administrátor.",
+    "Citlivé: spoločný rodičovský účet projektov so Samom (prihlásenie /api/v1/id/*). Predvolene vypnuté; zapnutie až v pilote po jednom, len neobmedzený administrátor.", false, true),
+  f("synthesisIdProfiles", "Synthesis ID — sdílené profily a nastavení", "Synthesis ID — zdieľané profily a nastavenia",
+    "Citlivé: sdílené dětské profily a společné nastavení rodiny napříč projekty se Samem. Adresa a vlastní situace zůstávají jen v Bezpečně se Samem, PIN/hesla/tokeny se nikdy nesynchronizují. Výchozí vypnuto.",
+    "Citlivé: zdieľané detské profily a spoločné nastavenia rodiny naprieč projektmi so Samom. Adresa a vlastná situácia zostávajú len v Bezpečne so Samom, PIN/heslá/tokeny sa nikdy nesynchronizujú. Predvolene vypnuté.", false, true),
+  f("crossAppUnlock", "Synthesis ID — odemykání napříč aplikacemi", "Synthesis ID — odomykanie naprieč aplikáciami",
+    "Citlivé: odemčení tematické minihry pokrokem v Matematice se Samem, jen agregát bez surového pokroku a jen se souhlasem rodiče s propojením. Výchozí vypnuto.",
+    "Citlivé: odomknutie tematickej minihry pokrokom v Matematike so Samom, len agregát bez surového pokroku a len so súhlasom rodiča s prepojením. Predvolene vypnuté.", false, true),
+];
+export const SYNTHESIS_ID_KEYS = SYNTHESIS_ID_FEATURES.map((x) => x.key);
+
 export const PREPARED_PROJECTS = [
   {
     productId: "MATEMATIKA_SE_SAMEM",
@@ -104,6 +126,7 @@ export const PREPARED_PROJECTS = [
       f("registration", "Registrace účtu rodiče", "Registrácia účtu rodiča",
         "Citlivé: zakládání účtů rodičů (Synthesis ID). Výchozí vypnuto do rozhodnutí o licencích.",
         "Citlivé: zakladanie účtov rodičov (Synthesis ID). Predvolene vypnuté do rozhodnutia o licenciách.", false, true),
+      ...SYNTHESIS_ID_FEATURES,
     ],
   },
   {
@@ -145,6 +168,7 @@ export const PREPARED_PROJECTS = [
       f("registration", "Registrace účtu rodiče", "Registrácia účtu rodiča",
         "Citlivé: zakládání účtů rodičů (Synthesis ID). Výchozí vypnuto do schválené etapy.",
         "Citlivé: zakladanie účtov rodičov (Synthesis ID). Predvolene vypnuté do schválenej etapy.", false, true),
+      ...SYNTHESIS_ID_FEATURES,
     ],
   },
 ];

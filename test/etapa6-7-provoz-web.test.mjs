@@ -27,7 +27,7 @@ const SAM = "BEZPECNE_SE_SAMEM";
 
 test("etapa 6 UI: provoz, stav služeb s časem kontroly, diagnostika, bezpečnostní přehled", () => {
   for (const text of [
-    'data-category="provoz"',
+    'data-section-link="provoz-audit"', 'data-tab-link="stav"',
     'data-section="provoz"',
     "Provoz a stav služeb",
     "Poslední kontrola:",
@@ -54,7 +54,7 @@ test("etapa 6 UI: provoz, stav služeb s časem kontroly, diagnostika, bezpečno
 
 test("etapa 7 UI: přehled webu, seznam stránek, SEO, čtyřoči právních textů", () => {
   for (const text of [
-    'data-category="web"',
+    'data-section-link="obsah"', 'data-tab-link="stranky"',
     'data-section="web"',
     "Přehled webu — Bezpečně se Samem",
     "Přehled webu místo pouhého rozcestníku",
@@ -209,11 +209,13 @@ test("etapa 6 API: stav jako status stránka, whitelist, RBAC, chyby bez osobní
     assert.ok(ops.json.checkedAt);
     assert.ok(ops.json.services.every((x) => x.checkedAt === ops.json.checkedAt));
     assert.match(ops.json.summary.text, /Některé služby mají potíže \(5 z 6 běží\)/);
-    // Stejné kontroly jako status stránka, APK sdílí /check/api.
+    // Stejné kontroly jako status stránka, APK sdílí /check/api;
+    // Control se od 1.20.14 kontroluje interně (hairpin).
     assert.deepEqual([...seenChecks].sort(), [
-      "/check/api", "/check/api", "/check/app", "/check/control",
+      "/check/api", "/check/api", "/check/app",
       "/check/mail", "/check/web",
     ]);
+    assert.equal(ops.json.services[4].version, "1.20.27");
     // Whitelist: nic z cizích polí odpovědí ven nejde.
     const raw = JSON.stringify(ops.json);
     assert.ok(!raw.includes("nesmi-ven"));
@@ -286,9 +288,15 @@ test("etapa 6 API: nedostupný zdroj stavu = neověřeno, ne falešný výpadek"
     const ops = await req(base, "/v1/admin/operations",
       { token: "testovaci-admin-token-etapa67b" });
     assert.equal(ops.status, 200, JSON.stringify(ops.json));
-    assert.ok(ops.json.services.every((x) => x.state === "unknown"));
+    // Control zná sám sebe interně i bez veřejného statusu;
+    // ostatní poctivě neověřené, ne falešný výpadek.
+    const byId = Object.fromEntries(
+      ops.json.services.map((x) => [x.id, x]));
+    assert.equal(byId.control.state, "ok");
+    assert.equal(byId.control.version, "1.20.27");
+    assert.ok(ops.json.services.filter((x) => x.id !== "control")
+      .every((x) => x.state === "unknown" && x.version === null));
     assert.match(ops.json.summary.text, /nepodařilo ověřit/);
-    assert.ok(ops.json.services.every((x) => x.version === null));
   } finally {
     await app.close();
   }

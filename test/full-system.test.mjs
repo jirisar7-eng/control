@@ -33,17 +33,20 @@ async function req(base, path, { method = "GET", body, token = ADMIN } = {}) {
   return { status: res.status, json: await res.json().catch(() => null) };
 }
 
-test("UI: levá navigace 9 sekcí, hledání/filtry, potvrzení, přístupnost", () => {
+test("UI: pevné menu Globální+Projekt, hledání/filtry, potvrzení, přístupnost", () => {
   const sections = [
-    ["prehled", "Nástěnka"], ["prepinace", "Funkce a přepínače"], ["licence", "Licence a instalace"],
-    ["dobrovolnici", "Dobrovolníci"], ["uzivatele", "Uživatelé a role"],
-    ["tickety", "Podpora: tickety a podněty"], ["statistiky", "Statistiky"],
-    ["bezpecnost", "Bezpečnost a audit"], ["nastaveni", "Nastavení systému"],
+    ["prehled", "Přehled"], ["projekty", "Projekty"], ["agenti", "Agenti a konektory"],
+    ["provoz-audit", "Provoz a audit"], ["nastaveni", "Nastavení"],
+    ["nastenka", "Nástěnka projektu"], ["obsah", "Obsah"], ["lide", "Lidé a role"],
+    ["podpora", "Podpora"], ["moduly", "Moduly"], ["integrace", "Integrace a bezpečnost"],
   ];
   for (const [key, label] of sections) {
-    assert.ok(ADMIN_HTML.includes(`data-category="${key}"`), key);
-    assert.ok(ADMIN_HTML.includes(`>${label}</button>`), label);
-    assert.ok(ADMIN_HTML.includes(`data-section="${key}"`), `sekce ${key}`);
+    assert.ok(ADMIN_HTML.includes(`data-section-link="${key}"`), key);
+    assert.ok(ADMIN_HTML.includes(label), label);
+  }
+  for (const panel of ["prehled", "prepinace", "licence", "dobrovolnici",
+    "uzivatele", "tickety", "statistiky", "bezpecnost", "nastaveni"]) {
+    assert.ok(ADMIN_HTML.includes(`data-section="${panel}"`), `panel ${panel}`);
   }
   assert.ok(ADMIN_HTML.includes('class="sidebar"'));
   assert.ok(ADMIN_HTML.includes('class="skip"'));
