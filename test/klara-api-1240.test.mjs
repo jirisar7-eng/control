@@ -12,7 +12,7 @@ const PW = "testovaci-heslo-klara-api";
 const SAM = "BEZPECNE_SE_SAMEM";
 
 test("role Druhá kolegyně: má vše, nemůže vše", () => {
-  assert.equal(VERSION, "1.20.41");
+  assert.equal(VERSION, "1.20.42");
   const role = agentRoleById("druha-kolegyne");
   assert.equal(role.label, "Druhá kolegyně");
   assert.equal(role.allProjects, true);
@@ -20,7 +20,7 @@ test("role Druhá kolegyně: má vše, nemůže vše", () => {
     "control:read", "licences:read", "support:read",
     "content:read", "audit:read", "help:read",
     "messages:read", "messages:write", "content:write",
-    "support:write"]);
+    "support:write", "mail:read", "mail:send"]);
   for (const forbidden of ["admin:write", "projects:write",
     "features:write", "licences:write", "operations:write"]) {
     assert.ok(!role.scopes.includes(forbidden), forbidden);
