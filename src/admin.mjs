@@ -1063,7 +1063,7 @@ ${THEME_HEAD_SCRIPT}
 </header>
 <section class="panel" aria-label="Přihlášení">
   <h2>Přihlášení</h2>
-  <form id="loginForm" method="post" action="v1/admin/login">
+  <form id="loginForm" method="post" action="/v1/admin/login">
     <div class="field">
       <label for="email">E-mail</label>
       <input id="email" name="email" type="email" autocomplete="username" required>
@@ -1077,13 +1077,13 @@ ${THEME_HEAD_SCRIPT}
   <p id="msg" role="status"></p>
   <p class="muted" style="margin:12px 0 0">Účet vzniká jen pozvánkou správce Controlu (nebo nouzově na serveru). Veřejná registrace není.</p>
 <p style="margin:14px 0 0"><button type="button" class="themebtn" aria-pressed="false">Tmavý vzhled</button></p>
-<p style="margin:14px 0 0">Administrace dobrovolníka: <a href="volunteer">Aplikace</a> · <a href="web-admin">Web</a></p>
+<p style="margin:14px 0 0">Administrace dobrovolníka: <a href="/volunteer">Aplikace</a> · <a href="/web-admin">Web</a></p>
 </section>
 <section class="panel" id="invitePanel" aria-label="Přijetí pozvánky" hidden>
   <h2>Pozvánka do Synthesis Controlu</h2>
   <p id="inviteInfo" role="status" style="font-weight:600">Ověřuji pozvánku…</p>
   <p class="muted">Heslo si nastavujete sami, nikdo jiný ho nezná. Po přijetí se přihlásíte e-mailem a tímto heslem. Pozvánka je jednorázová.</p>
-  <form id="inviteForm" method="post" action="v1/admin/invites/accept">
+  <form id="inviteForm" method="post" action="/v1/admin/invites/accept">
     <div class="field">
       <label for="invitePassword">Nové heslo (aspoň 12 znaků)</label>
       <input id="invitePassword" type="password" autocomplete="new-password" minlength="12" required>
@@ -1099,7 +1099,11 @@ ${THEME_HEAD_SCRIPT}
 </div>
 <script>
 "use strict";
-var base = location.pathname.replace(/\\/admin\\/?$/, "/");
+// Přihlašovací formulář se servíruje na /admin i na /fronta/;
+// base proto musí odebrat obě cesty, jinak by se přihlášení
+// z /fronta/ posílalo na /fronta/v1/admin/login (404).
+var base = location.pathname.replace(/\\/(admin|fronta)\\/?$/, "/");
+var navrat = /\\/fronta\\/?$/.test(location.pathname) ? base + "fronta/" : base + "admin";
 var msg = document.getElementById("msg");
 document.getElementById("loginForm").addEventListener("submit", function (ev) {
   ev.preventDefault();
@@ -1119,7 +1123,7 @@ document.getElementById("loginForm").addEventListener("submit", function (ev) {
     return r.json().catch(function () { return { ok: false }; }).then(function (data) {
       if (r.ok && data.ok) {
         document.getElementById("password").value = "";
-        location.assign(base + "admin");
+        location.assign(navrat);
         return;
       }
       btn.disabled = false;
