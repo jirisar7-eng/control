@@ -373,7 +373,7 @@ test("UI dobrovolníka: štítek, interní komunikace vs. tickety, bez přepína
   assert.ok(ADMIN_HTML.includes('href="volunteer"'));
   assert.ok(ADMIN_HTML.includes('href="web-admin"'));
   assert.ok(ADMIN_HTML.includes("contentScheduled"));
-  assert.ok(LOGIN_HTML.includes('href="web-admin"'));
+  assert.ok(LOGIN_HTML.includes('href="/web-admin"'));
 });
 
 test("přihlášení dobrovolníka: session cookie, CSRF, whitelist, audit bez hesla", async () => {
