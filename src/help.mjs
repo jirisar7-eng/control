@@ -50,8 +50,9 @@ export const HELP_TOPICS = [
       ]},
       { h: "Viditelnost není aktivace", items: [
         "Zapnutí viditelnosti kartu jen ukáže v rozcestníku. Připravený (prepared) projekt tím není aktivovaný: přepínače, licence ani API projektu dál veřejně neexistují a karta nese označení Připravujeme. Aktivace projektu je dál samostatná výslovná akce v detailu projektu.",
-        "Archivovaný projekt se v rozcestníku veřejně neukáže nikdy, i kdyby karta měla viditelnost Veřejná. Veřejná karta musí mít platnou https adresu, jinak ji server odmítne uložit.",
-        "Počáteční karty: Tátova cesta a Bezpečně se Samem veřejné, Matematika se Samem a Samovy minihry skryté s označením Připravujeme, dokud jim správce nedoplní odkaz a viditelnost nezapne.",
+        "Archivovaný projekt se v rozcestníku veřejně neukáže nikdy, i kdyby karta měla viditelnost Veřejná. Adresa karty musí být https na tatovacesta.cz nebo subdoméně, jinak ji server odmítne uložit a ven by nešla ani při ručním zásahu do databáze.",
+        "Nabídka Služby Synthesis na projektech čte /v1/public/projects?view=launcher: navíc veřejné karty bez adresy jako připravované a neklikací a skupinu karty (rodina Sama / Synthesis / další projekty Synthesis, nastavuje se u karty). Bez adresy se karta na stránce /projekty ani v API bez view neukáže; skrytá karta ven nejde nikam.",
+        "Počáteční karty: Tátova cesta a Bezpečně se Samem veřejné, Matematika se Samem a Samovy minihry skryté s označením Připravujeme, dokud jim správce viditelnost nezapne (s odkazem jako běžící, bez odkazu jako připravované v nabídce Služby).",
       ]},
       { h: "Vložení na jiný web (embed)", items: [
         "V záložce Projekty › Veřejný rozcestník je kopírovatelný vkládací úryvek: prázdný prvek a skript /projekty/embed.js. Vložení na konkrétní web musí jednou udělat někdo, kdo tam má přístup; pak už se seznam na tom webu aktualizuje sám z Controlu. Totéž platí pro hlavní doménu i pro každý další web nebo portál, který se na Control napojí později.",
@@ -351,6 +352,20 @@ export const HELP_TOPICS = [
 ];
 
 export const CHANGELOG = [
+  { version: "1.20.27", date: "21. 12. 2026", items: [
+    "Stránka pravidel pro Muse na /muse/info (Jiří 21. 12. 2026 22:58): přesná pravidla a informace pro cizí Muse — čtyři identity, plný přístup Sofie, tvrdé zákazy serveru, citlivé přepínače jen se schvalovacím záznamem, dětská data nikdy, tajemství do trezoru, První zákon a checklist, pořadí vln, NO EVIDENCE = NO CLAIM, brány, licence napříč Synthesis a anonymní licence, stav projektů a capability živě z Controlu. Verze pravidel 2026-12-21.1.",
+    "Stránka není veřejná (Jiří 23:00 a 23:01): přístup jen Jiří, přihlášený tým podle RBAC, držitel platného API klíče a jakýkoliv Muse po vložení platného klíče/tokenu. Bez klíče jen veřejné informace (název Synthesis, veřejný rozcestník, jak klíč získat); aktivační příkaz bez klíče nic neaktivuje ani neodhalí interní pravidla, stav projektů ani operace. Ověření serverem, přístup i odmítnutí v auditu bez hodnoty klíče.",
+    "Strojově čitelně: /muse/info.json, GET /v1/agent/info přes agentní token a GET /v1/project/info přes projektový API klíč, projekty vždy jen v rozsahu přístupu.",
+  ] },
+  { version: "1.20.26", date: "21. 12. 2026", items: [
+    "Živý náhled fronty úkolů Sofie na /fronta: běží, čeká ve frontě, hotovo, zastavené a blokované, čeká na Jiřího, odhad zbývající doby, autor a vykonavatel (Sofie, Kontrolor Karel, Blesk Bára), zdroje živý checklist a Notion s odkazem Otevřít v Notionu.",
+    "Admin může na /fronta měnit prioritu a zadávat nové úkoly; Sofie změny čte přes API a promítne je do checklistu i Notionu.",
+  ] },
+  { version: "1.20.25", date: "21. 12. 2026", items: [
+    "Společná nabídka Služby Synthesis: veřejné API /v1/public/projects?view=launcher navíc vrací veřejné karty bez adresy jako připravované (url: null, status coming_soon, neklikací) a pole skupina (sam = rodina Sama, synthesis = hlavní projekty, ostatni = další projekty Synthesis). Skryté karty ven nejdou ani v launcheru, archivované nikdy; publikování dál jen neomezený administrátor a viditelnost není aktivace.",
+    "Skupina karty se nastavuje v Projekty › Veřejný rozcestník; existující známé karty rodiny Sama a dalších projektů ji při aktualizaci dostaly automaticky, nový projekt padá do Synthesis. Veřejná karta už nemusí mít adresu — bez ní je připravovaná jen pro nabídku Služby, na stránce /projekty a v API bez view se neukáže.",
+    "Veřejné adresy karet i health/version endpointů jen z tatovacesta.cz a subdomén (allowlist, fail-closed): cizí https adresa ven nejde ani při ručním zásahu do databáze a v administraci ji nejde uložit. Cache, ETag a CORS veřejného API beze změny, ETag nově rozlišuje i pohled launcher.",
+  ] },
   { version: "1.20.24", date: "20. 12. 2026", items: [
     "Citlivá funkce zapnutá neomezeným adminem se ve Vyžaduje pozornost vůbec neukazuje — zapnutí adminem je samo schválení (Jiří 20. 12. 2026 20:59). Upozornění zůstává pro zapnutí jinou cestou (agent, omezený účet, systém).",
     "Pro ostatní případy tlačítko „Vím o tom“: potvrzení jen neomezený admin člověk v Controlu, platí pro konkrétní projekt, funkci, stav a verzi přepínače; po změně přepínače upozornění svítí znovu. Potvrzené položky se nepočítají na Přehledu, v oznámeních ani v odznaku spodního menu a zůstávají dohledatelné v seznamu i auditu.",
