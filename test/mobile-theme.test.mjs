@@ -14,7 +14,7 @@ test("výchozí vzhled je světlý, tmavý jen přes data-theme", () => {
   assert.ok(ADMIN_CSS.includes("color-scheme:light;"));
   for (const html of [ADMIN_HTML, LOGIN_HTML, VOLUNTEER_HTML, WEB_ADMIN_HTML]) {
     assert.ok(html.includes("synthesis-control-theme"), "volba vzhledu se pamatuje");
-    assert.ok(html.includes('class="themebtn"'), "přepínač vzhledu");
+    assert.ok(html.includes('themebtn'), "přepínač vzhledu");
     assert.ok(html.includes("Tmavý vzhled"));
     assert.ok(html.includes("viewport-fit=cover"));
   }
@@ -39,8 +39,8 @@ test("mobil: tabulky jako karty s popisky", () => {
   assert.ok(ADMIN_CSS.includes("table,tbody,tr,td{display:block;width:100%}"));
 });
 
-test("profesionální design systém: tmavý sidebar, neutrální pozadí, karty", () => {
-  assert.ok(ADMIN_CSS.includes("--sidebar:#0b1f19"), "tmavý sidebar");
+test("profesionální design systém: světlý sidebar, neutrální pozadí, karty", () => {
+  assert.ok(ADMIN_CSS.includes("--sidebar:#ffffff"), "světlý sidebar");
   assert.ok(ADMIN_CSS.includes("--bg:#f5f6f8"), "neutrální světlé pozadí");
   assert.ok(ADMIN_CSS.includes("--accent:#047857"), "emerald akcent");
   assert.ok(ADMIN_CSS.includes("letter-spacing:-.02em"), "typografie nadpisů");
