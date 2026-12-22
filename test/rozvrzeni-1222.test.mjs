@@ -8,9 +8,9 @@ import { VERSION } from "../src/server.mjs";
 import { CHANGELOG } from "../src/help.mjs";
 
 test("verze 1.20.22", () => {
-  assert.equal(VERSION, "1.20.32");
-  assert.match(ADMIN_HTML, /Administrace · 1\.20\.25/);
-  assert.equal(CHANGELOG[0].version, "1.20.32");
+  assert.equal(VERSION, "1.20.35");
+  assert.match(ADMIN_HTML, /Administrace · 1\.20\.35/);
+  assert.equal(CHANGELOG[0].version, "1.20.35");
 });
 
 test("stihla lista: jeden radek, ikony, drobny text pod ni", () => {
@@ -46,7 +46,7 @@ test("menu bez projektu nepise 'tento projekt nema'", () => {
     /else if \(!isGlobalSection\(sec\) && !inProject\) grey = true/);
 });
 
-test("zalozky jen v levem menu, nahore se neopakuji", () => {
-  assert.match(ADMIN_HTML, /zalozky jsou jen v levem menu/);
+test("zalozky jedine podmenu, bocni menu jen sekce", () => {
+  assert.match(ADMIN_HTML, /jediné/);
   assert.match(ADMIN_HTML, /id="sectionTabs"/);
 });
