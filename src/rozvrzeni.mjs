@@ -57,7 +57,7 @@ export const MAIN_MENU = [
     { id: "backend", label: "Nastavení backendu", panel: "nastaveni", samOnly: true },
     { id: "muj-ucet", label: "Můj účet", panel: "nastaveni" },
     { id: "napoveda", label: "Nápověda", panel: "napoveda" },
-    { id: "brana-projektu", label: "Brána projektů", panel: "pripravujeme", planned: true, description: "Etapa 2 přímého napojení: Control jako jediná brána, projekty přes API, Sofie mluví jen s Controlem a VPS zůstává na nasazení." },
+    { id: "brana-projektu", label: "Brána projektů", panel: "brana", description: "Etapa 2 přímého napojení, první balíček (1.20.36): čtecí/zjišťovací brána a provozní centrum. Control jako jediná brána, projekty přes API, Sofie mluví jen s Controlem a VPS zůstává na nasazení. Brána sama nic nezapisuje, neaktivuje ani nenasazuje." },
   ] },
 ];
 export const GLOBAL_MENU = MAIN_MENU;
@@ -329,7 +329,7 @@ export const FUTURE_FEATURES = [
   { id: "razitka-id-karty", label: "Razítka a ID karty", section: "lide", tab: "id-karty-razitka", status: "planned" },
   { id: "adresar-kolegu", label: "Adresář kolegů", section: "lide", tab: "kolegove", status: "planned" },
   { id: "registrace-dobrovolniku", label: "Registrace dobrovolníků", section: "lide", tab: "dobrovolnici", status: "existing" },
-  { id: "etapa2-brana", label: "Etapa 2 — brána projektů", section: "provoz", tab: "brana-projektu", status: "planned" },
+  { id: "etapa2-brana", label: "Etapa 2 — brána projektů", section: "provoz", tab: "brana-projektu", status: "existing" },
 ];
 export function futureFeaturePlacement(id) {
   const f = FUTURE_FEATURES.find((x) => x.id === id) || null;
