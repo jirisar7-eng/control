@@ -13,8 +13,8 @@ import { ADMIN_HTML } from "../src/admin.mjs";
 import { VERSION } from "../src/server.mjs";
 
 test("verze 1.20.22", () => {
-  assert.equal(VERSION, "1.20.37");
-  assert.match(ADMIN_HTML, /1\.20\.37/);
+  assert.equal(VERSION, "1.20.40");
+  assert.match(ADMIN_HTML, /1\.20\.38/);
 });
 
 test("pevné menu: Globální + Projekt přesně podle schválení", () => {
@@ -33,16 +33,18 @@ test("pevné menu: Globální + Projekt přesně podle schválení", () => {
 
 test("záložky sloučených témat podle inventury, nic nechybí", () => {
   const tabs = (menu, id) => menu.find((s) => s.id === id).tabs.map((t) => t.label);
+  // 1.20.39: duplicitní záložky sloučené, co projekt nemá,
+  // se nezobrazuje vůbec (viz projekty-prehledne-1239).
   assert.deepEqual(tabs(GLOBAL_MENU, "obsah"),
-    ["Stránky webu", "Obsah aplikace", "Menu webu", "Přesměrování", "Média"]);
+    ["Stránky webu", "Obsah aplikace a média", "Menu webu", "Přesměrování"]);
   assert.deepEqual(tabs(GLOBAL_MENU, "lide"),
-    ["Dobrovolníci", "Uživatelé", "Agenti a konektory", "Licence", "Instalace", "API klíče", "Admin účty", "Synthesis ID", "ID karty a razítka", "Adresář kolegů"]);
+    ["Dobrovolníci", "Uživatelé", "Agenti a konektory", "Licence a instalace", "API klíče", "Admin účty", "Připravujeme"]);
   assert.deepEqual(tabs(GLOBAL_MENU, "provoz"),
-    ["Stav služeb", "Bezpečnost", "Audit", "Nastavení", "Nastavení backendu", "Můj účet", "Nápověda", "Brána projektů"]);
+    ["Stav", "Bezpečnost a audit", "Nastavení", "Nápověda"]);
   assert.deepEqual(tabs(GLOBAL_MENU, "projekty"),
-    ["Všechny projekty", "Vybraný projekt", "Přepínače funkcí", "Statistiky", "Veřejný rozcestník"]);
+    ["Všechny projekty", "Projekt", "Přepínače funkcí", "Statistiky", "Veřejný rozcestník"]);
   assert.deepEqual(tabs(GLOBAL_MENU, "podpora"),
-    ["Tickety", "Podněty", "Šablony odpovědí", "Zprávy a podání"]);
+    ["Tickety a podněty"]);
   // panely v HTML pro každou záložku
   for (const id of ["globalOverview", "projectsHome", "directoryBox",
     "agentTokensBox", "operationsBox", "securityBox", "settingsBox",
