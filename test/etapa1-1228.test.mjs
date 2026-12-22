@@ -1,4 +1,4 @@
-/** Etapa 1 přímého napojení Sofie 1.20.28 (Jiří schválil
+/** Etapa 1 přímého napojení Sofie 1.20.29 (Jiří schválil
  * 21. 12. 2026 22:55): registrace chybějících projektů jako
  * prepared/hidden, capability manifest per projekt a OpenAPI
  * kontrakt /v1 za klíčem. */
@@ -73,8 +73,8 @@ async function agentToken(base, sup, body) {
 }
 
 test("prepared založení přes admin: skrytý, veřejně neexistuje, aktivace funguje", async () => {
-  assert.equal(VERSION, "1.20.28");
-  assert.equal(CHANGELOG[0].version, "1.20.28");
+  assert.equal(VERSION, "1.20.29");
+  assert.equal(CHANGELOG[0].version, "1.20.29");
   const { app, base } = await start();
   try {
     const sup = await login(base, SUPER);
@@ -351,7 +351,7 @@ test("OpenAPI za klíčem, validní, inventura rout ze server.mjs", async () => 
       { cookie: sup.cookie });
     assert.equal(doc.status, 200);
     assert.equal(doc.json.openapi, "3.1.0");
-    assert.equal(doc.json.info.version, "1.20.28");
+    assert.equal(doc.json.info.version, "1.20.29");
     const paths = Object.keys(doc.json.paths);
     assert.ok(paths.length >= 60, `paths: ${paths.length}`);
     assert.ok(paths.every((p) => p.startsWith("/v1/")));
