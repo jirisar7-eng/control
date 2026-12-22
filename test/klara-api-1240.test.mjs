@@ -1,4 +1,4 @@
-/** Druhá kolegyně + zakládání kolegů přes API 1.20.40
+/** Druhá kolegyně + zakládání kolegů přes API 1.20.41
  * (Jiří 22. 12. 2026 21:22): Hlavní AI zakládá osoby,
  * licence a tokeny kolegů; hodnota tokenu právě jednou
  * jen jí, audit/idempotence redigované. Testovací hodnoty. */
@@ -12,7 +12,7 @@ const PW = "testovaci-heslo-klara-api";
 const SAM = "BEZPECNE_SE_SAMEM";
 
 test("role Druhá kolegyně: má vše, nemůže vše", () => {
-  assert.equal(VERSION, "1.20.40");
+  assert.equal(VERSION, "1.20.41");
   const role = agentRoleById("druha-kolegyne");
   assert.equal(role.label, "Druhá kolegyně");
   assert.equal(role.allProjects, true);
