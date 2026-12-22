@@ -59,8 +59,8 @@ async function makeToken(base, s, scopes, name = "sofie") {
 }
 
 test("verze, režimy a menu", () => {
-  assert.equal(VERSION, "1.20.37");
-  assert.equal(CHANGELOG[0].version, "1.20.37");
+  assert.equal(VERSION, "1.20.40");
+  assert.equal(CHANGELOG[0].version, "1.20.40");
   assert.equal(layoutMode(320), "mobile");
   assert.equal(layoutMode(599), "mobile");
   assert.equal(layoutMode(600), "tablet");
@@ -87,14 +87,14 @@ test("plný API přístup Sofie: legacy admin:write = všechny scopes", async ()
     assert.equal(me.json.adminScopes.length, 6);
     assert.equal(me.json.projectScope, "all");
     // Správa tokenů přes API (dřív hard-deny) teď pro plný přístup jde,
-    // hodnota nového tokenu se ale přes API nikdy nevrátí.
+    // hodnota se právě jednou vrátí jen Hlavní AI (1.20.40).
     const created = await req(base, "/v1/agent/admin/agent-tokens", {
       method: "POST", bearer: tok.agentTokenValue, headers: idem(),
       body: { personName: "Testovací Osoba", name: "pomocnik-test", subjectType: "agent",
         scopes: ["control:read"], allProjects: true },
     });
     assert.equal(created.status, 201, JSON.stringify(created.json));
-    assert.equal(created.json.agentTokenValue, "[redacted]");
+    assert.match(created.json.agentTokenValue, /^syn_agent_/);
     // Rozcestník a účty čtení přes API.
     const dir = await req(base, "/v1/agent/admin/project-directory",
       { bearer: tok.agentTokenValue });
