@@ -63,7 +63,7 @@ test("nápověda: sekce, hledání, témata, changelog, předvolby", () => {
   const all = JSON.stringify(HELP_TOPICS);
   assert.ok(all.includes("připravované"), "backlog označený");
   assert.ok(!/syn_(prod|test)_/.test(all), "žádné hodnoty klíčů v nápovědě");
-  assert.equal(CHANGELOG[0].version, "1.20.29");
+  assert.equal(CHANGELOG[0].version, "1.20.30");
 });
 
 test("příkazová paleta: projekty, sekce, akce, nápověda, zkratky", () => {
