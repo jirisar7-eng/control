@@ -431,6 +431,9 @@ export const HELP_TOPICS = [
 ];
 
 export const CHANGELOG = [
+  { version: "1.20.37", date: "22. 12. 2026", items: [
+    "Piktos napojený na Synthesis (Jiří 22. 12. 2026 19:11): projekt PIKTOS dál prepared/hidden, seed doplní přepínače synthesisId, syncCustomCards, sharedProfiles a statistics (citlivé, výchozí vypnuté) a feedback (výchozí vypnutý); existující stav se nikdy nepřepíše a veřejné API připravený projekt dál odmítá. Karta rozcestníku slug piktos, skupina sam, skrytá do rozhodnutí majitele, s adresou a versionUrl. CORS povoluje origin https://piktos.tatovacesta.cz vedle env seznamu. Aktivace, projektový klíč a synchronizace dál brány majitele a právní revize.",
+  ] },
   { version: "1.20.36", date: "22. 12. 2026", items: [
     "Etapa 2 přímého napojení Sofie, první balíček — čtecí/zjišťovací brána a provozní centrum (Jiří schválil etapu 2 22. 12. 2026 13:56): Control je jediná brána, projekty přes API, Sofie mluví jen s Controlem a VPS zůstává jen na nasazení. Nové jen čtecí endpointy GET /v1/agent/gateway (discovery: co brána umí a neumí), GET /v1/agent/gateway/projects (projekty v rozsahu tokenu, stav, karta rozcestníku, capability souhrn), GET /v1/agent/gateway/projects/{productId} (detail: capability manifest, přepínače, licence souhrn jen se scopem licences:read, služby projektu) a GET /v1/agent/gateway/health (stav služeb ekosystému z registru a živých kontrol). Vše se scopem control:read a projektovou izolací tokenu, prepared/hidden pravdivě, žádná dětská data ani tajemství, každé čtení v auditu s korelačním ID v odpovědi.",
     "Provozní centrum v administraci: záložka Provoz › Brána projektů místo placeholderu připravujeme — přehled projektů a capability, stav služeb a pravdivý seznam, co brána umí a neumí (GET /v1/admin/gateway podle RBAC účtu, jen čtení). Brána v tomhle balíčku nic nezapisuje, neaktivuje, nepublikuje ani nenasazuje; zápisové operace přijdou až dalším balíčkem po schválení konkrétní verze.",

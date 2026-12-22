@@ -20,9 +20,9 @@ const SAM = "BEZPECNE_SE_SAMEM";
 const PERSON = "Tajná Osoba";
 
 test("jméno konektoru automaticky, neveřejné jméno validace", () => {
-  assert.equal(VERSION, "1.20.36");
+  assert.equal(VERSION, "1.20.37");
   assert.equal(MUSE_RULES_VERSION, "2026-12-22.7");
-  assert.equal(CHANGELOG[0].version, "1.20.36");
+  assert.equal(CHANGELOG[0].version, "1.20.37");
   assert.equal(generateConnectorName({
     role: "clen-obsah", projectIds: [SAM],
     clientLabel: "Muse", taken: new Set(),

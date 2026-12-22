@@ -75,7 +75,7 @@ let seq = 0;
 const idem = () => ({ "idempotency-key": `test-idem-${++seq}-uctyrole` });
 
 test("politika: accounts.manage a roles.manage jsou never i pro admin:write a schválení", () => {
-  assert.equal(VERSION, "1.20.36");
+  assert.equal(VERSION, "1.20.37");
   const tokenRow = { id: 1, subject_type: "agent",
     project_scope: "all", project_ids_json: "[]",
     scopes_json: JSON.stringify(["control:read", "admin:write"]) };

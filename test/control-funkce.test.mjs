@@ -237,7 +237,7 @@ test("multi-projekt: přehled projektů, druhý projekt, UI výběr a funkce pod
     assert.deepEqual(
       overview.json.projects.map((p) => p.productId).sort(),
       ["BEZPECNE_SE_SAMEM", "DALSI_PROJEKT",
-        "MATEMATIKA_SE_SAMEM", "SAMOVY_MINIHY"],
+        "MATEMATIKA_SE_SAMEM", "PIKTOS", "SAMOVY_MINIHY"],
     );
     // Připravené projekty jsou v přehledu vidět jako prepared.
     assert.equal(overview.json.projects.find(
