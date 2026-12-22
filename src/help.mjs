@@ -36,7 +36,7 @@ export const HELP_TOPICS = [
         "Nikdy neaktivovaný projekt se po obnovení vrátí do stavu připravený, ne aktivní.",
       ]},
       { h: "Nový projekt", items: [
-        "Zakládá jen neomezený administrátor formulářem u výběru projektu. Přepínače funkcí zadejte rovnou při založení.",
+        "Zakládá jen neomezený administrátor formulářem u výběru projektu, výchozí stav je připravený (veřejně neaktivní, karta rozcestníku skrytá). Přepínače funkcí zadejte rovnou při založení. Přes API jde stav zvolit polem status (prepared/active); bez něj zůstává active kvůli kompatibilitě.",
       ]},
     ]},
   { id: "rozcestnik-projektu", group: "Začátek a projekty", related: ["projekty-stavy", "zaciname", "obsah"], title: "Rozcestník projektů bez nového nasazení",
@@ -75,6 +75,22 @@ export const HELP_TOPICS = [
         "Zkontrolujte prostředí klíče, scopes a jestli klíč nebyl zneplatněný.",
         "Připravený projekt heartbeat přijme, ale veřejné přepínače ani licence nevydá, dokud není aktivovaný.",
         "Archivovaný projekt API klíč odmítá, dokud ho správce neobnoví.",
+      ]},
+    ]},
+  { id: "capability-openapi", group: "Projekt a připojení", related: ["api-klice", "pripojeni-api-klic", "projekty-stavy"], title: "Capability manifest a OpenAPI kontrakt",
+    summary: "Co projekt umí přes bránu Sofie a strojový kontrakt API za klíčem.",
+    keywords: "capability manifest schopnosti projektu openapi kontrakt brana sofie operace datove tridy",
+    sections: [
+      { h: "Capability manifest", items: [
+        "Detail projektu ukazuje manifest česky: operace brány (čtení, vyhledávání, obsah, nastavení a přepínače, provozní přehled, nasazení), datové třídy (veřejná, uživatelská metadata, rodinná, dětská, tajemství) a co projekt přijímá (licence, přepínače, obsah, podpora). Každá položka má stav dostupné / připravované / nedostupné / zakázané a poznámku.",
+        "Manifest je popisný a sám nic nepovoluje. Oprávnění dál vynucuje server: scopes agentního tokenu, RBAC admin účtu, scope projektového API klíče a politika konektoru. Dětská data a tajemství přes bránu nikdy; citlivý přepínač jen se schvalovacím záznamem.",
+        "Připravený projekt má všechny operace jen připravované nebo nedostupné a veřejně neexistuje, dokud ho neomezený administrátor výslovně neaktivuje. Archivovaný projekt má vše nedostupné. Úpravu manifestu smí jen neomezený administrátor a ani ta projekt neaktivuje ani nepovolí zakázané datové třídy.",
+        "Strojově: GET /v1/agent/projects/:id/capabilities (agentní token, jen projekty v jeho rozsahu), GET /v1/admin/products/:id/capabilities (admin podle RBAC) a GET /v1/project/capabilities (projektový API klíč, jen vlastní projekt).",
+      ]},
+      { h: "OpenAPI kontrakt", items: [
+        "GET /v1/openapi.json je OpenAPI 3.1 kontrakt celého /v1 (veřejné API, instalace, projektový klíč, agentní konektor, administrace, licence, fronta i info) včetně schémat chyb a bezpečnostních schémat.",
+        "Kontrakt není veřejný, stejně jako pravidla /muse/info: otevře ho přihlášený administrátor, agentní token Sofie nebo projektový API klíč. Odkaz najdete v sekci Integrace u API klíčů a v detailu projektu.",
+        "Nový projekt zakládá jen neomezený administrátor; ve formuláři je výchozí stav připravený (veřejně neaktivní). Přes API volitelné status prepared/active, bez statusu zůstává active kvůli kompatibilitě starších volání.",
       ]},
     ]},
   { id: "api-klice", group: "Projekt a připojení", related: ["pripojeni-api-klic", "bezpecnost-identity", "roadmapa"], title: "API klíče: scopes, rotace a zneplatnění",
@@ -352,6 +368,11 @@ export const HELP_TOPICS = [
 ];
 
 export const CHANGELOG = [
+  { version: "1.20.28", date: "22. 12. 2026", items: [
+    "Etapa 1 přímého napojení Sofie (Jiří schválil 21. 12. 2026 22:55): nový projekt jde založit jako připravený (status prepared) přes administraci i agentní zrcadlo — veřejně neaktivní, karta rozcestníku skrytá, aktivace dál výslovná akce neomezeného administrátora. Bez statusu zůstává dosavadní active kvůli kompatibilitě; formulář nového projektu má výchozí připravený.",
+    "Capability manifest každého projektu: operace brány (čtení, vyhledávání, obsah, nastavení, provoz, nasazení), datové třídy a co projekt přijímá (licence, přepínače, obsah, podpora), čitelně v detailu projektu. Připravený projekt má vše jen připravované/nedostupné, dětská data a tajemství jsou vždy zakázané a citlivý přepínač dál jen se schvalovacím záznamem — manifest sám nic nepovoluje.",
+    "OpenAPI kontrakt /v1/openapi.json (OpenAPI 3.1) pro bránu Sofie, projekty a administraci. Není veřejný: přístup jen přihlášený administrátor, agentní token Sofie nebo projektový API klíč, stejně jako pravidla /muse/info. Odkaz je v sekci Integrace a v detailu projektu.",
+  ] },
   { version: "1.20.27", date: "21. 12. 2026", items: [
     "Stránka pravidel pro Muse na /muse/info (Jiří 21. 12. 2026 22:58): přesná pravidla a informace pro cizí Muse — čtyři identity, plný přístup Sofie, tvrdé zákazy serveru, citlivé přepínače jen se schvalovacím záznamem, dětská data nikdy, tajemství do trezoru, První zákon a checklist, pořadí vln, NO EVIDENCE = NO CLAIM, brány, licence napříč Synthesis a anonymní licence, stav projektů a capability živě z Controlu. Verze pravidel 2026-12-21.1.",
     "Stránka není veřejná (Jiří 23:00 a 23:01): přístup jen Jiří, přihlášený tým podle RBAC, držitel platného API klíče a jakýkoliv Muse po vložení platného klíče/tokenu. Bez klíče jen veřejné informace (název Synthesis, veřejný rozcestník, jak klíč získat); aktivační příkaz bez klíče nic neaktivuje ani neodhalí interní pravidla, stav projektů ani operace. Ověření serverem, přístup i odmítnutí v auditu bez hodnoty klíče.",
