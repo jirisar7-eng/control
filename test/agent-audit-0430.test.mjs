@@ -189,7 +189,7 @@ test("audit: dobrovolník nevidí citlivé přepínače ani metadata klíčů", 
 test("audit: schránka — role jen s opt-inem, příjemce jednoznačný", async () => {
   const f = await fixture();
   try {
-    const sofie = await makeToken(f);
+    const sofie = await makeToken(f, { role: "hlavni-ai" });
     const vol42 = await makeToken(f, {
       name: "dobrovolnik-42", subjectType: "volunteer",
       subjectId: "42", subjectEmail: "dobro@example.cz",
@@ -215,7 +215,9 @@ test("audit: schránka — role jen s opt-inem, příjemce jednoznačný", async
         productId: MAT },
     });
     assert.equal(cross.status, 403);
-    assert.equal(cross.json.rule, "message_project_not_supported");
+    // 1.20.38: ne-hlavní AI první zprávu cizímu příjemci
+    // nezaloží vůbec, odmítne se ještě před projektem.
+    assert.equal(cross.json.rule, "first_message_recipient_forbidden");
     // Zpráva roli moderator: bez opt-inu ji nevidí nikdo.
     const sent = await req(f.base, "/v1/agent/messages", {
       method: "POST", bearer: sofie.agentTokenValue,
@@ -227,7 +229,9 @@ test("audit: schránka — role jen s opt-inem, příjemce jednoznačný", async
     for (const vol of [vol42, vol43]) {
       const inbox = await req(f.base, "/v1/agent/messages",
         { bearer: vol.agentTokenValue });
-      assert.equal(inbox.json.messages.length, 0, inbox.text);
+      // Jen automatické uvítání (1.20.38), zpráva roli ne.
+      assert.equal(inbox.json.messages
+        .filter((m) => m.kind !== "welcome").length, 0, inbox.text);
     }
     assert.equal((await req(f.base, `/v1/agent/messages/${id}/read`,
       { method: "POST", bearer: vol42.agentTokenValue,
@@ -240,10 +244,10 @@ test("audit: schránka — role jen s opt-inem, příjemce jednoznačný", async
     })).status, 200);
     const inbox42 = await req(f.base, "/v1/agent/messages",
       { bearer: vol42.agentTokenValue });
-    assert.equal(inbox42.json.messages.length, 1);
+    assert.equal(inbox42.json.messages.filter((m) => m.kind !== "welcome").length, 1);
     const inbox43 = await req(f.base, "/v1/agent/messages",
       { bearer: vol43.agentTokenValue });
-    assert.equal(inbox43.json.messages.length, 0);
+    assert.equal(inbox43.json.messages.filter((m) => m.kind !== "welcome").length, 0);
     // Odpověď se nepřepisuje, uzavření ani přečtení po
     // uzavření se neopakuje.
     assert.equal((await req(f.base, `/v1/agent/messages/${id}/reply`,
