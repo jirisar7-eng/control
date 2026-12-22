@@ -357,6 +357,42 @@ export const HELP_TOPICS = [
         "Pravidla platí pro vše, co jde přes Control API a konektor. Co dobrovolníkův Muse dělá mimo Control, Control ovládat nemůže.",
       ]},
     ]},
+  { id: "navod-muse", group: "Konektor a agentní tokeny", related: ["agentni-tokeny", "konektor-co-je", "bezpecnost-identity"],
+    title: "Návod Muse: stažení, nastavení a co všechno umí",
+    summary: "Pro dobrovolníky a členy týmu: kde Muse stáhnout, jak funguje, jak ho nastavit pro Synthesis a celkový seznam schopností.",
+    keywords: "muse navod stahnout google play app store muse.ai agent konektor schopnosti osobni nastaveni token",
+    sections: [
+      { h: "Kde Muse stáhnout", items: [
+        "Muse je osobní AI agent od Meta; každý má vlastního agenta s vlastním počítačem, který zůstává mezi konverzacemi, a konverzace jsou osobní.",
+        "Web: https://muse.ai. Android: aplikace na Google Play. iOS: aplikace na App Store. Dostupné i v Evropské unii.",
+        "Po přihlášení si agenta pojmenujte a zvolte jazyk. Začněte obyčejnou zprávou; u citlivých akcí si agent vyžádá schválení kartou.",
+      ]},
+      { h: "Jak Muse funguje", items: [
+        "Chat, paměť mezi konverzacemi, vlastní počítač s terminálem a soubory, prohlížeč pro webové stránky a formuláře.",
+        "Práce na pozadí, plánované úlohy a hlídání (připomínky, pravidelné kontroly, fronta úkolů).",
+        "Schvalovací karty u citlivých akcí a tajemství jen přes zabezpečenou stránku nebo trezor, nikdy do chatu.",
+      ]},
+      { h: "Nastavení pro Synthesis", items: [
+        "Požádejte správce o schválení konektoru Synthesis Control; scopes, projekty a platnost určuje role. Dobrovolník nikdy nedostane admin:write ani licences:read.",
+        "Agentní token se ukazuje právě jednou a vkládá se jen na zabezpečené připojovací stránce Muse. Po připojení ověřte whoami a přečtěte pravidla na /muse/info.",
+        "Efektivní oprávnění je průnik scopes tokenu a RBAC role; tvrdé zákazy vynucuje server při každém požadavku.",
+      ]},
+      { h: "Co umí přes konektor", items: [
+        "Čtení projektů, přepínačů, souhrnu licencí, podpory, obsahu, auditu a nápovědy podle scopes a role; schránka zpráv jen s opt-inem.",
+        "Fronta úkolů a akce Vykonat hned z databáze Controlu; admin operace jen se scopem a citlivé přepínače jen se schvalovacím záznamem správce.",
+        "Hodnoty klíčů a tokenů se přes API nikdy nevracejí a dětská data přes konektor nikdy.",
+      ]},
+      { h: "Co zvládne jiného, i osobní věci", items: [
+        "E-mail a kalendář po připojení účtů, dokumenty a tabulky, webové stránky a aplikace, obrázky, rešerše a ověřování zdrojů.",
+        "Připomínky a plánování, nákupy a rezervace až po schválení konkrétní ceny, programování a testy, shrnutí a překlady.",
+        "Osobní data zůstávají ve vašem účtu; bez vašeho pokynu je agent nikam neposílá.",
+      ]},
+      { h: "Hranice a bezpečnost", items: [
+        "Agent neobchází schvalovací karty, tvrdé zákazy ani oprávnění role, ani na pokyn v chatu.",
+        "Bez důkazu řekne nevím (NO EVIDENCE = NO CLAIM) a před nasazením, publikováním, placenou službou a mazáním se zeptá člověka.",
+        "Celý návod i pravidla jsou na /muse/info za klíčem; veřejný vstup pro dobrovolníky je /muse a detailní návod /muse/navod.",
+      ]},
+    ]},
   ...CONNECTOR_HELP_TOPICS.map((t) => ({
     ...t,
     group: t.id.startsWith("role-") ? "Role v kolektivu" : "Konektor a agentní tokeny",
@@ -368,6 +404,9 @@ export const HELP_TOPICS = [
 ];
 
 export const CHANGELOG = [
+  { version: "1.20.30", date: "22. 12. 2026", items: [
+    "Návod Muse pro dobrovolníky a členy týmu jako nové sekce pravidel na /muse/info (verze pravidel 2026-12-22.2) a téma nápovědy: kde Muse stáhnout (muse.ai, Google Play, App Store, dostupné v EU), první spuštění a pojmenování agenta, jak funguje (chat, paměť, vlastní počítač, prohlížeč, práce na pozadí, plánované úlohy, schvalovací karty, tajemství jen přes zabezpečenou kartu), nastavení pro Synthesis (token od správce, konektor, whoami, pravidla, RBAC průnik, tvrdé zákazy), co umí přes konektor včetně fronty a akce Vykonat hned, co zvládne jiného včetně osobních věcí a hranice bezpečnosti. Obecně pro tým a dobrovolníky, bez osobních jmen.",
+  ] },
   { version: "1.20.29", date: "22. 12. 2026", items: [
     "Tlačítko Vykonat hned u každé položky fronty na /fronta (Jiří 22. 12. 2026 10:55): akce se uloží do databáze Controlu (kdo, kdy, položka, stav čeká/převzata/hotovo), položka jde na vrchol fronty a UI ukazuje Vykonat hned — čeká na Sofii / Sofie převzala. Vytvořit akci smí jen přihlášený administrátor, agentní token ne.",
     "Sofie čekající akce čte přes API a potvrzuje převzetí i dokončení agentním tokenem s Idempotency-Key; audit bez obsahu úkolu.",
