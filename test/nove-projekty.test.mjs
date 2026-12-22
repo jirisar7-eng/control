@@ -73,7 +73,7 @@ async function fixture(dbPath) {
 const close = (app) => new Promise((r) => app.server.close(r));
 
 test("registr: CZ+SK texty, citlivé výchozí vypnuté, žádné licence navíc", () => {
-  assert.deepEqual(PREPARED_PROJECTS.map((p) => p.productId), [MAT, MINI]);
+  assert.deepEqual(PREPARED_PROJECTS.map((p) => p.productId), [MAT, MINI, "PIKTOS"]);
   for (const p of PREPARED_PROJECTS) {
     assert.ok(p.name.cs && p.name.sk && p.description.cs && p.description.sk);
     assert.deepEqual(p.entitlements, []);
@@ -116,7 +116,7 @@ test("resolver: selhání Controlu = citlivé vypnuté, obsah drží výchozí",
       assert.equal(incomplete[f.key], expected, `${p.productId}/${f.key}`);
     }
     const remote = resolveFeatures(p.features, { sync: true, statistics: "ano" });
-    assert.equal(remote.sync, true);
+    if (p.features.some((f) => f.key === "sync")) assert.equal(remote.sync, true);
     assert.equal(remote.statistics, false, "ne-boolean hodnota se nebere jako zapnuto");
   }
 });
