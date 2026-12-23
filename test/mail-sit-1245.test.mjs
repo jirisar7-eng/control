@@ -1,4 +1,4 @@
-/** Mail sit 1.20.45: interni dovecot/postfix hosty zvlast,
+/** Mail sit 1.20.46: interni dovecot/postfix hosty zvlast,
  * TLS pin otisku pro self-signed Mailcow certifikat.
  * Diagnostika 22. 12. 2026: hairpin na verejnou IP
  * timeoutuje, jeden spolecny interni host neexistuje. */
@@ -8,7 +8,7 @@ import { mailConfigFromEnv } from "../src/agent-mail.mjs";
 import { VERSION } from "../src/server.mjs";
 
 test("mail config: oddelene hosty a TLS pin z env", () => {
-  assert.equal(VERSION, "1.20.45");
+  assert.equal(VERSION, "1.20.46");
   const cfg = mailConfigFromEnv({}, {
     CONTROL_MAIL_IMAP_HOST: "dovecot-mailcow",
     CONTROL_MAIL_SMTP_HOST: "postfix-mailcow",
