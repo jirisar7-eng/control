@@ -13,7 +13,7 @@ import { ADMIN_HTML } from "../src/admin.mjs";
 import { VERSION } from "../src/server.mjs";
 
 test("verze 1.20.22", () => {
-  assert.equal(VERSION, "1.20.45");
+  assert.equal(VERSION, "1.20.46");
   assert.match(ADMIN_HTML, /1\.20\.38/);
 });
 
@@ -38,7 +38,7 @@ test("záložky sloučených témat podle inventury, nic nechybí", () => {
   assert.deepEqual(tabs(GLOBAL_MENU, "obsah"),
     ["Stránky webu", "Obsah aplikace a média", "Menu webu", "Přesměrování"]);
   assert.deepEqual(tabs(GLOBAL_MENU, "lide"),
-    ["Dobrovolníci", "Uživatelé", "Agenti a konektory", "Licence a instalace", "API klíče", "Admin účty", "Připravujeme"]);
+    ["Dobrovolníci", "Uživatelé", "Agenti a konektory", "Schránka kolegů", "Licence a instalace", "API klíče", "Admin účty", "Připravujeme"]);
   assert.deepEqual(tabs(GLOBAL_MENU, "provoz"),
     ["Stav", "Bezpečnost a audit", "Nastavení", "Nápověda"]);
   assert.deepEqual(tabs(GLOBAL_MENU, "projekty"),
@@ -109,14 +109,14 @@ test("položky bez oprávnění se nezobrazí", () => {
 test("spodní menu: složení, odznak, aktuální projekt, aktivní", () => {
   const items = bottomNavItems({ projectName: "Bezpečně se Samem", attention: 3 });
   assert.deepEqual(items.map((i) => i.label),
-    ["Přehled", "Projekty", "Lidé", "Obsah", "Více"]);
+    ["Přehled", "Projekty", "Lidé", "Schránka", "Obsah", "Více"]);
   assert.equal(items[0].badge, 3);
   assert.equal(bottomNavActive("prehled"), "prehled");
   assert.equal(bottomNavActive("projekty"), "projekty");
   assert.equal(bottomNavActive("obsah"), "obsah");
   assert.equal(bottomNavActive("lide"), "lide");
   assert.equal(bottomNavActive("provoz"), "menu");
-  for (const id of ["prehled", "projekty", "lide", "obsah", "menu"]) {
+  for (const id of ["prehled", "projekty", "lide", "schranka", "obsah", "menu"]) {
     assert.match(ADMIN_HTML, new RegExp('data-bottom="' + id + '"'), id);
   }
   assert.match(ADMIN_HTML, /<svg viewBox=/); // kreslené SVG, ne emoji
