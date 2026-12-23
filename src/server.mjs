@@ -212,7 +212,7 @@ import {
   verifyPassword,
 } from "./auth.mjs";
 
-export const VERSION = "1.20.45";
+export const VERSION = "1.20.46";
 export const SERVICE = "synthesis-control";
 
 // Statické HTML administrace (admin ~362 kB) se posílá gzipované,
@@ -2838,7 +2838,7 @@ export function createApp(options = {}) {
       res.writeHead(200, { ...klaraHeaders,
         "content-type": "text/html; charset=utf-8",
         "content-length": Buffer.byteLength(html),
-        // connect-src 'self' (1.20.45): bez něj CSP blokovala
+        // connect-src 'self' (1.20.46): bez něj CSP blokovala
         // fetch generování jednorázového odkazu v prohlížeči
         // majitele a tlačítko tiše selhávalo (Jiří 22. 12.
         // 2026 22:40).
@@ -6203,14 +6203,24 @@ export function createApp(options = {}) {
               }
             }
           } else {
+            // Zpráva pro agentní roli (např. druha-kolegyne)
+            // patří tokenům té role stejně jako zpráva na
+            // konkrétní token; bez toho ji Klára neviděla
+            // (23. 12. 2026, zprávy id 6 a 7).
             rows = db.prepare(
               `SELECT * FROM agent_messages
                 WHERE sender_token_id = ? OR recipient_token_id = ?
+                   OR (recipient_token_id IS NULL
+                       AND recipient_subject_id IS NULL
+                       AND recipient_role = ?)
                 ORDER BY id DESC LIMIT ?`,
-            ).all(row.id, row.id, limit);
+            ).all(row.id, row.id, row.role ?? "", limit);
             const ts = nowIso();
             for (const m of rows) {
-              if (Number(m.recipient_token_id) === Number(row.id) &&
+              if ((Number(m.recipient_token_id) === Number(row.id) ||
+                   (m.recipient_token_id == null &&
+                    !m.recipient_subject_id &&
+                    m.recipient_role === row.role)) &&
                   m.status === "new") {
                 db.prepare(
                   `UPDATE agent_messages
@@ -6412,6 +6422,10 @@ export function createApp(options = {}) {
           if (!msg) return agentFail(404, "unknown_message");
           const isRecipient =
             Number(msg.recipient_token_id) === Number(row.id) ||
+            (row.subject_type !== "volunteer" &&
+             msg.recipient_token_id == null &&
+             !msg.recipient_subject_id && msg.recipient_role &&
+             msg.recipient_role === row.role) ||
             (row.subject_type === "volunteer" &&
             (String(msg.recipient_subject_id) === String(row.subject_id) ||
              (!msg.recipient_subject_id && msg.recipient_role &&

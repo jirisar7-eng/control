@@ -85,8 +85,8 @@ const featureRow = (db, productId, key) => db.prepare(
 test("seed: tři klíče u Sama, Miniher i Matematiky, citlivé a vypnuté", async () => {
   const f = await fixture();
   try {
-    assert.equal(VERSION, "1.20.45");
-    assert.equal(CHANGELOG[0].version, "1.20.45");
+    assert.equal(VERSION, "1.20.46");
+    assert.equal(CHANGELOG[0].version, "1.20.46");
     assert.ok(ADMIN_HTML.includes('id="directoryHealthUrl"'));
     assert.ok(ADMIN_HTML.includes('id="directoryVersionUrl"'));
     for (const productId of [SAM, MAT, MINI]) {

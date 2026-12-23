@@ -14,9 +14,9 @@ import { VERSION } from "../src/server.mjs";
 import { CHANGELOG } from "../src/help.mjs";
 
 test("verze 1.20.42 a changelog", () => {
-  assert.equal(VERSION, "1.20.45");
-  assert.equal(CHANGELOG[0].version, "1.20.45");
-  assert.ok(ADMIN_HTML.includes("Administrace · 1.20.45"));
+  assert.equal(VERSION, "1.20.46");
+  assert.equal(CHANGELOG[0].version, "1.20.46");
+  assert.ok(ADMIN_HTML.includes("Administrace · 1.20.46"));
 });
 
 test("záložka Projekt prostě, skupiny karet podle smyslu", () => {
@@ -68,7 +68,7 @@ test("co projekt nemá, se nezobrazuje vůbec (jiný projekt než Sam)", () => {
   assert.deepEqual(obsah.tabs.map((t) => t.id), ["menu", "presmerovani"]);
   const lide = menu.find((s) => s.id === "lide");
   assert.deepEqual(lide.tabs.map((t) => t.id),
-    ["agenti", "licence", "api-klice", "admin-ucty", "pripravujeme"]);
+    ["agenti", "schranka", "licence", "api-klice", "admin-ucty", "pripravujeme"]);
   const projekty = menu.find((s) => s.id === "projekty");
   assert.ok(!projekty.tabs.some((t) => t.id === "statistiky"),
     "Statistiky jen projektu, který je má");

@@ -1,4 +1,4 @@
-/** /muse/Klara 1.20.45: odmítnutí v prohlížeči jako HTML
+/** /muse/Klara 1.20.46: odmítnutí v prohlížeči jako HTML
  * s přihlášením a návratem; API dál JSON. Testovací hodnoty. */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -9,7 +9,7 @@ const PW = "testovaci-heslo-klara-prihlaseni";
 
 test("/muse/Klara: majitel session ano, odmítnutí HTML/JSON",
   async () => {
-    assert.equal(VERSION, "1.20.45");
+    assert.equal(VERSION, "1.20.46");
     const app = createApp({ dbPath: ":memory:" });
     await createOrResetAdminUser(app.db, "majitel@tatovacesta.cz",
       PW, { scryptParams: { N: 4096 } });

@@ -387,7 +387,7 @@ export const ADMIN_CSS = `
     .wrap>header h1{font-size:1.02rem;line-height:1.3}
     .wrap>header .muted{display:none}
     .wrap>header .themebtn{white-space:nowrap;padding:10px 12px}
-    .bottomnav{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:50;
+    .bottomnav{display:grid;grid-template-columns:repeat(6,1fr);position:fixed;left:0;right:0;bottom:0;z-index:50;
       background:var(--surface);border-top:1px solid var(--border);
       box-shadow:0 -8px 24px -16px rgba(16,24,40,.4);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
     .bottomnav button{border:none;background:transparent;border-radius:12px;min-height:60px;padding:8px 2px;
@@ -681,6 +681,14 @@ export const ADMIN_CSS = `
   .copy-status{min-height:1.5em;margin:10px 0 0;font-weight:700;font-size:15px}
   .agent-section .item-card{font-size:15px}
   .agent-section .item-card .meta-line{margin-top:4px;color:var(--text2);overflow-wrap:anywhere}
+  .mailbox-msg{padding:0;overflow:hidden}
+  .mailbox-msg>button{width:100%;text-align:left;background:transparent;border:none;color:var(--text);padding:16px 18px;min-height:56px;font:inherit;cursor:pointer}
+  .mailbox-msg .mailbox-subject{font-weight:700;overflow-wrap:anywhere}
+  .mailbox-msg .mailbox-meta{margin-top:4px;color:var(--muted);font-size:.92rem;overflow-wrap:anywhere}
+  .mailbox-msg .mailbox-status{font-weight:700;color:var(--accent2)}
+  .mailbox-body{border-top:1px solid var(--border);padding:14px 18px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)}
+  .mailbox-body h5{margin:0 0 8px;font-size:.95rem}
+  .navitem.mailbox-nav{font-weight:800;color:var(--accent2);background:var(--accent-soft);border-radius:10px}
   .agent-section.person{border-left-color:var(--accent)}
   .agent-section.person .step{background:var(--accent);color:var(--on-accent)}
   #agentOverviewCards{margin:12px 0 4px}
@@ -1107,7 +1115,7 @@ ${THEME_HEAD_SCRIPT}
   <div class="logo" aria-hidden="true">S</div>
   <div>
     <h1>Synthesis Control</h1>
-    <div class="muted">Administrace projektů Synthesis · verze 1.20.45</div>
+    <div class="muted">Administrace projektů Synthesis · verze 1.20.46</div>
   </div>
 </header>
 <section class="panel" aria-label="Přihlášení">
@@ -1319,7 +1327,7 @@ ${THEME_HEAD_SCRIPT}
     <div class="logo" aria-hidden="true">S</div>
     <div>
       <h1>Synthesis Control</h1>
-      <div class="sub">Administrace · 1.20.45</div>
+      <div class="sub">Administrace · 1.20.46</div>
     </div>
     <button type="button" class="menubtn" id="menuBtn" aria-expanded="false" aria-controls="drawer" aria-label="Otevřít menu sekcí">☰</button>
   </div>
@@ -1337,6 +1345,7 @@ ${MENU_HTML}
   
   <nav class="catnav morenav" aria-label="Více">
     <div class="navgroup-label">Více</div>
+    <button type="button" id="mailboxNavBtn" class="navitem mailbox-nav" data-perm="unrestricted" hidden>✉ Schránka kolegů</button>
     <button type="button" id="searchToggle" class="navitem" aria-label="Hledat v Controlu" aria-expanded="false" aria-controls="globalSearchForm">Hledat v Controlu</button>
     <button type="button" id="notificationsBtn" class="navitem" aria-label="Otevřít centrum oznámení na Přehledu">Oznámení<span class="navbadge" id="notificationsCount" hidden>0</span></button>
     <button type="button" id="helpBtn" class="navitem" aria-label="Otevřít nápovědu">Nápověda</button>
@@ -1729,8 +1738,8 @@ ${MENU_HTML}
 </section>
 
 <section class="panel" id="agentTokensBox" data-section="agenttokeny" hidden>
-  <h2>Agenti a konektory</h2>
-  <p class="muted">Tokeny pro Muse a další agenty. Hodnota tokenu se ukazuje jen jednou při vytvoření; podrobnosti jsou v nápovědě.</p>
+  <h2 id="agentTokensTitle">Agenti a konektory</h2>
+  <p class="muted" id="agentTokensIntro">Tokeny pro Muse a další agenty. Hodnota tokenu se ukazuje jen jednou při vytvoření; podrobnosti jsou v nápovědě.</p>
   <div class="row" id="agentStepButtons" role="group" aria-label="Akce agentů a konektorů">
     <button type="button" class="primary" data-agent-step-btn="create">+ Nový token</button>
     <button type="button" data-agent-step-btn="registrace">Registrovat osobu</button>
@@ -1898,8 +1907,10 @@ ${MENU_HTML}
     <div id="agentApprovalsList"></div>
     </div>
     <div id="agentMailboxPart">
-    <h4>Schránka zpráv pro Muse dobrovolníků</h4>
-    <p class="muted">Uvítací zpráva se zakládá sama při vydání tokenu; zprávy dobrovolníkům posíláte z detailu osoby.</p>
+    <h4>Schránka kolegů</h4>
+    <p class="muted">Zprávy mezi Sofií a kolegyněmi i dobrovolníky. Ťuknutím na zprávu se otevře celé její tělo. Uvítací zpráva se zakládá sama při vydání tokenu; zprávy dobrovolníkům posíláte z detailu osoby.</p>
+    <div id="agentMessagesList"></div>
+    <details class="help"><summary>Opt-in schránky dobrovolníka</summary>
     <form id="agentOptinForm" class="subform">
       <div class="vol-picker" id="agentOptinPicker">
         <div class="field"><label for="agentOptinPickerSearch">Vyberte dobrovolníka ze seznamu</label>
@@ -1913,7 +1924,7 @@ ${MENU_HTML}
       </div>
       <div class="row formactions"><button type="submit" class="primary">Uložit opt-in</button></div>
     </form>
-    <div id="agentMessagesList"></div>
+    </details>
     </div>
   </div>
 </section>
@@ -2441,6 +2452,7 @@ ${MENU_HTML}
   <button type="button" data-bottom="prehled"><span class="pill"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg></span></span><span class="blabel">Přehled</span><span class="bbadge" id="bottomAttentionBadge" hidden>0</span></button>
   <button type="button" data-bottom="projekty"><span class="pill"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg></span></span><span class="blabel">Projekty</span></button>
   <button type="button" data-bottom="lide" aria-label="Lidé a přístupy"><span class="pill"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5S13.9 16 14.5 19"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.6c2 .2 3.5 1.6 4 4.4"/></svg></span></span><span class="blabel">Lidé</span></button>
+  <button type="button" data-bottom="schranka" aria-label="Schránka kolegů"><span class="pill"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></span></span><span class="blabel">Schránka</span></button>
   <button type="button" data-bottom="obsah" aria-label="Obsah"><span class="pill"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 16h6"/></svg></span></span><span class="blabel">Obsah</span></button>
   <button type="button" data-bottom="menu" id="bottomMenuBtn" aria-expanded="false" aria-controls="drawer"><span class="pill"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span></span><span class="blabel">Více</span></button>
 </nav>
@@ -4101,6 +4113,7 @@ function panelsFor(sectionId, tabId) {
     "lide/dobrovolnici": ["volunteersBox"],
     "lide/uzivatele": ["usersBox"],
     "lide/agenti": ["agentTokensBox"],
+    "lide/schranka": ["agentTokensBox"],
     "lide/licence": ["synthesisLicencesBox", "samLicensesBox", "installationsBox"],
     "lide/api-klice": ["apiKeysBox"],
     "lide/admin-ucty": ["settingsBox"],
@@ -4275,7 +4288,9 @@ function renderBottomNav() {
   var total = attentionTotal();
   var badge = document.getElementById("bottomAttentionBadge");
   if (badge) { badge.hidden = !total; badge.textContent = String(total); }
-  var active = ["prehled","projekty","lide","obsah"].indexOf(currentSection) >= 0
+  var active = currentSection === "lide" && currentTab === "schranka"
+    ? "schranka"
+    : ["prehled","projekty","lide","obsah"].indexOf(currentSection) >= 0
     ? currentSection : "menu";
   document.querySelectorAll("[data-bottom]").forEach(function (b) {
     if (b.dataset.bottom === active) b.setAttribute("aria-current", "page");
@@ -4339,6 +4354,29 @@ function showCategory(name, keepHash, tabArg) {
   }
   var unavailable = false;
   var panels = panelsFor(section, tab);
+  // Schránka kolegů (1.20.46): přímý odkaz #lide/schranka
+  // otevře rovnou schránku, záložka Agenti seznam tokenů.
+  var agentTitle = document.getElementById("agentTokensTitle");
+  if (section === "lide" && tab === "schranka") {
+    showAgentStep("schranka");
+    if (agentTitle) agentTitle.textContent = "Schránka kolegů";
+    var stepBtns = document.getElementById("agentStepButtons");
+    if (stepBtns) stepBtns.hidden = true;
+    var agentIntro = document.getElementById("agentTokensIntro");
+    if (agentIntro) agentIntro.hidden = true;
+    setTimeout(function () {
+      var mb = document.getElementById("agentMailboxPart");
+      if (mb && currentSection === "lide" &&
+          currentTab === "schranka") mb.scrollIntoView();
+    }, 500);
+  } else if (section === "lide" && tab === "agenti") {
+    showAgentStep("");
+    if (agentTitle) agentTitle.textContent = "Agenti a konektory";
+    var stepBtns2 = document.getElementById("agentStepButtons");
+    if (stepBtns2) stepBtns2.hidden = false;
+    var agentIntro2 = document.getElementById("agentTokensIntro");
+    if (agentIntro2) agentIntro2.hidden = false;
+  }
   if (tabDef && tabDef.planned) {
     var pt = document.getElementById("plannedTitle");
     var px = document.getElementById("plannedText");
@@ -4496,12 +4534,19 @@ document.querySelectorAll("[data-bottom]").forEach(function (b) {
     if (id === "prehled") { goHome("prehled"); return; }
     if (id === "projekty") { showCategory("projekty", false, "seznam"); window.scrollTo(0, 0); return; }
     if (id === "lide") { showCategory("lide", false, defaultTabOf("lide")); window.scrollTo(0, 0); return; }
+    if (id === "schranka") { showCategory("lide", false, "schranka"); window.scrollTo(0, 0); return; }
     if (id === "obsah") { showCategory("obsah", false, defaultTabOf("obsah")); window.scrollTo(0, 0); return; }
     if (id === "menu") {
       var sb = document.querySelector(".sidebar");
       setDrawer(!(sb && sb.classList.contains("open")));
     }
   });
+});
+var mailboxNavBtn = document.getElementById("mailboxNavBtn");
+if (mailboxNavBtn) mailboxNavBtn.addEventListener("click", function () {
+  showCategory("lide", false, "schranka");
+  setDrawer(false);
+  window.scrollTo(0, 0);
 });
 var unavailableGo = document.getElementById("unavailableGo");
 if (unavailableGo) unavailableGo.addEventListener("click", function () {
@@ -4545,7 +4590,7 @@ function showAgentStep(step) {
   var listSection = document.getElementById("agentTokenListSection");
   document.querySelectorAll("[data-agent-step]").forEach(function (sec) {
     sec.hidden = !step ||
-      sec.dataset.agentStep.split(/\s+/).indexOf(step) < 0;
+      sec.dataset.agentStep.split(/\\s+/).indexOf(step) < 0;
   });
   var policyPart = document.getElementById("agentPolicyPart");
   if (policyPart) policyPart.hidden = step === "schranka";
@@ -8352,18 +8397,48 @@ function loadAgentTokens() {
       box3.appendChild(el("p", "Žádné zprávy ve schránce.", "muted"));
       return;
     }
+    var statusLabels = { new: "nová", delivered: "doručená",
+      read: "přečtená", answered: "zodpovězená",
+      closed: "uzavřená", expired: "vypršelá" };
     data.messages.forEach(function (m) {
       var kindLabel = m.kind === "welcome" ? "uvítací zpráva"
         : m.kind === "first" ? "první zpráva Sofii" : "zpráva";
-      box3.appendChild(el("div",
-        "#" + m.id + " · " + kindLabel + " · " + m.subject +
-        " · " + m.status +
+      var card = el("div", null, "item-card mailbox-msg");
+      var head = el("button", null);
+      head.type = "button";
+      head.setAttribute("aria-expanded", "false");
+      var subj = el("div", "#" + m.id + " · " + m.subject,
+        "mailbox-subject");
+      var meta = el("div", null, "mailbox-meta");
+      meta.appendChild(el("span",
+        statusLabels[m.status] || m.status, "mailbox-status"));
+      meta.appendChild(document.createTextNode(
+        " · " + kindLabel +
         " · od " + (m.senderActor || "—") +
         " · pro " + (m.recipientEmail || m.recipientSubjectId ||
           m.recipientRole ||
           (m.recipientTokenId ? "token " + m.recipientTokenId : "—")) +
-        " · priorita " + m.priority +
-        " · do " + fmtDate(m.expiresAt), "item-card"));
+        " · " + fmtDate(m.createdAt) +
+        (m.answeredAt ? " · zodpovězeno " + fmtDate(m.answeredAt) : "")));
+      head.appendChild(subj);
+      head.appendChild(meta);
+      var bodyBox = el("div", null, "mailbox-body");
+      bodyBox.hidden = true;
+      bodyBox.appendChild(el("h5", "Celé tělo zprávy"));
+      bodyBox.appendChild(el("div", m.body || ""));
+      if (m.replyBody) {
+        bodyBox.appendChild(el("h5",
+          "Odpověď" + (m.replyActor ? " (" + m.replyActor + ")" : "")));
+        bodyBox.appendChild(el("div", m.replyBody));
+      }
+      head.addEventListener("click", function () {
+        bodyBox.hidden = !bodyBox.hidden;
+        head.setAttribute("aria-expanded",
+          bodyBox.hidden ? "false" : "true");
+      });
+      card.appendChild(head);
+      card.appendChild(bodyBox);
+      box3.appendChild(card);
     });
   }).catch(function () { /* viz výše */ });
 }

@@ -43,6 +43,7 @@ export const MAIN_MENU = [
     { id: "dobrovolnici", label: "Dobrovolníci", panel: "dobrovolnici", samOnly: true },
     { id: "uzivatele", label: "Uživatelé", panel: "uzivatele", samOnly: true },
     { id: "agenti", label: "Agenti a konektory", panel: "agenttokeny", perm: "unrestricted" },
+    { id: "schranka", label: "Schránka kolegů", panel: "agenttokeny", perm: "unrestricted" },
     { id: "licence", label: "Licence a instalace", panel: "licence", project: true },
     { id: "api-klice", label: "API klíče", panel: "apiklice", project: true },
     { id: "admin-ucty", label: "Admin účty", panel: "nastaveni", perm: "unrestricted" },
@@ -117,6 +118,7 @@ export const OLD_HASH_MAP = {
   apiklice: { section: "lide", tab: "api-klice" },
   agenttokeny: { section: "lide", tab: "agenti" },
   agenti: { section: "lide", tab: "agenti" },
+  schranka: { section: "lide", tab: "schranka" },
   nastenka: { section: "projekty", tab: "projekt" },
   moduly: { section: "projekty", tab: "prepinace" },
   integrace: { section: "lide", tab: "api-klice" },
@@ -268,6 +270,7 @@ export function bottomNavItems({ attention = 0 } = {}) {
     { id: "prehled", label: "Přehled", badge: attention > 0 ? attention : 0 },
     { id: "projekty", label: "Projekty", badge: 0 },
     { id: "lide", label: "Lidé", badge: 0 },
+    { id: "schranka", label: "Schránka", badge: 0 },
     { id: "obsah", label: "Obsah", badge: 0 },
     { id: "menu", label: "Více", badge: 0 },
   ];
@@ -275,7 +278,7 @@ export function bottomNavItems({ attention = 0 } = {}) {
 // Aktivní položka spodního menu podle sekce: projektové sekce
 // drží položku projektu, Agenti/Provoz/Nastavení drží Menu.
 export function bottomNavActive(section) {
-  if (["prehled", "projekty", "lide", "obsah"].includes(section)) return section;
+  if (["prehled", "projekty", "lide", "schranka", "obsah"].includes(section)) return section;
   return "menu";
 }
 export function breadcrumb(sectionId, tabId, projectName) {
@@ -417,6 +420,8 @@ export const PROJECT_GROUPS = [
         description: "Uživatelské účty projektu a jejich role." },
       { label: "Agenti a konektory", section: "lide", tab: "agenti", perm: "unrestricted",
         description: "Tokeny pro Muse a další agenty, role a projekty." },
+      { label: "Schránka kolegů", section: "lide", tab: "schranka", perm: "unrestricted",
+        description: "Zprávy mezi Sofií a kolegyněmi, stav a celé tělo zprávy." },
       { label: "API klíče", section: "lide", tab: "api-klice",
         description: "Klíče projektu pro napojení přes API." },
       { label: "Nový API klíč", action: "new-api-key",

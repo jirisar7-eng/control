@@ -431,6 +431,9 @@ export const HELP_TOPICS = [
 ];
 
 export const CHANGELOG = [
+  { version: "1.20.46", date: "23. 12. 2026", items: [
+    "Schránka kolegů viditelně v administraci (Jiří 23. 12. 2026 08:54): vlastní záložka Schránka kolegů v Lidé a přístupy s přímým odkazem /admin#lide/schranka, výrazné tlačítko v navigaci i ve spodním menu na mobilu. Seznam zpráv ukazuje stav česky a ťuknutím na zprávu se otevře celé její tělo i odpověď; vidí jen majitel a Sofie, ostatní odmítnutí.",
+  ] },
   { version: "1.20.45", date: "22. 12. 2026", items: [
     "Oprava generování jednorázového odkazu na stránce /muse/Klara (Jiří 22. 12. 2026 22:40): CSP stránky nově povoluje connect-src 'self', takže tlačítko Vygenerovat jednorázový odkaz v prohlížeči majitele i Sofie funguje; vygenerovaný odkaz se zobrazí s tlačítkem Kopírovat odkaz a chyba se ukáže česky, ne tiše.",
   ] },

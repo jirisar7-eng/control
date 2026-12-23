@@ -31,7 +31,7 @@ const toggle = (base, key, body) =>
   req(base, `/v1/admin/products/BEZPECNE_SE_SAMEM/features/${key}`, { method: "POST", body });
 
 test("verze 1.19.2 a potvrzený stav nese verzi řádku i čas změny", async () => {
-  assert.equal(VERSION, "1.20.45");
+  assert.equal(VERSION, "1.20.46");
   const { app, base } = await start();
   try {
     const products = await req(base, "/v1/admin/products");

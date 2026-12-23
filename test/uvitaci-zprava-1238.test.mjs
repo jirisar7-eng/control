@@ -99,8 +99,8 @@ const createToken = (f, body) => req(f.base, "/v1/admin/agent-tokens",
   { method: "POST", ...f.auth, body });
 
 test("verze, changelog, pravidla a text uvítání podle role", () => {
-  assert.equal(VERSION, "1.20.45");
-  assert.equal(CHANGELOG[0].version, "1.20.45");
+  assert.equal(VERSION, "1.20.46");
+  assert.equal(CHANGELOG[0].version, "1.20.46");
   assert.equal(MUSE_RULES_VERSION, "2026-12-22.8");
   assert.match(ADMIN_HTML, /uvítací zprávu podle role/);
   for (const [roleId, label] of [
