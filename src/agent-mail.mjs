@@ -85,7 +85,7 @@ function connect({ host, port, secure, timeoutMs = 15000,
     tlsServername = null, tlsFingerprint256 = null }) {
   const pin = normalizeFingerprint(tlsFingerprint256);
   return new Promise((resolve, reject) => {
-    // Interni Mailcow (1.20.45): dovecot/postfix jsou zvlast
+    // Interni Mailcow (1.20.46): dovecot/postfix jsou zvlast
     // kontejnery v mailcow siti a certifikat je self-signed
     // CN=mail.tatovacesta.cz bez SAN. Kdyz je nastaveny pin
     // otisku, retez se neoveruje, ale otisk certifikatu se
