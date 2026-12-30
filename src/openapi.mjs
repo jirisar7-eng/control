@@ -123,6 +123,18 @@ export const OPENAPI_ROUTES = [
     "admin",
     "Schválit/zamítnout návrh, jen Jiří, Sofie s jeho " +
     "svolením, CTRL-UI-7054", ADMIN),
+  R("post", "/v1/agent/ai-ucty/reset-hesla", "agent",
+    "Okamžitý reset hesla účtu SiD, jen Sofie, nové heslo jen do trezoru, CTRL-UI-7063", AGENT),
+  R("post", "/v1/agent/ai-ucty", "agent",
+    "Založit AI uživatele: SiD, API klíč dle RBAC, e-mail, hesla jen do trezoru, CTRL-UI-7064", AGENT),
+  R("get", "/v1/agent/ai-ucty", "agent",
+    "Stav AI účtů jen metadata, CTRL-UI-7065", AGENT),
+  R("post", "/v1/admin/ai-ucty/reset-hesla", "admin",
+    "Reset hesla SiD z UI Lidé a AI, majitel/Sofie, CTRL-UI-7063", ADMIN),
+  R("post", "/v1/admin/ai-ucty", "admin",
+    "Založit AI uživatele z UI Lidé a AI, majitel/Sofie, CTRL-UI-7064", ADMIN),
+  R("get", "/v1/admin/ai-ucty", "admin",
+    "Stav AI účtů pro UI, jen metadata, CTRL-UI-7065", ADMIN),
   R("post", "/v1/admin/pravidla", "admin",
     "Přidat pravidlo z UI /pravidla/ (Jiří, Sofie, " +
     "Klára; CSRF session), CTRL-UI-7042", ADMIN),

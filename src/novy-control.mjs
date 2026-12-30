@@ -8,10 +8,10 @@
 // vzhledu uložený, respektuje prefers-color-scheme.
 // Žádný projekt v globálním prostředí: Přehled má jen
 // souhrny bez jmen, projekty až na stránce Projekty.
-// Registr CTRL-UI-7055 až 7060, disk patičky
+// Registr CTRL-UI-7055 až 7062, disk patičky
 // z GET /v1/admin/vps doplněný v 1.22.149
 // (CTRL-UI-7061), živě ověřeno po 1.22.148.
-// Mobil zjednodušený, ale kompletní 1.22.150
+// Mobil zjednodušený, ale kompletní 1.22.151
 // (Jiří 30. 12. 21:57, CTRL-UI-7062): karty pod
 // sebou, záložky svisle, název projektu nahoře.
 //
@@ -1554,6 +1554,21 @@ c.appendChild(el("h2",r[0]));
 c.appendChild(el("div",r.slice(1).join(" · "),"muted"));
 cards.appendChild(c);});
 box.appendChild(cards);
+box.appendChild(el("h2","AI účty SiD"));
+var aiCard=card();
+aiCard.appendChild(el("p","Založit AI uživatele jedním krokem: SiD účet, API klíč podle RBAC, e-mail a hesla jen do trezoru. Reset hesla platí okamžitě pro Control i SiD, nové heslo jen v trezoru. CTRL-UI-7063 až 7065.","muted"));
+var aiName=document.createElement("input");aiName.placeholder="Jméno AI";aiName.setAttribute("aria-label","Jméno AI");
+var aiEmail=document.createElement("input");aiEmail.placeholder="jmeno@tatovacesta.cz";aiEmail.setAttribute("aria-label","E-mail AI");
+var aiRole=document.createElement("select");aiRole.setAttribute("aria-label","Role AI");
+[["clen-provoz","Nasazení a QA"],["tester-zarizeni","Tester zařízení"],["druha-kolegyne","Zástupkyně Sofie"]].forEach(function(r){var o=document.createElement("option");o.value=r[0];o.textContent=r[1];aiRole.appendChild(o);});
+var aiOut=el("p","","muted");aiOut.setAttribute("role","status");
+function aiPost(path,body){aiOut.textContent="Pracuji…";fetch(path,{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify(body)}).then(function(r){return r.json().then(function(d){aiOut.textContent=r.ok?("Hotovo: "+d.email+" · trezor: "+d.vault.map(function(v){return v.name;}).join(", ")+" · mail: "+d.mailSync):("Chyba: "+(d.error||r.status));});}).catch(function(){aiOut.textContent="Chyba sítě.";});}
+var aiCreate=el("button","Založit AI uživatele","btn primary");aiCreate.type="button";
+aiCreate.addEventListener("click",function(){aiPost("/v1/admin/ai-ucty",{personName:aiName.value,email:aiEmail.value||undefined,role:aiRole.value});});
+var aiReset=el("button","Resetovat heslo SiD","btn");aiReset.type="button";
+aiReset.addEventListener("click",function(){aiPost("/v1/admin/ai-ucty/reset-hesla",{personName:aiName.value||undefined,email:aiEmail.value});});
+[aiName,aiEmail,aiRole,aiCreate,aiReset,aiOut].forEach(function(x){aiCard.appendChild(x);});
+box.appendChild(aiCard);
 var actions=el("div",null,"row");
 var invite=el("a","+ Pozvat odborníka (SiD)","btn primary");
 invite.href="/admin#lide/agenti";

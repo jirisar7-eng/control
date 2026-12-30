@@ -873,6 +873,30 @@ export const CTRL_UI_ITEMS = [
     "s jeho svolením. Kdokoli navrhne, tým probere",
     "postaveno v 1.22.147",
     "zadna"),
+  item("CTRL-UI-7063",
+    "Okamžitý reset hesla účtu SiD",
+    8, "Lidé a AI", null,
+    "POST /v1/agent/ai-ucty/reset-hesla a POST " +
+    "/v1/admin/ai-ucty/reset-hesla, tlačítko Resetovat " +
+    "heslo SiD v Lidé a AI; jen Sofie/majitel, nové heslo " +
+    "platí pro Control i SiD, session zneplatněné, " +
+    "čerstvé údaje jen do trezoru, audit bez hodnoty",
+    "postaveno v 1.22.151", "tajemství"),
+  item("CTRL-UI-7064",
+    "Založit AI uživatele jedním krokem",
+    8, "Lidé a AI", null,
+    "POST /v1/agent/ai-ucty a POST /v1/admin/ai-ucty, " +
+    "formulář v Lidé a AI; automaticky SiD účet, API klíč " +
+    "podle RBAC, e-mail, heslo SiD i mailu a API klíč " +
+    "jen do trezoru Controlu, hodnota nikdy ven",
+    "postaveno v 1.22.151", "tajemství"),
+  item("CTRL-UI-7065",
+    "Stav AI účtů a synchronizace mailu",
+    8, "Lidé a AI", null,
+    "GET /v1/agent/ai-ucty a GET /v1/admin/ai-ucty; " +
+    "jen metadata účtů, role, tokenu, schránky a " +
+    "mailSync, žádná hodnota tajemství",
+    "postaveno v 1.22.151", "tajemství"),
   item("CTRL-UI-7055",
     "Světlý a tmavý vzhled nového Controlu podle šablony",
     8, "Přehled", null,
@@ -973,7 +997,7 @@ export const CTRL_UI_ITEMS = [
     "se zpět, všechny funkce přes hledání a Více, " +
     "cíle aspoň 44 px, dark i light, bez přesahu. " +
     "Tablet a desktop podle šablony beze změny",
-    "postaveno v 1.22.150, čeká retest",
+    "postaveno v 1.22.151, čeká retest",
     "zadna"),
   // Vrácené existující položky (1.22.100): 185 z 221
   // doložených v kódu/katalogu/živém API, generované

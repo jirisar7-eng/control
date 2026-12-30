@@ -512,6 +512,9 @@ export const HELP_TOPICS = [
 ];
 
 export const CHANGELOG = [
+  { version: "1.22.151", date: "30. 12. 2026", items: [
+    "Snadné zakládání AI účtů a okamžitý reset hesla SiD (Jiří 30. 12. 2026 22:37, CTRL-UI-7063 až 7065): POST /v1/agent/ai-ucty/reset-hesla jen Sofie resetuje heslo libovolného účtu SiD okamžitě pro Control i SiD, zneplatní session a čerstvé údaje uloží jen do trezoru. POST /v1/agent/ai-ucty jedním krokem založí AI uživatele: SiD účet, API klíč podle RBAC, e-mail, heslo SiD i mailu a API klíč jen do trezoru Controlu. Fyzické ovládání v Lidé a AI, admin zrcadlo pro majitele/Sofii, helper ai-ucty/ai-ucet-create/sid-reset-hesla, audit bez hodnot. Synchronizace Mailcow jen s nakonfigurovaným API, jinak mailSync pending pravdivě.",
+  ] },
   { version: "1.22.150", date: "30. 12. 2026", items: [
     "Mobil nového Controlu zjednodušený, ale kompletní (Jiří 30. 12. 2026 21:57, CTRL-UI-7062): tablet a desktop podle šablony zachované, mobil jedna věc na obrazovku, karty pod sebou, Můj týden svislý seznam, záložky svisle místo rolovacího pásu, žádné tabulky do šířky, nahoře hledání a uvnitř projektu viditelný název projektu (v globálním prostředí žádný), spodní navigace 5 vstupů, všechny funkce dosažitelné přes hledání a Více, cíle aspoň 44 px, dark i light. Čistý PASS se nepředstírá, functionsComplete=false.",
   ] },

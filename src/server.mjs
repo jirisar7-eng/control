@@ -168,6 +168,8 @@ import {
   listWebAuthnCredentials, verifyWebAuthnAssertion,
 } from "./trezor.mjs";
 import { TREZOR_HTML, vaultLinkPage } from "./trezor-page.mjs";
+import { AI_UCTY_IDS, resetSidPassword, createAiAccount,
+  aiAccountStatus } from "./ai-ucty.mjs";
 import {
   CHAT_TEAM, CHAT_ROLES, CHAT_APP_VERSION, ensureChatTables,
   chatMessageView, postChatMessage, chatRooms, chatTasks,
@@ -478,7 +480,7 @@ import {
   verifyPassword,
 } from "./auth.mjs";
 
-export const VERSION = "1.22.150";
+export const VERSION = "1.22.151";
 // Efektivni role tokenu (davka C P1-02, 1.22.115):
 // zivy token sofie ma historicky role=null a jmeno
 // sofie; zprava recipientRole=hlavni-ai mu proto
@@ -12394,6 +12396,7 @@ document.getElementById("b").onclick=async()=>{
           seg[2] !== "lojza" &&
           seg[2] !== "delegations" &&
           seg[2] !== "secrets" && seg[2] !== "trezor" &&
+          seg[2] !== "ai-ucty" &&
           seg[2] !== "storage" &&
           !(seg[2] === "projects" && seg[4] === "support") &&
           // Publisher heartbeat (1.22.83, retest 1.22.81):
@@ -14165,6 +14168,85 @@ document.getElementById("b").onclick=async()=>{
           return sendJson(res, 200, { ok: true, requestId,
             capabilities: effectiveCapabilities(
               agentTokenScopes(row), capabilitiesOf(row.id)) });
+        }
+        return agentFail(404, "not_found");
+      }
+      // AI ucty SiD (1.22.151, Jiri 22:37): okamzity reset
+      // hesla vsech uctu SiD + snadne zalozeni AI uzivatele
+      // (API klic, SiD napric Synthesis dle RBAC, e-mail,
+      // hesla jen do trezoru). Jen prisna Sofie + admin:write.
+      if (seg[2] === "ai-ucty") {
+        const isSofieAccounts = isSofieMainAiToken(row) &&
+          agentTokenScopes(row).includes("admin:write");
+        if (!isSofieAccounts) return agentFail(403,
+          "ai_accounts_forbidden", { message:
+            "AI ucty a reset hesla SiD smi jen Sofie " +
+            "(hlavni AI + admin:write); hodnoty jen trezor." });
+        const mailcowSync = async (email, password, name) => {
+          const base = process.env.MAILCOW_API_URL;
+          const key = process.env.MAILCOW_API_KEY;
+          if (!base || !key) return false;
+          const headers = { "x-api-key": key,
+            "content-type": "application/json" };
+          const edit = await fetch(base.replace(/\/$/,"") +
+            "/api/v1/edit/mailbox", { method: "POST", headers,
+            body: JSON.stringify({ items: [email],
+              attr: { password, password2: password,
+                active: "1" } }) });
+          if (edit.ok) return true;
+          const add = await fetch(base.replace(/\/$/,"") +
+            "/api/v1/add/mailbox", { method: "POST", headers,
+            body: JSON.stringify({ local_part:
+              email.split("@")[0], domain: "tatovacesta.cz",
+              name: name || email, password, password2: password,
+              quota: "3072", active: "1", tls_enforce_in: "1",
+              tls_enforce_out: "1" }) });
+          return add.ok;
+        };
+        if (method === "GET" && seg.length === 3) {
+          return sendJson(res, 200, { ok: true, requestId,
+            id: AI_UCTY_IDS.status,
+            accounts: aiAccountStatus(db) });
+        }
+        if (method === "POST" && seg.length === 4 &&
+            seg[3] === "reset-hesla") {
+          const body = await readBody(req).catch(() => null);
+          if (!isPlainObject(body)) return agentFail(400, "invalid_body");
+          const result = await resetSidPassword(db, {
+            email: body.email, personName: body.personName,
+            actor, now: nowIso(), mailSecret: mailCfg.secret,
+            mailcowSync });
+          if (result.error) return agentFail(result.status || 400,
+            result.error);
+          audit("sid_password_reset_agent", { detail: { actor,
+            via: "connector", tokenId: Number(row.id),
+            email: result.email, mailSync: result.mailSync,
+            vault: result.vault.map((v) => v.name) } });
+          return sendJson(res, 200, { ok: true, requestId,
+            id: AI_UCTY_IDS.reset, ...result,
+            message: "Nove heslo je jen v trezoru Controlu; cte ho majitel po step-up." });
+        }
+        if (method === "POST" && seg.length === 3) {
+          const body = await readBody(req).catch(() => null);
+          if (!isPlainObject(body)) return agentFail(400, "invalid_body");
+          const result = await createAiAccount(db, {
+            personName: body.personName ?? body.name,
+            email: body.email, role: body.role,
+            projectIds: body.projectIds,
+            allProjects: body.allProjects, actor, now: nowIso(),
+            mailSecret: mailCfg.secret, mailcowSync,
+            samProductId: SAM_PRODUCT_ID });
+          if (result.error) return agentFail(result.status || 400,
+            result.error);
+          audit("ai_account_created_agent", { detail: { actor,
+            via: "connector", tokenId: Number(row.id),
+            email: result.email, role: result.role,
+            agentTokenId: result.agentTokenId,
+            mailSync: result.mailSync,
+            vault: result.vault.map((v) => v.name) } });
+          return sendJson(res, 201, { ok: true, requestId,
+            id: AI_UCTY_IDS.create, ...result,
+            message: "API klic i hesla jsou jen v trezoru Controlu; cte je majitel po step-up." });
         }
         return agentFail(404, "not_found");
       }
@@ -19994,6 +20076,67 @@ document.getElementById("b").onclick=async()=>{
           }
         }
         return fail(res, 404, "not_found");
+      }
+      if (seg[2] === "ai-ucty") {
+        const actor = auth.email ?? auth.actor ?? auth.kind;
+        const email = String(auth.email ?? "").toLowerCase();
+        const allowed = Boolean(auth.fullAdmin) ||
+          (auth.kind === "session" && auth.projectScope === "all" &&
+           (isOwnerEmail(email) ||
+            email === "sofie@tatovacesta.cz"));
+        if (!allowed) return fail(res, 403,
+          "ai_accounts_forbidden", { message:
+            "AI ucty a reset hesla SiD smi jen majitel a Sofie." });
+        if (method === "GET" && seg.length === 3) {
+          return sendJson(res, 200, { ok: true,
+            id: AI_UCTY_IDS.status,
+            accounts: aiAccountStatus(db) });
+        }
+        const body = await readBody(req).catch(() => null);
+        if (!isPlainObject(body)) return fail(res, 400, "invalid_body");
+        const mailcowSync = async (mail, password, name) => {
+          const base = process.env.MAILCOW_API_URL;
+          const key = process.env.MAILCOW_API_KEY;
+          if (!base || !key) return false;
+          const headers = { "x-api-key": key,
+            "content-type": "application/json" };
+          const edit = await fetch(base.replace(/\/$/,"") +
+            "/api/v1/edit/mailbox", { method: "POST", headers,
+            body: JSON.stringify({ items: [mail],
+              attr: { password, password2: password,
+                active: "1" } }) });
+          if (edit.ok) return true;
+          const add = await fetch(base.replace(/\/$/,"") +
+            "/api/v1/add/mailbox", { method: "POST", headers,
+            body: JSON.stringify({ local_part: mail.split("@")[0],
+              domain: "tatovacesta.cz", name: name || mail,
+              password, password2: password, quota: "3072",
+              active: "1" }) });
+          return add.ok;
+        };
+        const result = seg[3] === "reset-hesla"
+          ? await resetSidPassword(db, { email: body.email,
+              personName: body.personName, actor,
+              now: nowIso(), mailSecret: mailCfg.secret,
+              mailcowSync })
+          : await createAiAccount(db, {
+              personName: body.personName ?? body.name,
+              email: body.email, role: body.role,
+              projectIds: body.projectIds,
+              allProjects: body.allProjects, actor,
+              now: nowIso(), mailSecret: mailCfg.secret,
+              mailcowSync, samProductId: SAM_PRODUCT_ID });
+        if (result.error) return fail(res,
+          result.status || 400, result.error);
+        audit(seg[3] === "reset-hesla"
+          ? "sid_password_reset_admin" : "ai_account_created_admin",
+          { detail: { actor, email: result.email,
+            mailSync: result.mailSync,
+            vault: result.vault.map((v) => v.name) } });
+        return sendJson(res, seg[3] === "reset-hesla" ? 200 : 201,
+          { ok: true, id: seg[3] === "reset-hesla"
+              ? AI_UCTY_IDS.reset : AI_UCTY_IDS.create,
+            ...result });
       }
       if (seg[2] === "pravidla") {
         ensureWorkRuleTables(db);
