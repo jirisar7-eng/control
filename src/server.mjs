@@ -13,6 +13,7 @@
 //   se neukládá do DB ani neloguje.
 
 import { projectAdminAreas } from "./rozvrzeni.mjs";
+import { vlozRozlozeni } from "./rozlozeni.mjs";
 import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -480,7 +481,7 @@ import {
   verifyPassword,
 } from "./auth.mjs";
 
-export const VERSION = "1.22.151";
+export const VERSION = "1.22.152";
 // Efektivni role tokenu (davka C P1-02, 1.22.115):
 // zivy token sofie ma historicky role=null a jmeno
 // sofie; zprava recipientRole=hlavni-ai mu proto
@@ -573,10 +574,9 @@ function gzipHtml(html) {
 // takže mobil v tmavém režimu před načtením CSS neukáže
 // černou prázdnou plochu. Tmavý je jen společný chat.
 function firstPaintHtml(html) {
-  if (!html.includes("<head") ||
-      /html\{background:#[0-9a-f]{6}\}/.test(html)) {
-    return html;
-  }
+  if (!html.includes("<head")) return html;
+  html = vlozRozlozeni(html);
+  if (/html\{background:#[0-9a-f]{6}\}/.test(html)) return html;
   // Kontrast (Jiří 30. 12. 2026 09:18, /balicky/ bílý text
   // na světlém): světlé html pozadí se nikdy nevkládá samo
   // stránce, která v tmavém režimu dostane bílý výchozí
@@ -14171,7 +14171,7 @@ document.getElementById("b").onclick=async()=>{
         }
         return agentFail(404, "not_found");
       }
-      // AI ucty SiD (1.22.151, Jiri 22:37): okamzity reset
+      // AI ucty SiD (1.22.152, Jiri 22:37): okamzity reset
       // hesla vsech uctu SiD + snadne zalozeni AI uzivatele
       // (API klic, SiD napric Synthesis dle RBAC, e-mail,
       // hesla jen do trezoru). Jen prisna Sofie + admin:write.
