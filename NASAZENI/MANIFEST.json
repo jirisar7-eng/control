@@ -1,5 +1,5 @@
 {
-  "version": "1.22.148",
+  "version": "1.22.149",
   "files": [
     "Dockerfile",
     "MANIFEST-1.22.138.md",
@@ -11,6 +11,7 @@
     "MANIFEST-1.22.146.md",
     "MANIFEST-1.22.147.md",
     "MANIFEST-1.22.148.md",
+    "MANIFEST-1.22.149.md",
     "helper/control.py",
     "helper/manifest.json",
     "package.json",
@@ -186,6 +187,6 @@
     "test/sablona-control-122148.test.mjs",
     "test/ssh-api-122143.test.mjs"
   ],
-  "fileCount": 184,
-  "note": "Novy Control podle sablony novy-control-nahled, light rezim, CTRL-UI-7055 az 7060"
+  "fileCount": 185,
+  "note": "Disk VPS z GET /v1/admin/vps, CTRL-UI-7061, oprava nalezu ziveho overeni 1.22.148"
 }

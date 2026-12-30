@@ -2713,8 +2713,8 @@ button[disabled]{opacity:.45;cursor:default}
 <label for="q">Hledat pravidlo</label>
 <input id="q" type="search" placeholder="ID, název, text, zdroj">
 <div id="app">Načítám…</div>
-<p class="muted" style="text-align:center">control/pravidla · 1.22.148 · CTRL-UI-7042–7045</p>
-<p class="muted" style="text-align:center">control/pravidla · 1.22.148</p>
+<p class="muted" style="text-align:center">control/pravidla · 1.22.149 · CTRL-UI-7042–7045</p>
+<p class="muted" style="text-align:center">control/pravidla · 1.22.149</p>
 <script>
 var esc=function(s){return String(s??"").replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})};
 var state={data:null,editing:null,version:null};
@@ -3013,7 +3013,7 @@ input::placeholder{color:var(--muted)}
 @media(max-width:560px){body{padding:10px}}
 </style></head>
 <body>${body}
-<p class="muted" style="text-align:center">control/pravidla · 1.22.148</p>
+<p class="muted" style="text-align:center">control/pravidla · 1.22.149</p>
 </body></html>`;
 const ruleChips = (r) =>
   [...r.roles.map((x) =>
@@ -3091,7 +3091,7 @@ export function pravidlaAudienceHtml(db, audience) {
     `<p id="empty" hidden>Žádné pravidlo filtru ` +
     `neodpovídá. Zkus jiný filtr nebo hledání.</p>` +
     `<p class="muted" style="text-align:center">` +
-    `control/pravidla · 1.22.148 · verze pravidel ` +
+    `control/pravidla · 1.22.149 · verze pravidel ` +
     `${escHtml(view.rulesVersion)}</p>` +
     `<script>
 var fold=function(s){return String(s||"").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"")};

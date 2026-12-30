@@ -739,7 +739,7 @@ a{color:var(--accent)}
 <body><h1>SYNTHESIS | Publisher</h1>
 <p class="muted">Automatický push kódu pro všechny projekty Synthesis z jednoho místa v Controlu, bez schvalovacích karet. Force-push nikdy, token jen z trezoru, eskalace Sofii a Kláře.</p>
 <div id="app">Načítám…</div>
-<p class="muted" style="text-align:center">control/publisher · 1.22.148</p>
+<p class="muted" style="text-align:center">control/publisher · 1.22.149</p>
 <script>
 fetch("/v1/admin/pravidla/publisher").then(r=>r.json()).then(d=>{
  const esc=s=>String(s??"").replace(/[&<>\"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));

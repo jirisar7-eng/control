@@ -512,6 +512,9 @@ export const HELP_TOPICS = [
 ];
 
 export const CHANGELOG = [
+  { version: "1.22.149", date: "30. 12. 2026", items: [
+    "Disk VPS v patičce sidebaru a na Přehledu čte živě GET /v1/admin/vps (CTRL-UI-7061): po nasazení 1.22.148 živé screenshoty ukázaly disk neověřen, protože operations disk nenese; štítek, karta Služby a VPS i pozornost na diskovou bránu teď používají summary.diskDfPercent. Čistý PASS se nepředstírá, functionsComplete=false.",
+  ] },
   { version: "1.22.148", date: "30. 12. 2026", items: [
     "Nový Control předělaný podle šablony novy-control-nahled jako u CMS (Jiří 30. 12. 2026 21:35, CTRL-UI-7055 až 7060): sidebar 220 px s 5 ikonami a počítadly a patičkou Stav VPS + Sofie/Jiří, pod 900 px spodní navigace 57 px, topbar drobečky bez dublování brandu + hledání Ctrl+K + PRO LIDI/PRO AI + štítek brány + přepínač vzhledu + avatar + zvonek s odznakem, ploché karty radius 8, štítky pilulky s tečkou, modrá lidé a fialová AI. Světlý režim skutečně funguje (šablona light nemá, světlá paleta navržená ve stejném rozložení a sémantice), volba uložená a respektuje prefers-color-scheme. Přehled má H1, Vyžaduje pozornost a Můj týden, pryč obří technická čísla a alias vrstva z PRO LIDI, žádný projekt v globálním prostředí (jen souhrny bez jmen, projekty až na stránce Projekty a uvnitř projektu s viditelným názvem), tablet 820 bez zalomení topbaru. Funkce, data, endpointy i vlastní stránky zachované, mění se vzhled a uspořádání. Čistý PASS se nepředstírá, functionsComplete=false.",
   ] },

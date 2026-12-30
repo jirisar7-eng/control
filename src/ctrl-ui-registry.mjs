@@ -949,6 +949,16 @@ export const CTRL_UI_ITEMS = [
     "endpoint, ovládání a vlastní stránka",
     "postaveno v 1.22.148, čeká retest",
     "zadna"),
+  item("CTRL-UI-7061",
+    "Disk VPS v patičce a Přehledu z živého endpointu",
+    8, "Přehled", null,
+    "Štítek disk % v patičce sidebaru, řádek Služby " +
+    "a VPS a pozornost na disk čtou GET /v1/admin/vps " +
+    "(summary.diskDfPercent); po živém ověření " +
+    "1.22.148 byl disk neověřen, protože operations " +
+    "disk nenese. Brána 85 % a varování 70 % beze změny",
+    "postaveno v 1.22.149, čeká retest",
+    "zadna"),
   // Vrácené existující položky (1.22.100): 185 z 221
   // doložených v kódu/katalogu/živém API, generované
   // v ctrl-ui-vracene.mjs; zbylých 36 zůstává alias.

@@ -8,7 +8,9 @@
 // vzhledu uložený, respektuje prefers-color-scheme.
 // Žádný projekt v globálním prostředí: Přehled má jen
 // souhrny bez jmen, projekty až na stránce Projekty.
-// Registr CTRL-UI-7055 až 7060.
+// Registr CTRL-UI-7055 až 7060, disk patičky
+// z GET /v1/admin/vps doplněný v 1.22.149
+// (CTRL-UI-7061), živě ověřeno po 1.22.148.
 //
 // Nový Control od základu (Jiří 29. 12. 2026 16:30):
 // samostatná nová aplikace vedle stávajícího Controlu na
@@ -433,7 +435,7 @@ var ENTRIES=[
 var state={entry:"prehled",projectId:null,tab:"stav",
 messageId:null,workTab:"schranka",workFilter:"vsechny",
 products:[],overview:null,messages:[],threads:[],ops:null,
-session:null,registry:null,people:[],peopleStatus:"loading",mode:"lide",
+session:null,registry:null,vps:null,people:[],peopleStatus:"loading",mode:"lide",
 projPage:1,featPage:1,workPage:1,loaded:false,
 mailbox:{status:"loading",window:null}};
 function el(tag,text,cls){var n=document.createElement(tag);
@@ -483,11 +485,17 @@ if(s<86400)return"před "+Math.round(s/3600)+" h";
 return"před "+Math.round(s/86400)+" dny";}
 function project(){return state.products.filter(function(p){
 return p.productId===state.projectId;})[0]||null;}
+function diskPercent(){
+var v=state.vps&&state.vps.summary;
+if(v&&v.diskDfPercent!=null)return v.diskDfPercent;
+if(v&&v.diskUsedPercent!=null)return v.diskUsedPercent;
+var host=state.ops&&state.ops.host;
+if(host&&host.diskDfPercent!=null)return host.diskDfPercent;
+if(host&&host.diskUsedPercent!=null)return host.diskUsedPercent;
+return null;}
 function attentionItems(){
 var items=[];var sum=svcSummary();var can=canonical();
-var host=state.ops&&state.ops.host;
-var disk=host&&(host.diskDfPercent!=null?host.diskDfPercent:
-host.diskUsedPercent);
+var disk=diskPercent();
 if(sum&&sum.down)items.push({level:"red",
 title:sum.down+" "+(sum.down===1?"služba neběží":"služby neběží"),
 desc:"Zkontroluj stav služeb ve Více, ať nic tiše nestojí.",
@@ -553,9 +561,7 @@ if(att){var bb=el("span",String(att),"bellbadge");
 bell.appendChild(bb);}
 bell.setAttribute("aria-label",
 "Vyžaduje pozornost: "+att);}
-var host=state.ops&&state.ops.host;
-var disk=host&&(host.diskDfPercent!=null?host.diskDfPercent:
-host.diskUsedPercent);
+var disk=diskPercent();
 var dc=document.getElementById("diskChip");
 if(dc){dc.textContent=disk!=null?
 "disk "+Math.round(disk)+" %":"disk neověřen";
@@ -676,6 +682,8 @@ var jobs=[
 // netaha; nacte se az pri vstupu do Prace.
 track("registry",api("v1/admin/ctrl-ui-registry?limit=1"),
 function(v){state.registry=v;}),
+track("vps",api("v1/admin/vps"),
+function(v){state.vps=v;}),
 track("people",api("v1/admin/stats/ai"),
 function(v){state.people=(v.stats&&v.stats.rows)||[];})];
 if(state.entry==="prace"&&state.workTab!=="lojza")
@@ -792,9 +800,7 @@ box.appendChild(el("p","Aktualizováno "+
 now.toLocaleDateString("cs-CZ")+", "+
 now.toLocaleTimeString("cs-CZ",{hour:"2-digit",
 minute:"2-digit"})+".","updated"));
-var host=state.ops&&state.ops.host;
-var disk=host&&(host.diskDfPercent!=null?host.diskDfPercent:
-host.diskUsedPercent);
+var disk=diskPercent();
 var ver=(state.overview&&state.overview.version)||
 (state.ops&&state.ops.diagnostics&&
 state.ops.diagnostics.controlVersion);
