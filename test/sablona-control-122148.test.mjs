@@ -12,12 +12,12 @@ const html = NOVY_CONTROL_HTML;
 const pkg = JSON.parse(readFileSync(
   new URL("../package.json", import.meta.url), "utf8"));
 
-test("verze 1.22.149 všude", () => {
-  assert.equal(pkg.version, "1.22.149");
-  assert.equal(CHANGELOG[0].version, "1.22.149");
+test("verze 1.22.150 všude", () => {
+  assert.equal(pkg.version, "1.22.150");
+  assert.equal(CHANGELOG[0].version, "1.22.150");
   const server = readFileSync(new URL("../src/server.mjs",
     import.meta.url), "utf8");
-  assert.match(server, /export const VERSION = "1\.22\.149"/);
+  assert.match(server, /export const VERSION = "1\.22\.150"/);
 });
 
 test("light režim skutečně existuje a přepíná se", () => {
@@ -84,7 +84,7 @@ test("Přehled podle šablony, žádný projekt globálně", () => {
 test("tablet topbar bez zalomení, mobil podle šablony", () => {
   assert.match(html, /\.topbar\{display:flex;[^}]*flex-wrap:nowrap/);
   assert.match(html, /@media \(max-width:700px\)/);
-  assert.match(html, /\.topbrand\{display:block\}/);
+  assert.match(html, /\.topbrand\{display:block;flex/);
   assert.match(html, /Hledat funkci, projekt, úkol, člověka…/);
 });
 
@@ -110,6 +110,16 @@ test("disk patičky z živého VPS endpointu 1.22.149", () => {
   assert.match(html, /diskDfPercent/);
   const item = CTRL_UI_ITEMS.find((x) => x.id === "CTRL-UI-7061");
   assert.ok(item); assert.match(item.status, /1\.22\.149/);
+});
+
+test("mobil zjednodušený, ale kompletní 1.22.150", () => {
+  assert.match(html, /Mobil zjednodušený, ale kompletní/);
+  assert.match(html, /\.g4\.stats\{grid-template-columns:1fr\}/);
+  assert.match(html, /\.week\{grid-template-columns:1fr/);
+  assert.match(html, /body\[data-project="1"\] \.crumbs/);
+  assert.match(html, /999\+/);
+  const item = CTRL_UI_ITEMS.find((x) => x.id === "CTRL-UI-7062");
+  assert.ok(item); assert.match(item.status, /1\.22\.150/);
 });
 
 test("klientský JS je syntakticky platný", () => {

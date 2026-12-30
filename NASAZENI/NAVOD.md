@@ -1,7 +1,7 @@
-# SYNTHESIS | Control 1.22.149 — návod k nasazení
+# SYNTHESIS | Control 1.22.150 — návod k nasazení
 
-Balík obsahuje kompletní zdrojový kód verze 1.22.149
-nad 1.22.148 (zdroj úložiště balicky/).
+Balík obsahuje kompletní zdrojový kód verze 1.22.150
+nad 1.22.149 (zdroj úložiště balicky/).
 Žádná tajemství, tokeny ani hesla v něm nejsou.
 
 ## Co potřebuješ

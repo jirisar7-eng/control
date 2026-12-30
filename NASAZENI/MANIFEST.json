@@ -1,5 +1,5 @@
 {
-  "version": "1.22.149",
+  "version": "1.22.150",
   "files": [
     "Dockerfile",
     "MANIFEST-1.22.138.md",
@@ -12,6 +12,7 @@
     "MANIFEST-1.22.147.md",
     "MANIFEST-1.22.148.md",
     "MANIFEST-1.22.149.md",
+    "MANIFEST-1.22.150.md",
     "helper/control.py",
     "helper/manifest.json",
     "package.json",
@@ -187,6 +188,6 @@
     "test/sablona-control-122148.test.mjs",
     "test/ssh-api-122143.test.mjs"
   ],
-  "fileCount": 185,
-  "note": "Disk VPS z GET /v1/admin/vps, CTRL-UI-7061, oprava nalezu ziveho overeni 1.22.148"
+  "fileCount": 186,
+  "note": "Mobil zjednoduseny ale kompletni, CTRL-UI-7062, tablet a desktop podle sablony"
 }

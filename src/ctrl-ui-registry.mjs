@@ -959,6 +959,22 @@ export const CTRL_UI_ITEMS = [
     "disk nenese. Brána 85 % a varování 70 % beze změny",
     "postaveno v 1.22.149, čeká retest",
     "zadna"),
+  item("CTRL-UI-7062",
+    "Mobil nového Controlu zjednodušený, ale kompletní",
+    8, "Přehled", null,
+    "Mobil do 700 px (Jiří 30. 12. 2026 21:57): " +
+    "spodní navigace 5 vstupů, nahoře brand, vzhled, " +
+    "zvonek, hledání na celou šířku a režim; uvnitř " +
+    "projektu viditelný název projektu nahoře, " +
+    "v globálním prostředí žádný projekt; jedna věc " +
+    "na obrazovku, karty pod sebou, Můj týden svisle, " +
+    "záložky svislý seznam místo rolovacího pásu, " +
+    "žádné tabulky do šířky, detaily na podstránkách " +
+    "se zpět, všechny funkce přes hledání a Více, " +
+    "cíle aspoň 44 px, dark i light, bez přesahu. " +
+    "Tablet a desktop podle šablony beze změny",
+    "postaveno v 1.22.150, čeká retest",
+    "zadna"),
   // Vrácené existující položky (1.22.100): 185 z 221
   // doložených v kódu/katalogu/živém API, generované
   // v ctrl-ui-vracene.mjs; zbylých 36 zůstává alias.

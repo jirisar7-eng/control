@@ -34,7 +34,7 @@ a{color:#1d4ed8}
 <div id="status" class="muted">Načítám…</div>
 <section id="detail"></section>
 <section id="list" aria-label="Seznam profilů"></section>
-<p class="muted" style="text-align:center">control/profily · 1.22.149</p>
+<p class="muted" style="text-align:center">control/profily · 1.22.150</p>
 </main>
 <script>
 var profiles=[];

@@ -512,6 +512,9 @@ export const HELP_TOPICS = [
 ];
 
 export const CHANGELOG = [
+  { version: "1.22.150", date: "30. 12. 2026", items: [
+    "Mobil nového Controlu zjednodušený, ale kompletní (Jiří 30. 12. 2026 21:57, CTRL-UI-7062): tablet a desktop podle šablony zachované, mobil jedna věc na obrazovku, karty pod sebou, Můj týden svislý seznam, záložky svisle místo rolovacího pásu, žádné tabulky do šířky, nahoře hledání a uvnitř projektu viditelný název projektu (v globálním prostředí žádný), spodní navigace 5 vstupů, všechny funkce dosažitelné přes hledání a Více, cíle aspoň 44 px, dark i light. Čistý PASS se nepředstírá, functionsComplete=false.",
+  ] },
   { version: "1.22.149", date: "30. 12. 2026", items: [
     "Disk VPS v patičce sidebaru a na Přehledu čte živě GET /v1/admin/vps (CTRL-UI-7061): po nasazení 1.22.148 živé screenshoty ukázaly disk neověřen, protože operations disk nenese; štítek, karta Služby a VPS i pozornost na diskovou bránu teď používají summary.diskDfPercent. Čistý PASS se nepředstírá, functionsComplete=false.",
   ] },

@@ -11,6 +11,9 @@
 // Registr CTRL-UI-7055 až 7060, disk patičky
 // z GET /v1/admin/vps doplněný v 1.22.149
 // (CTRL-UI-7061), živě ověřeno po 1.22.148.
+// Mobil zjednodušený, ale kompletní 1.22.150
+// (Jiří 30. 12. 21:57, CTRL-UI-7062): karty pod
+// sebou, záložky svisle, název projektu nahoře.
 //
 // Nový Control od základu (Jiří 29. 12. 2026 16:30):
 // samostatná nová aplikace vedle stávajícího Controlu na
@@ -306,29 +309,60 @@ html[data-theme="light"] .bottomnav .navbadge{color:#fff;background:#b3261e}
 .avatar{display:none}
 .crumbs{font-size:13px}}
 @media (max-width:759px){
-.g4.stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g4.stats{grid-template-columns:1fr}
 .g3,.g2,.g5,.g4:not(.stats){grid-template-columns:1fr}
 .g3.modules{grid-template-columns:1fr}
-.week{gap:4px}.day{padding:6px 4px;text-align:center}
-.day .dcount{font-size:11px}
-.tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:2px}
-.tabs button{text-align:center;padding:8px 6px}
-.tabs .btn{justify-content:center;text-align:center}
+.week{grid-template-columns:1fr;gap:6px}
+.day{display:flex;align-items:center;gap:10px;
+min-height:48px;padding:8px 12px;text-align:left}
+.day .dow{min-width:28px}.day .dnum{font-size:15px}
+.day .dcount{margin-left:auto;font-size:12px}
+.tabs{display:grid;grid-template-columns:1fr;gap:2px;
+border-bottom:0}
+.tabs button{text-align:left;padding:10px 12px;
+min-height:48px;border:1px solid var(--border);
+border-radius:8px;background:var(--card)}
+.tabs button[aria-current="page"]{background:var(--accent-dim)}
+.tabs .btn{justify-content:flex-start;text-align:left;
+min-height:48px}
 .workcols{grid-template-columns:minmax(0,1fr)}
 .workcols>div{display:none;min-width:0}
 .workcols>div.active{display:block}}
 @media (max-width:700px){
-.topbar{flex-wrap:wrap;padding:8px 12px;gap:8px;min-height:0}
-.topbrand{display:block}
+/* Mobil zjednodušený, ale kompletní (Jiří 30. 12.
+   21:57): jedna věc na obrazovku, karty pod sebou,
+   záložky svislý seznam, nic nechybí, jen o úroveň níž
+   přes hledání a Více. Tablet a desktop beze změny. */
+body{font-size:14px}
+.content{padding:12px 12px 84px}
+.card{padding:12px}
+.chip{font-size:12px}
+.topbar{flex-wrap:wrap;padding:8px 12px;gap:8px;min-height:0;
+position:static}
+.topbrand{display:block;flex:1 1 auto}
 .crumbs{display:none}
-.search{flex:1 1 150px;margin:0}
+body[data-project="1"] .crumbs{display:block;order:3;
+flex:1 1 100%;font-size:14px;padding:2px 0}
+body[data-project="1"] .crumbs b{font-size:16px}
+.search{order:4;flex:1 1 100%;margin:0;min-height:48px}
 .search kbd{display:none}
-.search .grow{font-size:13px}
-.mode{order:3}
-.themebtn{order:4}
-.bellbtn{order:5}
+.search .grow{font-size:14px}
+.mode{order:5;flex:1 1 auto}
+.mode button{flex:1;min-height:48px}
+.themebtn{order:1}
+.bellbtn{order:2}
+.iconbtn{width:48px;height:48px;min-height:48px}
+.attn{flex-wrap:wrap}
+.attn .meta{margin-left:28px;flex:1 1 100%}
+.row .btn,.spread .btn{flex:1 1 100%;justify-content:center;
+min-height:48px}
+input,select{min-height:48px;width:100%}
+.pager .btn{flex:1 1 auto;justify-content:center}
+table{display:block;overflow-x:visible}
+th,td{display:block;width:100%}
 .palhead{padding:10px;gap:6px}
-.palhead kbd{display:none}}
+.palhead kbd{display:none}
+dialog{width:calc(100vw - 16px)}}
 </style></head><body data-mode="lide">
 <div class="shell">
 <aside class="sidebar">
@@ -541,13 +575,14 @@ b.appendChild(icon(e[1]));
 if(id==="nav"){var lab=el("span",e[2],"grow");b.appendChild(lab);}
 else b.appendChild(el("span",e[2]));
 var n=badges[e[0]];
-if(n){var bd=el("span",String(n),"navbadge");
+if(n){var bd=el("span",n>999?"999+":String(n),"navbadge");
 bd.setAttribute("aria-label",n+" vyžaduje pozornost");
 b.appendChild(bd);}
 if(state.entry===e[0])b.setAttribute("aria-current","page");
 b.addEventListener("click",function(){go(e[0]);});
 box.appendChild(b);});});
 var p=project();
+document.body.dataset.project=p?"1":"0";
 document.getElementById("crumbPrefix").textContent=
 p?"Projekty":"Control";
 document.getElementById("crumb").textContent=p?p.name:
@@ -557,7 +592,7 @@ var bell=document.getElementById("bellBtn");
 if(bell){var old=bell.querySelector(".bellbadge");
 if(old)old.remove();
 var att=attentionItems().length;
-if(att){var bb=el("span",String(att),"bellbadge");
+if(att){var bb=el("span",att>99?"99+":String(att),"bellbadge");
 bell.appendChild(bb);}
 bell.setAttribute("aria-label",
 "Vyžaduje pozornost: "+att);}

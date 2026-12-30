@@ -32,7 +32,7 @@ a{color:#1d4ed8}.status{min-height:24px;margin:10px 0;font-weight:600}
 <nav class="grid" id="sections" aria-label="Sekce Cockpitu"></nav>
 <div class="status" id="status" role="status">Načítám…</div>
 <section id="panel" aria-live="polite"></section>
-<p class="muted" style="text-align:center">control/cockpit · 1.22.149</p>
+<p class="muted" style="text-align:center">control/cockpit · 1.22.150</p>
 </main>
 <script>
 var overview=null, active="prehled", cache={};
