@@ -663,7 +663,10 @@ export const OPENAPI_ROUTES = [
 
   // ---- admin: přehled, projekty, přepínače
   R("get", "/v1/admin/overview", "admin",
-    "Přehled projektů podle oprávnění účtu", ADMIN),
+    "Přehled projektů podle oprávnění účtu; nový " +
+    "Control /novy/ z něj staví Přehled podle šablony " +
+    "(pozornost, Můj týden, souhrny bez jmen projektů " +
+    "v globálním prostředí), CTRL-UI-7055 až 7060", ADMIN),
   R("get", "/v1/session/me", "admin",
     "Přihlášený člověk pro APK dashboard: jméno, role, " +
     "projekty, oprávnění a povolené sekce dle RBAC; " +
@@ -677,7 +680,9 @@ export const OPENAPI_ROUTES = [
     "provoz a audit, pošta, úložiště, katalog APK; " +
     "nepovolená sekce v odpovědi chybí, žádná tajemství", ADMIN),
   R("get", "/v1/admin/operations", "admin",
-    "Provozní přehled a stav služeb", ADMIN),
+    "Provozní přehled a stav služeb; patička Stav VPS, " +
+    "disk a pozornost nového Controlu podle šablony, " +
+    "CTRL-UI-7056 a 7057", ADMIN),
   R("get", "/v1/admin/vps", "admin",
     "Stav VPS pro sekci Provoz: živé metriky, pingy, " +
     "historie a měření před/po", ADMIN),

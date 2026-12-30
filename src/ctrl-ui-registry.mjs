@@ -873,6 +873,82 @@ export const CTRL_UI_ITEMS = [
     "s jeho svolením. Kdokoli navrhne, tým probere",
     "postaveno v 1.22.147",
     "zadna"),
+  item("CTRL-UI-7055",
+    "Světlý a tmavý vzhled nového Controlu podle šablony",
+    8, "Přehled", null,
+    "Přepínač vzhledu v topbaru /novy/ (slunce/měsíc), " +
+    "uložený v localStorage synthesis-control-theme, " +
+    "bez uložené volby respektuje prefers-color-scheme " +
+    "i jeho změnu; světlá paleta navržená ve stejném " +
+    "rozložení a sémantice jako tmavá šablona " +
+    "novy-control-nahled (šablona light variantu nemá), " +
+    "čitelné kontrasty, žádný bílý text na světlém. " +
+    "Stránka GET /novy/, data GET /v1/admin/overview",
+    "postaveno v 1.22.148, čeká retest",
+    "zadna"),
+  item("CTRL-UI-7056",
+    "Ikony, počítadla a zvonek navigace podle šablony",
+    8, "Přehled", null,
+    "Sidebar od 900 px 220 px a spodní navigace 57 px " +
+    "pod 900 px, 5 položek Přehled/Projekty/Práce/" +
+    "Lidé a AI/Více s čárovými SVG ikonami místo " +
+    "písmenných dlaždic, počítadla pozornosti a " +
+    "otevřených úkolů, patička Stav VPS s diskem a " +
+    "Sofie/Jiří, zvonek v topbaru s odznakem " +
+    "pozornosti vede do Práce. Počty z GET " +
+    "/v1/admin/overview a /v1/admin/operations",
+    "postaveno v 1.22.148, čeká retest",
+    "zadna"),
+  item("CTRL-UI-7057",
+    "Přehled podle šablony: pozornost a Můj týden",
+    8, "Přehled", null,
+    "H1 Přehled s časem aktualizace, 4 souhrnné karty " +
+    "se štítky pilulkami, sekce Vyžaduje pozornost " +
+    "(nejdůležitější tři, odvozené z živých dat: " +
+    "služby dole, disk, brána, chybějící důkaz, " +
+    "zastaralé počty), Můj týden PO–NE s dneškem, " +
+    "jazyk lidí v PRO LIDI a technický registr až " +
+    "v PRO AI. Data GET /v1/admin/overview, " +
+    "/v1/admin/operations, /v1/admin/stats/ai",
+    "postaveno v 1.22.148, čeká retest",
+    "zadna"),
+  item("CTRL-UI-7058",
+    "Žádný projekt v globálním prostředí Controlu",
+    8, "Přehled", null,
+    "Na Přehledu ani v globálních sekcích žádná jména " +
+    "projektů ani služeb, jen souhrny bez jmen; " +
+    "projekty jsou vstup na stránce Projekty a uvnitř " +
+    "projektu je viditelný název nahoře i v drobečkách " +
+    "Projekty / název. Pravidlo Jiřího má přednost " +
+    "před projektovými kartami šablony na Přehledu. " +
+    "Data GET /v1/admin/products až na stránce Projekty",
+    "postaveno v 1.22.148, čeká retest",
+    "zadna"),
+  item("CTRL-UI-7059",
+    "Topbar podle šablony bez zalomení na tabletu",
+    8, "Přehled", null,
+    "Topbar: drobečky Control / sekce bez dublování " +
+    "brandu, hledání Ctrl+K, PRO LIDI/PRO AI, štítek " +
+    "brány, přepínač vzhledu, avatar, zvonek; tablet " +
+    "820 jeden řádek bez osamoceného avataru a bez " +
+    "useknutého placeholderu, mobil brand+hledání a " +
+    "režim+vzhled+zvonek. Hledání GET " +
+    "/v1/admin/ctrl-ui-registry a /v1/wiki/articles",
+    "postaveno v 1.22.148, čeká retest",
+    "zadna"),
+  item("CTRL-UI-7060",
+    "Karty, štítky a barvy šablony napříč sekcemi",
+    8, "Více", null,
+    "Ploché karty radius 8, padding 10x12, mezery 8, " +
+    "systémové písmo 13 px a H1 18 px, štítky pilulky " +
+    "11 px s tečkou, modrá lidé, fialová AI a " +
+    "endpointy, zelená brána/hotovo, žlutá chybí " +
+    "důkaz, červená zavřená, žlutá čárkovaná mezera; " +
+    "ikony i na kartách modulů ve Více, ID a endpointy " +
+    "jen v PRO AI, krátké stránky, každá funkce dál " +
+    "endpoint, ovládání a vlastní stránka",
+    "postaveno v 1.22.148, čeká retest",
+    "zadna"),
   // Vrácené existující položky (1.22.100): 185 z 221
   // doložených v kódu/katalogu/živém API, generované
   // v ctrl-ui-vracene.mjs; zbylých 36 zůstává alias.

@@ -1,5 +1,5 @@
 {
-  "version": "1.22.147",
+  "version": "1.22.148",
   "files": [
     "Dockerfile",
     "MANIFEST-1.22.138.md",
@@ -10,6 +10,7 @@
     "MANIFEST-1.22.145.md",
     "MANIFEST-1.22.146.md",
     "MANIFEST-1.22.147.md",
+    "MANIFEST-1.22.148.md",
     "helper/control.py",
     "helper/manifest.json",
     "package.json",
@@ -182,8 +183,9 @@
     "test/profil-persona-122144.test.mjs",
     "test/publisher-cms-122139.test.mjs",
     "test/retence-122146.test.mjs",
+    "test/sablona-control-122148.test.mjs",
     "test/ssh-api-122143.test.mjs"
   ],
-  "fileCount": 182,
-  "note": "P10 potvrzeni pravidel AI, vynuceni vypnute do revize Jiriho"
+  "fileCount": 184,
+  "note": "Novy Control podle sablony novy-control-nahled, light rezim, CTRL-UI-7055 az 7060"
 }

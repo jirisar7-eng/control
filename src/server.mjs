@@ -478,7 +478,7 @@ import {
   verifyPassword,
 } from "./auth.mjs";
 
-export const VERSION = "1.22.147";
+export const VERSION = "1.22.148";
 // Efektivni role tokenu (davka C P1-02, 1.22.115):
 // zivy token sofie ma historicky role=null a jmeno
 // sofie; zprava recipientRole=hlavni-ai mu proto

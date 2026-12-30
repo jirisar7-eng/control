@@ -1684,7 +1684,7 @@ ${THEME_HEAD_SCRIPT}
   <div class="logo" aria-hidden="true">S</div>
   <div>
     <h1>Synthesis Control</h1>
-    <div class="muted">Administrace projektů Synthesis · verze 1.22.147</div>
+    <div class="muted">Administrace projektů Synthesis · verze 1.22.148</div>
   </div>
 </header>
 <section class="panel" aria-label="Přihlášení">
@@ -1993,7 +1993,7 @@ ${THEME_HEAD_SCRIPT}
     <div class="logo" aria-hidden="true">S</div>
     <div>
       <h1>SYNTHESIS | Control</h1>
-      <div class="sub">jeden domov každé funkce · Administrace · 1.22.147</div>
+      <div class="sub">jeden domov každé funkce · Administrace · 1.22.148</div>
     </div>
     <button type="button" class="menubtn" id="menuBtn" aria-expanded="false" aria-controls="drawer" aria-label="Otevřít menu sekcí">☰</button>
   </div>
@@ -2041,7 +2041,7 @@ ${MENU_HTML}
 <section class="panel adminbar" aria-label="Horní admin lišta: účet, projekt a hledání">
   <div class="row accountbar">
     <span class="admincontext" id="adminContext">Globální prostředí</span>
-    <span class="pill" id="envProdChip" title="Prostředí Controlu">PROD · 1.22.147</span>
+    <span class="pill" id="envProdChip" title="Prostředí Controlu">PROD · 1.22.148</span>
     <span class="pill" id="agentApiChip" title="Stav agentního API">Agentní API: ověřuju…</span>
     <div class="switcherwrap">
       <button type="button" id="projectSwitcherBtn" aria-haspopup="true" aria-expanded="false" aria-controls="projectSwitcherPanel" aria-label="Přepnout projekt"><span class="btnlabel">Projekt</span><b id="projectSwitcherName">Všechny projekty</b><span aria-hidden="true">▾</span></button>
@@ -2136,7 +2136,7 @@ ${MENU_HTML}
     <span aria-hidden="true">⚙</span> Více — všechny moduly
     <span class="sidbadge" id="sidGlobalBadge" hidden></span>
   </button>
-  <p class="muted" style="text-align:center;margin:12px 0 0">Control · 1.22.147</p>
+  <p class="muted" style="text-align:center;margin:12px 0 0">Control · 1.22.148</p>
 </section>
 <section class="panel" id="sidGlobal" data-section="globalni-nastaveni" data-ready="1" hidden aria-label="Více — rozcestník modulů">
   <button type="button" id="sidGlobalBack">← Přehled</button>
