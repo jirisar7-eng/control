@@ -247,6 +247,15 @@ import { BALICKY_HTML, PRAVIDLA_HTML,
   claimDeployJob, reportDeployJob, watchdogTick,
   workRulesOverview }
   from "./pravidla-prace.mjs";
+import {
+  ACK_CTRL_UI, PRAVIDLA_POTVRZENI_HTML,
+  acknowledgeRules, allowedBeforeRuleAck,
+  allowedDuringRuleAckGrace, createRuleProposal,
+  decideRuleProposal, discussRuleProposal,
+  ensureRuleAckTables, listRuleAcks, listRuleProposals,
+  ruleAckStatus, setRuleAckEnforcement,
+  submitRuleProposalToOwner,
+} from "./pravidla-potvrzeni.mjs";
 import { ZALOHA_INTEGRITA_HTML,
   claimBackupIntegrityJob, createBackupIntegrityJob,
   getBackupIntegrityJob, listBackupIntegrityJobs,
@@ -469,7 +478,7 @@ import {
   verifyPassword,
 } from "./auth.mjs";
 
-export const VERSION = "1.22.146";
+export const VERSION = "1.22.147";
 // Efektivni role tokenu (davka C P1-02, 1.22.115):
 // zivy token sofie ma historicky role=null a jmeno
 // sofie; zprava recipientRole=hlavni-ai mu proto
@@ -8169,6 +8178,17 @@ document.getElementById("b").onclick=async()=>{
         "img-src 'self' data: https:; " +
         "connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     }
+    if (method === "GET" &&
+        (path === "/pravidla-potvrzeni" ||
+         path === "/pravidla-potvrzeni/")) {
+      const auth = authenticateAdmin(req);
+      return sendHtmlPage(req, res,
+        auth?.kind === "session"
+          ? PRAVIDLA_POTVRZENI_HTML : LOGIN_HTML,
+        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
+        "img-src 'self' data: https:; " +
+        "connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+    }
     // Detailní nastavení Lojzy (1.22.53, Jiří 28. 12.
     // 2026 21:44): sekce zvlášť, každá vlastní formulář;
     // bez přihlášené session LOGIN_HTML jako /pravidla,
@@ -11241,6 +11261,147 @@ document.getElementById("b").onclick=async()=>{
           ).run(nowIso(), approval.id);
         }
       };
+      // Povinné potvrzení pravidel AI (1.22.147,
+      // Jiří 30. 12. 2026 21:13 P10, doplnění 21:14):
+      // připravené k aktivaci po revizi Jiřího,
+      // vynucení výchozí VYPNUTÉ, žádná výjimka pro
+      // Sofii. Po aktivaci před potvrzením jen
+      // identita + pravidla, ostatní 403.
+      ensureRuleAckTables(db);
+      const ackConnectionId = String(
+        req.headers["x-synthesis-connection-id"] ?? "")
+        .slice(0, 128);
+      if (seg[2] === "pravidla-navrhy") {
+        if (seg.length === 3 && method === "GET") {
+          return sendJson(res, 200, { ok: true,
+            requestId, ...listRuleProposals(db,
+              Number(url.searchParams.get("limit")) ||
+              100) });
+        }
+        if (seg.length === 3 && method === "POST") {
+          const body = await readBody(req)
+            .catch(() => null);
+          if (!isPlainObject(body)) {
+            return agentFail(400, "invalid_body");
+          }
+          const r = createRuleProposal(db, row, body);
+          if (r.error) return agentFail(
+            r.status ?? 400, r.error,
+            { message: r.message });
+          audit("pravidla_navrh_vytvoren", { detail: {
+            actor, proposalId: r.proposal.id } });
+          return sendJson(res, 201,
+            { ok: true, requestId, ...r });
+        }
+        if (seg.length === 5 && method === "POST" &&
+            ["diskuse", "predlozit-jirimu"]
+              .includes(seg[4])) {
+          const body = await readBody(req)
+            .catch(() => null);
+          const r = seg[4] === "diskuse"
+            ? discussRuleProposal(db, seg[3],
+                row.name, body?.text)
+            : submitRuleProposalToOwner(db, seg[3]);
+          if (r.error) return agentFail(
+            r.status ?? 400, r.error,
+            { message: r.message });
+          audit("pravidla_navrh_" + seg[4], { detail: {
+            actor, proposalId: r.proposal.id,
+            status: r.proposal.status } });
+          return sendJson(res, 200,
+            { ok: true, requestId, ...r });
+        }
+        return agentFail(404, "not_found");
+      }
+      if (seg[2] === "pravidla-potvrzeni") {
+        if (seg.length === 3 && method === "GET") {
+          return sendJson(res, 200, { ok: true,
+            requestId,
+            acknowledgement: ruleAckStatus(db, row, {
+              connectionId: ackConnectionId }) });
+        }
+        if (seg.length === 3 && method === "POST") {
+          const body = await readBody(req)
+            .catch(() => null);
+          if (!isPlainObject(body)) {
+            return agentFail(400, "invalid_body");
+          }
+          const r = acknowledgeRules(db, row, body, {
+            connectionId: ackConnectionId });
+          if (r.error) {
+            audit("pravidla_potvrzeni_odmitnuto", {
+              detail: { actor, tokenId: Number(row.id),
+                agentName: row.name, error: r.error,
+                rulesVersion:
+                  r.acknowledgement?.rulesVersion } });
+            return agentFail(r.status ?? 400, r.error, {
+              message: r.message,
+              acknowledgement: r.acknowledgement });
+          }
+          audit("pravidla_potvrzeno", { detail: {
+            actor, tokenId: Number(row.id),
+            agentName: row.name,
+            audience: r.acknowledgement.audience,
+            rulesVersion:
+              r.acknowledgement.rulesVersion,
+            rulesHash: r.acknowledgement.rulesHash,
+            existed: Boolean(r.existed) } });
+          return sendJson(res, r.existed ? 200 : 201,
+            { ok: true, requestId, ...r });
+        }
+        if (seg.length === 4 && seg[3] === "seznam" &&
+            method === "GET") {
+          const canAudit = isGateHolder ||
+            row.role === "zastupkyne-sofie" ||
+            row.name === "klara";
+          if (!canAudit) {
+            return agentFail(403,
+              "pravidla_potvrzeni_seznam_forbidden", {
+              message: "Seznam potvrzení čte jen " +
+                "Sofie a Klára; vlastní stav je na " +
+                "GET /v1/agent/pravidla-potvrzeni." });
+          }
+          return sendJson(res, 200, { ok: true,
+            requestId, ...listRuleAcks(db,
+              Number(url.searchParams.get("limit")) ||
+              100) });
+        }
+        return agentFail(404, "not_found");
+      }
+      {
+        const ackStatus = ruleAckStatus(db, row, {
+          connectionId: ackConnectionId });
+        if (ackStatus.enforcementEnabled &&
+            ackStatus.valid &&
+            ackStatus.reason === "grace_period" &&
+            !allowedDuringRuleAckGrace(method, path)) {
+          audit("pravidla_potvrzeni_lhuta_cteni", {
+            detail: { actor, tokenId: Number(row.id),
+              agentName: row.name, path, method,
+              rulesVersion: ackStatus.rulesVersion } });
+          return agentFail(403,
+            "rules_acknowledgement_grace_read_only", {
+            message: "Během lhůty 1 hodiny po změně " +
+              "pravidel jen čtení a dokončení vlny; " +
+              "načti nová pravidla a potvrď je.",
+            acknowledgement: ackStatus });
+        }
+        if (ackStatus.enforcementEnabled &&
+            !ackStatus.valid &&
+            !allowedBeforeRuleAck(method, path)) {
+          audit("pravidla_potvrzeni_vyzadovano", {
+            detail: { actor, tokenId: Number(row.id),
+              agentName: row.name, path, method,
+              reason: ackStatus.reason,
+              rulesVersion: ackStatus.rulesVersion } });
+          return agentFail(403,
+            "rules_acknowledgement_required", {
+            message: "Nejdřív načti aktuální pravidla " +
+              "a potvrď je; před potvrzením je " +
+              "povolená jen identita a pravidla.",
+            acknowledgement: ackStatus });
+        }
+      }
       // Helper si rozhodnutí ověří předem (1.21.1):
       // GET /v1/agent/tool-approval?action=&projectId=&recipient=
       if (seg[2] === "tool-approval" && seg.length === 3) {
@@ -12250,7 +12411,7 @@ document.getElementById("b").onclick=async()=>{
           // Sofie), brána ho nesmí zastavit 501.
           seg[2] !== "pravidla-muse" &&
           seg[2] !== "pravidla-oai" &&
-          // Ping přes síť Muse 1.22.146: POST sent má
+          // Ping přes síť Muse 1.22.147: POST sent má
           // vlastní scope+RBAC (Sofie/vlastní) níže.
           seg[2] !== "chat-pings" &&
           seg[2] !== "account") {
@@ -16747,7 +16908,7 @@ document.getElementById("b").onclick=async()=>{
           effRole === "zastupkyne-sofie" &&
           fullAdminScopes &&
           row.project_scope === "all";
-        const canWrite = isSofie || isKlara;
+        const canWrite = isSofie;
         const canDelete = isSofie;
         const crudAudit = (action, extra = {}) =>
           audit(action, { detail: { actor,
@@ -16773,9 +16934,10 @@ document.getElementById("b").onclick=async()=>{
                 ? "Mazat pravidla smí jen Sofie " +
                   "(brána mazání), případně Jiří v UI; " +
                   "Klára ani ostatní AI ne."
-                : "Přidávat a editovat pravidla smí " +
-                  "Sofie a Klára s admin:write, Jiří " +
-                  "v UI; ostatní jen čtou." });
+                : "Změnu pravidel schvaluje jen Jiří; " +
+                  "Sofie ji provede s jeho svolením, " +
+                  "ostatní mohou navrhnout změnu přes " +
+                  "/v1/agent/pravidla-navrhy." });
           }
           // Brány u konkrétní akce: explicitní deny
           // pravidlo zastaví i Sofii, mazání je ask
@@ -16790,6 +16952,19 @@ document.getElementById("b").onclick=async()=>{
             return agentFail(400, "invalid_body", {
               message: "Tělo musí být JSON objekt " +
                 "pravidla." });
+          }
+          if (!String(body.jiriApproval ??
+                req.headers["x-jiri-approval"] ?? "")
+                .trim()) {
+            crudAudit("pravidla_crud_denied",
+              { method, ruleId: seg[3] ?? body.id ?? null,
+                rule: "jiri_approval_required" });
+            return agentFail(403,
+              "jiri_approval_required", {
+              message: "Změnu pravidel schvaluje jen " +
+                "Jiří; Sofie ji provede s jeho " +
+                "svolením (jiriApproval v těle nebo " +
+                "hlavička x-jiri-approval)." });
           }
           const now = nowIso();
           let r = null, status = 200;
@@ -16842,7 +17017,7 @@ document.getElementById("b").onclick=async()=>{
         if (bad) return agentFail(400, bad.error,
           { message: bad.message });
         if (seg.length === 5 && seg[4] === "verze") {
-          if (!canWrite) {
+          if (!canWrite && !isKlara) {
             crudAudit("pravidla_crud_denied",
               { method, ruleId: seg[3] });
             return agentFail(403,
@@ -17660,7 +17835,7 @@ document.getElementById("b").onclick=async()=>{
             ["Nela", "nela"].includes(row.person_name || row.name)
           ? "Nela"
         : (row.person_name || row.name || null);
-      // Ping přes síť Muse (1.22.146, CTRL-UI-7050):
+      // Ping přes síť Muse (1.22.147, CTRL-UI-7050):
       // Jiřího zpráva do spolecne/technicke-zalezitosti
       // založí pending ping Kláře/Tomášovi/Nele (coalesce
       // 120 s v deliverChatMessage). Sofie vidí a
@@ -19835,11 +20010,17 @@ document.getElementById("b").onclick=async()=>{
           auth.kind === "session" &&
           auth.projectScope === "all";
         const pravidlaCanWrite = Boolean(
-          auth.fullAdmin || auth.deputyAdmin) ||
+          auth.fullAdmin) ||
           (pravidlaSessionAll &&
             (isOwnerEmail(pravidlaEmail) ||
-             pravidlaEmail === "sofie@tatovacesta.cz" ||
-             pravidlaEmail === "klara@tatovacesta.cz"));
+             pravidlaEmail === "sofie@tatovacesta.cz"));
+        const pravidlaIsOwner = pravidlaSessionAll &&
+          isOwnerEmail(pravidlaEmail);
+        const pravidlaApprovalOk = (body) =>
+          pravidlaIsOwner || Boolean(String(
+            body?.jiriApproval ??
+            req.headers["x-jiri-approval"] ?? "")
+            .trim());
         const pravidlaCanDelete = Boolean(
           auth.fullAdmin) ||
           (pravidlaSessionAll &&
@@ -19853,6 +20034,113 @@ document.getElementById("b").onclick=async()=>{
           return sendJson(res, 200, { ok: true,
             pravidla: workRulesOverview(db, now,
               pravidlaPerms) });
+        }
+        // Potvrzení pravidel AI (1.22.147): seznam
+        // kdo/kdy/verze a přepínač vynucení. Zapnout
+        // smí jen Jiří a Sofie po revizi; výchozí stav
+        // připravené k aktivaci, vynucení vypnuté.
+        if (method === "GET" && seg.length === 4 &&
+            seg[3] === "navrhy") {
+          if (!pravidlaCanWrite &&
+              !auth.deputyAdmin) {
+            return fail(res, 403,
+              "pravidla_navrhy_forbidden", {
+              message: "Návrhy změn pravidel čte Jiří, " +
+                "Sofie a Klára." });
+          }
+          return sendJson(res, 200, { ok: true,
+            ...listRuleProposals(db,
+              Number(url.searchParams.get("limit")) ||
+              100) });
+        }
+        if (method === "POST" && seg.length === 6 &&
+            seg[3] === "navrhy" &&
+            seg[5] === "rozhodnuti") {
+          if (auth.kind === "session" &&
+              !csrfTokenValid(auth.sessionToken,
+                req.headers["x-csrf-token"])) {
+            return fail(res, 403, "csrf_failed");
+          }
+          const body = await readBody(req)
+            .catch(() => null);
+          if (!isPlainObject(body)) {
+            return fail(res, 400, "invalid_body");
+          }
+          if (!pravidlaApprovalOk(body)) {
+            return fail(res, 403,
+              "jiri_approval_required", {
+              message: "Návrh změny pravidel schvaluje " +
+                "jen Jiří; Sofie s jeho svolením." });
+          }
+          const r = decideRuleProposal(db, seg[4],
+            body.decision, actor, now);
+          if (r.error) return fail(res,
+            r.status ?? 400, r.error,
+            { message: r.message });
+          audit("pravidla_navrh_rozhodnuti", {
+            detail: { actor, proposalId: r.proposal.id,
+              decision: body.decision } });
+          return sendJson(res, 200,
+            { ok: true, ...r });
+        }
+        if (method === "GET" && seg.length === 4 &&
+            seg[3] === "potvrzeni") {
+          if (!pravidlaCanWrite) {
+            return fail(res, 403,
+              "pravidla_potvrzeni_forbidden", {
+              message: "Seznam potvrzení čte jen " +
+                "Jiří, Sofie a Klára." });
+          }
+          return sendJson(res, 200, { ok: true,
+            ...listRuleAcks(db,
+              Number(url.searchParams.get("limit")) ||
+              100) });
+        }
+        if (method === "POST" && seg.length === 5 &&
+            seg[3] === "potvrzeni" &&
+            seg[4] === "vynuceni") {
+          if (auth.kind === "session" &&
+              !csrfTokenValid(auth.sessionToken,
+                req.headers["x-csrf-token"])) {
+            return fail(res, 403, "csrf_failed");
+          }
+          if (!pravidlaCanDelete) {
+            return fail(res, 403,
+              "pravidla_potvrzeni_vynuceni_forbidden", {
+              message: "Vynucení potvrzení pravidel " +
+                "zapíná Jiří, Sofie s jeho svolením; " +
+                "nouzové vypnutí jen Jiří s auditem." });
+          }
+          const body = await readBody(req)
+            .catch(() => null);
+          if (!isPlainObject(body) ||
+              typeof body.enabled !== "boolean" ||
+              body.confirm !== true) {
+            return fail(res, 400, "invalid_body", {
+              message: "Vyžaduje {enabled:boolean, " +
+                "confirm:true}." });
+          }
+          if (!body.enabled && !pravidlaIsOwner) {
+            audit("pravidla_potvrzeni_nouzove_odmitnuto",
+              { detail: { actor } });
+            return fail(res, 403,
+              "emergency_owner_only", {
+              message: "Nouzový přístup a vypnutí " +
+                "vynucení jen Jiří s auditem." });
+          }
+          if (body.enabled && !pravidlaApprovalOk(body)) {
+            return fail(res, 403,
+              "jiri_approval_required", {
+              message: "Zapnutí vynucení až po revizi " +
+                "Jiřího; Sofie s jeho svolením." });
+          }
+          const r = setRuleAckEnforcement(db,
+            body.enabled, actor, now);
+          audit("pravidla_potvrzeni_vynuceni", {
+            detail: { actor, enabled: body.enabled,
+              rulesVersion: r.rulesVersion } });
+          return sendJson(res, 200,
+            { ok: true, ...r });
         }
         // Archiv verzí pravidla (CTRL-UI-7045).
         if (method === "GET" && seg.length === 5 &&
@@ -19902,6 +20190,12 @@ document.getElementById("b").onclick=async()=>{
             .catch(() => null);
           if (!isPlainObject(body)) {
             return fail(res, 400, "invalid_body");
+          }
+          if (!pravidlaApprovalOk(body)) {
+            return fail(res, 403,
+              "jiri_approval_required", {
+              message: "Změnu pravidel schvaluje jen " +
+                "Jiří; Sofie ji provede s jeho svolením." });
           }
           const r = method === "PATCH"
             ? patchWorkRule(db, ruleId, body, actor,
@@ -20488,6 +20782,12 @@ document.getElementById("b").onclick=async()=>{
                 message: "Přidávat a editovat pravidla " +
                   "smí jen Jiří, Sofie a Klára; " +
                   "ostatní podle nich pracují." });
+            }
+            if (!pravidlaApprovalOk(body)) {
+              return fail(res, 403,
+                "jiri_approval_required", {
+                message: "Změnu pravidel schvaluje jen " +
+                  "Jiří; Sofie ji provede s jeho svolením." });
             }
             const r = upsertWorkRule(db, body, actor, now,
               { audience: seg.length === 4

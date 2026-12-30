@@ -36,9 +36,209 @@ export const OPENAPI_ROUTES = [
   // ---- kontrakt a info
   R("get", "/v1/openapi.json", "info",
     "Tento OpenAPI kontrakt (za klíčem, není veřejný)", ANY_KEY),
+  R("get", "/v1/agent/pravidla-muse", "agent",
+    "Pravidla pro Muse (Sofie, Klára, Nela, Tomáš) " +
+    "z registru pravidel, filtr role, projekt, " +
+    "situace a q, CTRL-UI-7028; stránka " +
+    "tatovacesta.cz/AIpravidla/muse, CTRL-UI-7026", AGENT),
+  R("get", "/v1/agent/pravidla-muse/{id}", "agent",
+    "Detail pravidla pro Muse podle ID, CTRL-UI-7028", AGENT),
+  R("get", "/v1/agent/pravidla-oai", "agent",
+    "Pravidla pro ostatní AI (GPT, Gemini a další) " +
+    "z téhož registru, filtr role, projekt, situace " +
+    "a q, CTRL-UI-7028; stránka " +
+    "tatovacesta.cz/AIpravidla/oai, CTRL-UI-7027", AGENT),
+  R("get", "/v1/agent/pravidla-oai/{id}", "agent",
+    "Detail pravidla pro ostatní AI podle ID, CTRL-UI-7028", AGENT),
+  R("get", "/v1/admin/pravidla/muse", "admin",
+    "Pohled pravidel pro Muse pro session a agentní " +
+    "zrcadlo, tentýž registr jako /pravidla/", ADMIN),
+  R("get", "/v1/admin/pravidla/oai", "admin",
+    "Pohled pravidel pro ostatní AI pro session a " +
+    "agentní zrcadlo, tentýž registr jako /pravidla/", ADMIN),
+  // CRUD pravidel (1.22.143): jeden společný registr,
+  // přidat/editovat Jiří, Sofie a Klára, mazat jen
+  // Jiří a Sofie s confirm:true, archiv verzí.
+  R("post", "/v1/agent/pravidla-muse", "agent",
+    "Přidat pravidlo do společného registru (Sofie a " +
+    "Klára, admin:write), CTRL-UI-7042", AGENT),
+  R("patch", "/v1/agent/pravidla-muse/{id}", "agent",
+    "Editovat pravidlo, expectedVersion proti " +
+    "přepisu, CTRL-UI-7043", AGENT),
+  R("delete", "/v1/agent/pravidla-muse/{id}", "agent",
+    "Smazat pravidlo, jen Sofie (brána mazání) " +
+    "s confirm:true, měkké smazání a archiv, " +
+    "CTRL-UI-7044", AGENT),
+  R("get", "/v1/agent/pravidla-muse/{id}/verze", "agent",
+    "Archiv verzí pravidla, jen Sofie a Klára, " +
+    "CTRL-UI-7045", AGENT),
+  R("post", "/v1/agent/pravidla-oai", "agent",
+    "Přidat pravidlo pro ostatní AI do téhož " +
+    "registru (Sofie a Klára), CTRL-UI-7042", AGENT),
+  R("patch", "/v1/agent/pravidla-oai/{id}", "agent",
+    "Editovat pravidlo pro ostatní AI, CTRL-UI-7043",
+    AGENT),
+  R("delete", "/v1/agent/pravidla-oai/{id}", "agent",
+    "Smazat pravidlo pro ostatní AI, jen Sofie " +
+    "s confirm:true, CTRL-UI-7044", AGENT),
+  R("get", "/v1/agent/pravidla-oai/{id}/verze", "agent",
+    "Archiv verzí pravidla pro ostatní AI, " +
+    "CTRL-UI-7045", AGENT),
+  R("get", "/v1/agent/pravidla-potvrzeni", "agent",
+    "Stav povinného potvrzení pravidel AI: verze, " +
+    "otisk, lhůta, připravené k aktivaci po revizi " +
+    "Jiřího, CTRL-UI-7051", AGENT),
+  R("post", "/v1/agent/pravidla-potvrzeni", "agent",
+    "Potvrdit aktuální pravidla přesnou verzí a " +
+    "otiskem, svázané s identitou a připojením, " +
+    "CTRL-UI-7052", AGENT),
+  R("get", "/v1/agent/pravidla-potvrzeni/seznam",
+    "agent",
+    "Seznam potvrzení kdo/kdy/verze, jen Sofie a " +
+    "Klára, CTRL-UI-7053", AGENT),
+  R("get", "/v1/admin/pravidla/potvrzeni", "admin",
+    "Seznam potvrzení pravidel pro UI " +
+    "/pravidla-potvrzeni/, CTRL-UI-7053", ADMIN),
+  R("post", "/v1/admin/pravidla/potvrzeni/vynuceni",
+    "admin",
+    "Zapnout/vypnout tvrdé vynucení, jen Jiří a " +
+    "Sofie s confirm:true, CTRL-UI-7053", ADMIN),
+  R("get", "/v1/agent/pravidla-navrhy", "agent",
+    "Návrhy změn pravidel, CTRL-UI-7054", AGENT),
+  R("post", "/v1/agent/pravidla-navrhy", "agent",
+    "Navrhnout změnu pravidel, kdokoli, " +
+    "CTRL-UI-7054", AGENT),
+  R("post", "/v1/agent/pravidla-navrhy/{id}/diskuse",
+    "agent", "Diskuse týmu k návrhu, CTRL-UI-7054",
+    AGENT),
+  R("post",
+    "/v1/agent/pravidla-navrhy/{id}/predlozit-jirimu",
+    "agent",
+    "Předložit projednaný návrh Jiřímu, CTRL-UI-7054",
+    AGENT),
+  R("get", "/v1/admin/pravidla/navrhy", "admin",
+    "Návrhy změn pravidel pro Jiřího, Sofii a Kláru, " +
+    "CTRL-UI-7054", ADMIN),
+  R("post", "/v1/admin/pravidla/navrhy/{id}/rozhodnuti",
+    "admin",
+    "Schválit/zamítnout návrh, jen Jiří, Sofie s jeho " +
+    "svolením, CTRL-UI-7054", ADMIN),
+  R("post", "/v1/admin/pravidla", "admin",
+    "Přidat pravidlo z UI /pravidla/ (Jiří, Sofie, " +
+    "Klára; CSRF session), CTRL-UI-7042", ADMIN),
+  R("patch", "/v1/admin/pravidla/{id}", "admin",
+    "Editovat pravidlo z UI /pravidla/, " +
+    "CTRL-UI-7043", ADMIN),
+  R("delete", "/v1/admin/pravidla/{id}", "admin",
+    "Smazat pravidlo z UI /pravidla/ s potvrzením, " +
+    "jen Jiří a Sofie, CTRL-UI-7044", ADMIN),
+  R("get", "/v1/admin/pravidla/{id}/verze", "admin",
+    "Archiv verzí pravidla, CTRL-UI-7045", ADMIN),
   R("get", "/v1/agent/info", "info",
     "Pravidla pro Muse přes agentní token; projekty jen " +
     "v rozsahu tokenu", AGENT),
+  R("get", "/v1/agent/master-registry", "agent",
+    "SMRC-002 master registr projektů a endpointů z kódu; " +
+    "neověřené je UNVERIFIED", AGENT),
+  R("get", "/v1/agent/communication", "agent",
+    "Jedno jádro komunikace: ?view=chat|mailbox|both a " +
+    "?q=&limit=&offset= jsou filtry/stránkování nad " +
+    "stejnými položkami; soukromé jen vlastní podle RBAC " +
+    "(messages:read, helper communication)", AGENT),
+  R("post", "/v1/chat/code-test", "chat",
+    "Test kódu v místnosti (JS sandbox, py/bash/json " +
+    "syntaxe); jen účastník místnosti podle RBAC", IDENTITY),
+  R("post", "/v1/agent/chat/code-test", "agent",
+    "Agentní test kódu {roomId,language,filename,code}; " +
+    "RBAC místnosti podle tokenu (messages:write, " +
+    "helper chat-code-test)", AGENT),
+  R("post", "/v1/chat/rooms/{roomId}/messages", "chat",
+    "Zpráva do místnosti; replyTo citace téže místnosti " +
+    "a strukturovaný code {language,filename,code} jako " +
+    "karta + příloha (helper chat-send --reply-to, " +
+    "chat-code)", IDENTITY),
+  R("get", "/v1/agent/chat-pings", "agent",
+    "Pingy přes síť Muse za Jiřího zprávy do spolecne a " +
+    "technicke-zalezitosti pro Kláru, Tomáše a Nelu: " +
+    "?recipient=&state=pending|sent|all, coalesce 120 s " +
+    "bez spamu, Sofie vše a ostatní jen vlastní podle " +
+    "tokenu (CTRL-UI-7050, messages:read, helper chat-pings)",
+    AGENT),
+  R("post", "/v1/agent/chat-pings/{id}/sent", "agent",
+    "Označit ping jako odeslaný přes síť Muse, přechod " +
+    "pending na sent idempotentně; Sofie nebo příjemce " +
+    "podle tokenu (CTRL-UI-7050, messages:write, helper " +
+    "chat-ping-sent)", AGENT),
+  R("get", "/v1/agent/gate-decisions", "agent",
+    "Čekající rozhodnutí bran viditelná tokenu podle " +
+    "RBAC (messages:read, helper gate-decisions)", AGENT),
+  R("get", "/v1/agent/gate-decisions/{id}", "agent",
+    "Detail rozhodnutí brány; Sofie/Klára/účastník " +
+    "podle RBAC (helper gate-decision)", AGENT),
+  R("post", "/v1/agent/gate-decisions/{id}", "agent",
+    "Rozhodnutí brány: Sofie vždy, Klára mimo licence/" +
+    "citlivé/tajemství/peníze/mazání/role; výsledek " +
+    "chat+schránka (messages:write, helper gate-decide)",
+    AGENT),
+  R("get", "/v1/agent/helper/manifest", "agent",
+    "Manifest bundled helperu {version,sha256,sizeBytes} " +
+    "z Controlu, ne ze storage (messages:read)", AGENT),
+  R("get", "/v1/agent/helper/control.py", "agent",
+    "Bundled helper control.py se SHA-256 v hlavičce " +
+    "(messages:read, helper-update zdroj control)", AGENT),
+  R("get", "/v1/agent/account", "agent",
+    "Vlastní účet tokenu; cizí účet se agentně " +
+    "nepřepíná (messages:read, helper account)", AGENT),
+  R("post", "/v1/agent/account/verify", "agent",
+    "Ověření jen vlastního účtu tokenu; cizí accountId " +
+    "403 account_switch_forbidden (helper account-verify)",
+    AGENT),
+  R("get", "/v1/agent/chat-files/{id}", "agent",
+    "Stažit chat přílohu agentním tokenem; RBAC místnosti, soukromé jen vlastní", AGENT),
+  R("get", "/v1/agent/publisher-queue", "agent",
+    "Publisher fronta po jednom: pořadí, zámek, heartbeat, timeout, audit", AGENT),
+  R("post", "/v1/agent/publisher-queue/heartbeat", "agent",
+    "Heartbeat běžícího Publisher jobu a prodloužení zámku", AGENT),
+  R("post", "/v1/agent/publisher-queue", "agent",
+    "Založit Publisher job agentně bez karet, aktér z tokenu, RBAC větve (CTRL-UI-7038, operations:write, helper publisher-create)", AGENT),
+  R("post", "/v1/agent/publisher-queue/{id}/vykonat", "agent",
+    "Vykonat push backendem tokenem z trezoru, bez force, zpětné čtení (CTRL-UI-7039, Sofie/Klára/hostitel, helper publisher-execute)", AGENT),
+  R("get", "/v1/agent/publisher-queue/{id}/artefakt", "agent",
+    "Stáhnout artefakt konkrétního jobu se SHA kontrolou bez storage:read (CTRL-UI-7040, Sofie/Klára/hostitel)", AGENT),
+  R("post", "/v1/agent/publisher-queue/{id}/znovu", "agent",
+    "Znovu zařadit selhaný job bez duplicity (CTRL-UI-7041, Sofie/Klára, helper publisher-requeue)", AGENT),
+  // Cockpit / SSH / soubory (1.22.143, CTRL-UI-7046
+  // až 7045): čtení tým podle RBAC, akce jen brána
+  // Sofie/majitel, destruktivní opsáním cíle.
+  R("get", "/v1/admin/cockpit", "cockpit",
+    "Přehled Cockpitu: sekce vč. souborů a SSH, druhy akcí, povolené kořeny, chunk 2048 B, parametry sshd/fail2ban, poslední akce (helper cockpit)", ADMIN),
+  R("get", "/v1/agent/admin/cockpit", "cockpit",
+    "Totéž agentně přes zrcadlo (helper cockpit)", AGENT),
+  R("get", "/v1/admin/cockpit/sekce/{section}", "cockpit",
+    "Snapshot sekce Cockpitu: prehled, metriky, logy, uloziste, site, ucty, sluzby, kontejnery, aktualizace, diagnostika, soubory, ssh (helper cockpit-section)", ADMIN),
+  R("get", "/v1/agent/admin/cockpit/sekce/{section}", "cockpit",
+    "Totéž agentně (helper cockpit-section)", AGENT),
+  R("get", "/v1/admin/cockpit/akce/{id}", "cockpit",
+    "Detail akce Cockpitu a její výsledek pro polling (helper cockpit-action-get)", ADMIN),
+  R("get", "/v1/agent/admin/cockpit/akce/{id}", "cockpit",
+    "Totéž agentně (helper cockpit-action-get)", AGENT),
+  R("post", "/v1/admin/cockpit/akce", "cockpit",
+    "Akce brány Sofie {kind,target,params,reason,confirm,confirmTarget}: soubory file-list/stat/read/write/delete po chuncích 2048 B se SHA-256 jen v kořenech /home /var /opt /srv (čtení i /etc, citlivé nikdy), rollback-list a deploy-rollback ze zálohy, SSH ssh-status/sessions/session-kill/keys-list/key-add/key-remove/config-get/config-set, fail2ban-status/ban/unban/set a dosavadní akce služeb, kontejnerů, účtů a firewallu; destruktivní jen s confirm:true a confirmTarget opsaným cílem", ADMIN),
+  R("post", "/v1/agent/admin/cockpit/akce", "cockpit",
+    "Totéž agentně (helper cockpit-action a cockpit-file-*, cockpit-ssh-*, cockpit-fail2ban-*, cockpit-deploy-rollback)", AGENT),
+  R("post", "/v1/agent/admin/cockpit/snapshot", "cockpit",
+    "Snapshot hostitelského mostu po sekcích; jen hostitelský token", AGENT),
+  R("post", "/v1/agent/admin/cockpit/akce/prevzit", "cockpit",
+    "Převzetí akce hostitelským mostem; jen hostitelský token", AGENT),
+  R("post", "/v1/agent/admin/cockpit/akce/vysledek", "cockpit",
+    "Výsledek akce od hostitelského mostu; jen hostitelský token", AGENT),
+  R("patch", "/v1/agent/admin/queue/{id}/executor", "queue",
+    "Změna vykonavatele fronty jen Jiří/Sofie/Klára; audit", AGENT),
+  R("get", "/v1/chat/gate-decisions/{id}", "chat",
+    "Detail rozhodnutí co/proč/stav/důkaz; RBAC účastníků", IDENTITY),
+  R("post", "/v1/chat/gate-decisions/{id}", "chat",
+    "Rozhodnutí Jiří/Sofie, Klára mimo licence/citlivé/" +
+    "tajemství/peníze; výsledek chat+schránka jednou vazbou", IDENTITY),
   R("get", "/v1/project/info", "info",
     "Pravidla pro Muse přes projektový API klíč; jen " +
     "vlastní projekt", PROJECT_KEY),
@@ -85,6 +285,12 @@ export const OPENAPI_ROUTES = [
     "pairwise pseudonym, stav účtu, souhlas, úroveň " +
     "ověření a entitlement, nikdy e-mail ani id účtu",
     PROJECT_KEY),
+  R("post", "/v1/project/identity/link-account", "project",
+    "Kompatibilita účtů napříč Synthesis: projekt serverově " +
+    "ověřil svého uživatele a má jeho souhlas {externalId, " +
+    "email, consent:true}; účet se propojí na jeden účet " +
+    "SiD (scope identity:verify), konflikt 409",
+    PROJECT_KEY),
 
   // ---- Synthesis ID: vlastní prostředí uživatele
   R("post", "/v1/id/register", "identity",
@@ -92,7 +298,9 @@ export const OPENAPI_ROUTES = [
     "(min. 10 znaků), language cs|sk}; duplicitní " +
     "e-mail 409", PUBLIC),
   R("post", "/v1/id/login", "identity",
-    "Přihlášení Synthesis ID; generická chyba a zámek " +
+    "Přihlášení Synthesis ID; účet Controlu stejným heslem " +
+    "a automatickým propojením na jeden účet SiD; generická " +
+    "chyba a zámek " +
     "po neúspěšných pokusech", PUBLIC),
   R("post", "/v1/id/logout", "identity",
     "Odhlášení aktuální relace Synthesis ID", IDENTITY),
@@ -196,6 +404,12 @@ export const OPENAPI_ROUTES = [
     "Přehled projektů v rozsahu tokenu (control:read)", AGENT),
   R("get", "/v1/agent/operations", "agent",
     "Provozní přehled (control:read)", AGENT),
+  R("get", "/v1/agent/vps", "agent",
+    "Stav VPS: CPU, paměť, disk, kontejnery, pingy " +
+    "služeb vnitřní cestou, pošta, DB, joby, nálezy, " +
+    "historie a měření před/po; parametry samples, " +
+    "history, label, service, search striktní " +
+    "(control:read)", AGENT),
   R("get", "/v1/agent/gateway", "agent",
     "Discovery čtecí brány projektů etapy 2: co umí, " +
     "co neumí, endpointy a guardrails (control:read)",
@@ -235,7 +449,20 @@ export const OPENAPI_ROUTES = [
     "agent",
     "Metadata ticketů podpory Sama (support:read)", AGENT),
   R("get", "/v1/agent/projects/{productId}/content", "agent",
-    "Metadata obsahu Sama (content:read)", AGENT),
+    "Metadata obsahu projektu (content:read): Sam plný " +
+    "obsah z backendu (coverage connected), ostatní " +
+    "pravdivý registrový kontrakt z Controlu — registr, " +
+    "karta, menu, přesměrování (coverage partial); Táta má " +
+    "právo navíc veřejné stránky ze sitemap.xml (coverage " +
+    "registry+sitemap, jen URL/lastmod, těla stránek ne, " +
+    "stránka mimo sitemapu se nevymýšlí); filtry " +
+    "status/kind/type/" +
+    "lang a q hledání bez diakritiky (bez shody prázdno)", AGENT),
+  R("get", "/v1/agent/projects/{productId}/content/{itemId}",
+    "agent",
+    "Detail jedné content položky podle id (content:read); " +
+    "registr i Sam, neznámé id 404, coverage beze změny",
+    AGENT),
   R("get", "/v1/agent/audit", "agent",
     "Audit v rozsahu tokenu (audit:read)", AGENT),
   R("get", "/v1/agent/help", "agent",
@@ -247,11 +474,87 @@ export const OPENAPI_ROUTES = [
   R("get", "/v1/agent/colleagues", "agent",
     "Adresář kolegů ve sdílených projektech (messages:read)",
     AGENT),
-  R("post", "/v1/agent/colleagues/message", "agent",
+  R("get", "/v1/agent/users", "agent",
+    "Seznam uživatelů celého Synthesis: admin účty, SiD " +
+    "účty, dobrovolníci a AI kolegové sloučení do jednoho " +
+    "záznamu na osobu/kolegu; jen veřejné jméno, druh " +
+    "(ai/člověk), role, oprávnění a scopes, projekty a stav, " +
+    "žádný e-mail, neveřejné jméno, token ani hash " +
+    "(messages:read, filtry kind/status)",
+    AGENT),
+  R("get", "/v1/agent/users/{nameOrId}", "agent",
+    "Profil AI nebo člověka podle jména/id: jen veřejné " +
+    "údaje a údaje povolené ke čtení AI, role a oprávnění " +
+    "Synthesis, projekty, přístup do chatu a poslední " +
+    "aktivita; nikdy e-mail, soukromé jméno, hodnota ani " +
+    "prefix tokenu, hash, licence ani pseudonym " +
+    "(messages:read, helper profile)",
+    AGENT),
+  R("get", "/v1/agent/decisions", "agent",
+    "Registr rozhodnutí sdílené paměti projektů: projekt, " +
+    "rozsah platnosti, čtenáři a zapisovatelé, platnost, " +
+    "zdroj a důkaz; filtry project/topic/q/status/effective, " +
+    "soukromé jen oprávnění (wiki:read, helper rozhodnuti)",
+    AGENT),
+  R("post", "/v1/agent/decisions", "agent",
+    "Zápis rozhodnutí do registru a zrcadla ve Wiki; " +
+    "Jiřího rozhodnutí jen Jiří, Sofiino jen Sofie/Jiří, " +
+    "rozpor řeší autorita a novost (wiki:write, " +
+    "helper rozhodnuti-add)", AGENT),
+  R("get", "/v1/agent/decisions/effective", "agent",
+    "Účinné rozhodnutí pro téma a projekt + rozpory " +
+    "(wiki:read, helper rozhodnuti-effective)", AGENT),
+  R("get", "/v1/agent/decisions/{id}", "agent",
+    "Jedno rozhodnutí registru (wiki:read)", AGENT),
+  R("patch", "/v1/agent/decisions/{id}", "agent",
+    "Úprava rozhodnutí zapisovatelem, autorem, Sofií " +
+    "nebo Jiřím (wiki:write)", AGENT),
+  R("post", "/v1/agent/decisions/{id}/revoke", "agent",
+    "Zrušení rozhodnutí bez mazání (wiki:write)", AGENT),
+  R("get", "/v1/agent/delegations", "agent",
+    "Podepsaná delegování práce: vlastní příchozí i " +
+    "odchozí (?box=in|out|all), Sofie všechna " +
+    "(messages:read)", AGENT),
+  R("post", "/v1/agent/delegations", "agent",
+    "Delegování úkolu kolegovi s podpisem Ed25519: " +
+    "recipient, taskKey, actions, projectIds, " +
+    "expiresInHours; bránové akce nejdou a práva se " +
+    "nerozšiřují (messages:write)", AGENT),
+  R("get", "/v1/agent/delegations/public-key", "agent",
+    "Veřejný klíč Ed25519 k ověření podpisu delegování " +
+    "(messages:read)", AGENT),
+  R("get", "/v1/agent/delegations/{id}", "agent",
+    "Detail delegování včetně ověření podpisu; jen " +
+    "strany a Sofie (messages:read)", AGENT),
+  R("post", "/v1/agent/delegations/{id}/revoke", "agent",
+    "Odvolání delegování delegujícím nebo Sofií " +
+    "(messages:write)", AGENT),
+  R("post", "/v1/agent/delegations/{id}/authorize", "agent",
+    "Ověření konkrétní akce příjemcem: projde jen " +
+    "podle delegovaného úkolu i aktuálního oprávnění " +
+    "příjemce, audit povolení i zamítnutí " +
+    "(messages:read)", AGENT),  R("post", "/v1/agent/colleagues/message", "agent",
     "Zpráva kolegovi nebo všem přes schránku (messages:write)",
     AGENT),
   R("get", "/v1/agent/messages", "agent",
-    "Schránka zpráv (messages:read, opt-in)", AGENT),
+    "Schránka zpráv: limit/offset/sinceId striktní, " +
+    "watermark ze serveru, total/hasMore/nextOffset " +
+    "(messages:read, opt-in)", AGENT),
+  R("get", "/v1/agent/tasks", "agent",
+    "Úkoly se strukturovaným čekáním waitingOn/" +
+    "gateOwner/blockedReason/dueAt, evidenceLevel/" +
+    "resultMessageIds/verifiedBy, activeClaim a " +
+    "stránkováním limit/offset (messages:read)", AGENT),
+  R("get", "/v1/agent/tasks/locks", "agent",
+    "Zámky úkolů: aktivní odděleně od historických, " +
+    "stale/active boolean, limit/offset/state/holder " +
+    "(messages:read)", AGENT),
+  R("get", "/v1/agent/mail", "agent",
+    "Stav provisioning vlastní schránky: provisioned, " +
+    "mailbox, expectedEmail, nextStep (mail:read)", AGENT),
+  R("get", "/v1/agent/helper-version", "agent",
+    "Verze helperu z Controlu včetně SHA-256 archivu; " +
+    "nezávislá na úložišti (control:read)", AGENT),
   R("post", "/v1/agent/messages", "agent",
     "Zpráva do schránky (messages:write, opt-in)", AGENT),
   R("post", "/v1/agent/messages/{messageId}/close", "agent",
@@ -278,6 +581,44 @@ export const OPENAPI_ROUTES = [
   R("post", "/v1/admin/login", "admin-auth",
     "Přihlášení administrátora e-mail + heslo (session " +
     "cookie + CSRF token v odpovědi)", PUBLIC),
+  R("post", "/v1/agent/login-links", "admin-auth",
+    "Jednorázový odkaz pro nastavení hesla (jen Sofie)", AGENT),
+  R("post", "/v1/agent/browser-session", "admin-auth",
+    "Jednorázový odkaz do prohlížeče: bez target administrace " +
+    "Táty, target control Control (Sofie pro kolegu, kolega " +
+    "jen pro vlastní účet, 5 minut, jednorázový)", AGENT),
+  R("post", "/v1/agent/control-browser-pairing/approve",
+    "admin-auth",
+    "Schválení párování zařízení veřejným párovacím ID " +
+    "agentním tokenem: kolega jen pro vlastní účet, Sofie " +
+    "pro kolegu, majitel nikdy; odpověď bez tajemství", AGENT),
+  R("get", "/v1/agent/control-browser-pairing/status",
+    "admin-auth",
+    "Stav párování jen s httpOnly cookie prohlížeče", PUBLIC),
+  R("post", "/v1/agent/control-browser-pairing/claim",
+    "admin-auth",
+    "Jednorázové uplatnění schváleného párování jen s " +
+    "cookie prohlížeče, založí session účtu kolegy s RBAC",
+    PUBLIC),
+  R("post", "/v1/agent/control-browser-session/claim",
+    "admin-auth",
+    "Uplatnění jednorázového odkazu do Controlu, založí " +
+    "session cílového účtu s jeho RBAC", PUBLIC),
+  R("get", "/v1/admin/ctrl-ui-registry", "admin-auth",
+    "Registr CTRL-UI: katalog položek s endpointem podle ID " +
+    "a vlastní stránkou, pokrytý rozsah pravdivě", ADMIN),
+  R("get", "/v1/admin/ctrl-ui-registry/globalni/{id}",
+    "admin-auth", "Položka registru CTRL-UI globální podle ID",
+    ADMIN),
+  R("get", "/v1/admin/ctrl-ui-registry/projekt/{project}/{id}",
+    "admin-auth", "Položka registru CTRL-UI projektová podle ID",
+    ADMIN),
+  R("get", "/v1/admin/chat-access", "admin-auth",
+    "Určené osoby společného chatu", ADMIN),
+  R("post", "/v1/admin/chat-access", "admin-auth",
+    "Určení osoby do společného chatu", ADMIN),
+  R("delete", "/v1/admin/chat-access", "admin-auth",
+    "Odebrání osoby ze společného chatu", ADMIN),
   R("post", "/v1/admin/logout", "admin-auth",
     "Odhlášení administrátora", ADMIN),
   R("get", "/v1/admin/session", "admin-auth",
@@ -292,6 +633,21 @@ export const OPENAPI_ROUTES = [
     "admin-auth", "Zneplatnění ostatních session", ADMIN),
   R("post", "/v1/admin/account/password", "admin-auth",
     "Změna vlastního hesla", ADMIN),
+  R("get", "/v1/admin/rbac/catalog", "rbac",
+    "Katalog oprávnění per funkce/projekt a práva rolí " +
+    "(editor Jiří/Sofie, deny vítězí)", ADMIN),
+  R("get", "/v1/admin/rbac/subjects", "rbac",
+    "Subjekty editoru práv: admin účty a agentní tokeny", ADMIN),
+  R("get", "/v1/admin/rbac/subject", "rbac",
+    "Efektivní práva subjektu s vysvětlením zdrojů", ADMIN),
+  R("get", "/v1/admin/rbac/changes", "rbac",
+    "Audit změn práv před/po s důvodem (stránkování)", ADMIN),
+  R("post", "/v1/admin/rbac/exceptions", "rbac",
+    "Výjimka člověka allow/deny/reset per funkce a projekt", ADMIN),
+  R("post", "/v1/admin/rbac/role-permissions", "rbac",
+    "Právo role allow/deny/reset per funkce a projekt", ADMIN),
+  R("post", "/v1/admin/rbac/user-roles", "rbac",
+    "Přiřazení/odebrání role subjektu per projekt", ADMIN),
   R("get", "/v1/admin/admin-accounts", "admin-auth",
     "Admin účty a jejich oprávnění", ADMIN),
   R("put", "/v1/admin/admin-accounts/{userId}/project-access",
@@ -308,8 +664,23 @@ export const OPENAPI_ROUTES = [
   // ---- admin: přehled, projekty, přepínače
   R("get", "/v1/admin/overview", "admin",
     "Přehled projektů podle oprávnění účtu", ADMIN),
+  R("get", "/v1/session/me", "admin",
+    "Přihlášený člověk pro APK dashboard: jméno, role, " +
+    "projekty, oprávnění a povolené sekce dle RBAC; " +
+    "jen lidská session cookie, agentní token ne", ADMIN),
+  R("get", "/v1/session/dashboard", "admin",
+    "Přehled všeho důležitého pro hlavní obrazovku APK " +
+    "SYNTHESIS | Dashboard dle RBAC: celkový stav a " +
+    "pozornost, služby, VPS (operations.read), aktivita " +
+    "AI týmu, fronta a zámky, schránka, společný chat, " +
+    "Wiki, lidé a licence, projekty, podpora, přepínače, " +
+    "provoz a audit, pošta, úložiště, katalog APK; " +
+    "nepovolená sekce v odpovědi chybí, žádná tajemství", ADMIN),
   R("get", "/v1/admin/operations", "admin",
     "Provozní přehled a stav služeb", ADMIN),
+  R("get", "/v1/admin/vps", "admin",
+    "Stav VPS pro sekci Provoz: živé metriky, pingy, " +
+    "historie a měření před/po", ADMIN),
   R("get", "/v1/admin/gateway", "admin",
     "Provozní centrum brány projektů etapy 2 podle " +
     "RBAC účtu: discovery, projekty + capability, " +
@@ -341,6 +712,25 @@ export const OPENAPI_ROUTES = [
     "/acknowledge", "admin",
     "Potvrzení „vím o tom“ citlivé funkce (jen neomezený " +
     "administrátor člověk)", ADMIN),
+  R("get", "/v1/admin/recurring-checks", "admin",
+    "Pravidelné kontroly: registr, poslední běh s důkazem, " +
+    "práh ticha silenceMinutes a naměřené " +
+    "silenceElapsedMinutes zvlášť, stav ok/partial/" +
+    "mimo-okno/po-terminu/ticho/selhalo/nikdy-nebezel, " +
+    "dueAt a escalateAt u okenních kontrol vždy v okně " +
+    "7–23 Europe/Prague, eskalace Sofii/Kláře doručená " +
+    "jako INFO do schránky (deliveredAt/mailboxMessageIds, " +
+    "tick každou minutu; jen neomezený admin / agent přes " +
+    "zrcadlo)", ADMIN),
+  R("get", "/v1/admin/recurring-checks/{checkId}/runs",
+    "admin",
+    "Historie běhů jedné pravidelné kontroly se " +
+    "stránkováním limit/offset (jen neomezený admin / " +
+    "agent přes zrcadlo)", ADMIN),
+  R("post", "/v1/admin/recurring-checks/{checkId}/runs", "admin",
+    "Záznam běhu pravidelné kontroly (status, summary, " +
+    "evidence povinná pro ok i partial, counts); přes " +
+    "zrcadlo operations:write", ADMIN),
   R("get", "/v1/admin/projects/{productId}", "admin",
     "Detail projektu (RBAC; archivovaný čitelný)", ADMIN),
   R("patch", "/v1/admin/projects/{productId}", "admin",
@@ -490,6 +880,19 @@ export const OPENAPI_ROUTES = [
   R("put", "/v1/admin/agent-policy", "admin-agents",
     "Úprava politiky konektoru (jen neomezený admin člověk)",
     ADMIN),
+  R("get", "/v1/agent/tool-approval", "agent",
+    "Rozhodnutí allow/ask/deny pro konkrétní akci nástroje " +
+    "(?action=&projectId=&recipient=); přísnější vyhrává, " +
+    "brány drží Sofie", AGENT),
+  R("get", "/v1/admin/tool-approval-rules", "admin-agents",
+    "Pravidla allow/ask/deny u konkrétní akce (metadata)", ADMIN),
+  R("post", "/v1/admin/tool-approval-rules", "admin-agents",
+    "Nové pravidlo allow/ask/deny; jen majitel nebo Sofie, " +
+    "confirm=true", ADMIN),
+  R("post", "/v1/admin/tool-approval-rules/{ruleId}/revoke",
+    "admin-agents",
+    "Odvolání pravidla allow/ask/deny; jen majitel nebo Sofie",
+    ADMIN),
   R("get", "/v1/admin/agent-approvals", "admin-agents",
     "Schvalovací záznamy konektoru", ADMIN),
   R("post", "/v1/admin/agent-approvals", "admin-agents",
@@ -596,7 +999,322 @@ export const OPENAPI_ROUTES = [
     "Whitelist proxy web administrace Sama (PATCH)", ADMIN),
   R("delete", "/v1/web-admin/workspace/{rest}", "admin-proxy",
     "Whitelist proxy web administrace Sama (DELETE)", ADMIN),
+  // ---- parita 1.22.100: katalogové a frontend cesty
+  // v dispatchi (61 katalogových záznamů = 57 unikátních
+  // rout; POST /api/agent/pairing/approve v dispatchi
+  // neexistuje, skutečná cesta je
+  // /v1/agent/control-browser-pairing/approve výše;
+  // duplicity wiki invites a storage/ sloučené).
+  R("delete", "/v1/agent/secrets/{secret}", "agent",
+    "Smazat tajemství z trezoru agentní cestou; brána tajemství Sofie, hodnota se nevrací", AGENT),
+  R("delete", "/v1/agent/storage/{key}", "agent",
+    "Smazat klíč společného úložiště agentní cestou; brána mazání", AGENT),
+  R("get", "/healthz", "info",
+    "Veřejný health Controlu; UI netřeba", PUBLIC),
+  R("get", "/v1/agent/activations", "agent",
+    "Seznam aktivací kolegů agentní cestou", AGENT),
+  R("get", "/v1/agent/admin/queue", "queue",
+    "Fronta úkolů agentní cestou (zrcadlo administrace)", AGENT),
+  R("get", "/v1/agent/admin/tool-approval-rules", "agent",
+    "Pravidla schvalování nástrojů agentní cestou", AGENT),
+  R("get", "/v1/agent/attachment-archive", "agent",
+    "Archiv příloh schránky agentní cestou", AGENT),
+  R("get", "/v1/agent/attachment-archive/{archive}/download", "agent",
+    "Stáhnout archivovanou přílohu agentní cestou", AGENT),
+  R("get", "/v1/agent/capabilities", "agent",
+    "Schopnosti kolegů agentní cestou", AGENT),
+  R("get", "/v1/agent/mail/messages", "agent",
+    "Pošta agentní cestou: seznam zpráv", AGENT),
+  R("get", "/v1/agent/mail/messages/{uid}", "agent",
+    "Pošta agentní cestou: detail zprávy", AGENT),
+  R("get", "/v1/agent/messages/{message}", "agent",
+    "Detail zprávy schránky agentní cestou", AGENT),
+  R("get", "/v1/agent/messages/{message}/attachments/{attachment}", "agent",
+    "Stáhnout přílohu zprávy agentní cestou (SHA-256)", AGENT),
+  R("get", "/v1/agent/projects/{project}/support/tickets/{ticket}", "agent",
+    "Detail support ticketu projektu agentní cestou", AGENT),
+  R("get", "/v1/agent/secrets", "agent",
+    "Seznam tajemství trezoru bez hodnot agentní cestou; brána tajemství", AGENT),
+  R("get", "/v1/agent/storage", "agent",
+    "Seznam klíčů společného úložiště agentní cestou", AGENT),
+  R("get", "/v1/agent/storage/{key}", "agent",
+    "Stáhnout klíč společného úložiště agentní cestou", AGENT),
+  R("get", "/v1/chat/notifications", "chat",
+    "Oznámení chatu přihlášeného uživatele", IDENTITY),
+  R("get", "/v1/chat/rooms/{room}/messages", "chat",
+    "Zprávy místnosti chatu; RBAC místnosti", IDENTITY),
+  R("get", "/v1/chat/rooms/{room}/pins", "chat",
+    "Připnuté zprávy místnosti chatu", IDENTITY),
+  R("get", "/v1/wiki/articles", "wiki",
+    "Seznam článků Wiki v Controlu", IDENTITY),
+  R("get", "/v1/wiki/articles/{slug}", "wiki",
+    "Detail článku Wiki", IDENTITY),
+  R("get", "/v1/wiki/articles/{slug}/history", "wiki",
+    "Historie článku Wiki", IDENTITY),
+  R("get", "/v1/wiki/categories", "wiki",
+    "Kategorie Wiki", IDENTITY),
+  R("get", "/v1/wiki/invites", "wiki",
+    "Pozvánky do Wiki; brána rolí", IDENTITY),
+  R("post", "/v1/wiki/invites", "wiki",
+    "Vytvořit pozvánku do Wiki; brána rolí", IDENTITY),
+  R("patch", "/v1/agent/colleagues/{colleague}/rights", "agent",
+    "Upravit práva kolegy agentní cestou; brána rolí jen Sofie/Jiří", AGENT),
+  R("post", "/api/agent/browser-session", "agent",
+    "Jednorázový odkaz přihlášení do prohlížeče agentní cestou; klíč se neloguje", AGENT),
+  R("post", "/v1/agent/activations", "agent",
+    "Vytvořit aktivaci kolegy agentní cestou; brána rolí", AGENT),
+  R("post", "/v1/agent/activations/{activation}/revoke", "agent",
+    "Odvolat aktivaci kolegy agentní cestou; brána rolí", AGENT),
+  R("post", "/v1/agent/admin/tool-approval-rules", "agent",
+    "Vytvořit pravidlo schvalování nástrojů; brána rolí", AGENT),
+  R("post", "/v1/agent/admin/tool-approval-rules/{rule}/revoke", "agent",
+    "Odvolat pravidlo schvalování nástrojů; brána rolí", AGENT),
+  R("post", "/v1/agent/mail/messages/{uid}/reply", "agent",
+    "Odpovědět na poštu agentní cestou", AGENT),
+  R("post", "/v1/agent/mail/send", "agent",
+    "Odeslat poštu agentní cestou", AGENT),
+  R("post", "/v1/agent/messages/{message}/ack", "agent",
+    "Potvrdit převzetí zprávy schránky", AGENT),
+  R("post", "/v1/agent/messages/{message}/attachments", "agent",
+    "Nahrát přílohu ke zprávě schránky bez limitu týmu", AGENT),
+  R("post", "/v1/agent/messages/{message}/attachments/{attachment}/archive", "agent",
+    "Archivovat přílohu zprávy; brána mazání", AGENT),
+  R("post", "/v1/agent/messages/{message}/attachments/{attachment}/delete-active", "agent",
+    "Smazat aktivní kopii přílohy; brána mazání, archiv zůstává", AGENT),
+  R("post", "/v1/agent/messages/{message}/cancel", "agent",
+    "Zrušit zprávu/úkol schránky", AGENT),
+  R("post", "/v1/agent/messages/{message}/progress", "agent",
+    "Zapsat průběh úkolu schránky", AGENT),
+  R("post", "/v1/agent/messages/{message}/read", "agent",
+    "Označit zprávu schránky jako přečtenou", AGENT),
+  R("post", "/v1/agent/messages/{message}/reply", "agent",
+    "Odpovědět na zprávu schránky", AGENT),
+  R("post", "/v1/agent/messages/{message}/state", "agent",
+    "Změnit stav úkolu schránky podle přechodů", AGENT),
+  R("post", "/v1/agent/secrets", "agent",
+    "Zapsat tajemství do trezoru agentní cestou; čte jen majitel", AGENT),
+  R("post", "/v1/agent/secrets/{secret}/claim", "agent",
+    "Uplatnit tajemství trezoru; brána tajemství", AGENT),
+  R("post", "/v1/agent/tasks/claim", "agent",
+    "Převzít úkol zámkem agentní cestou", AGENT),
+  R("post", "/v1/agent/tasks/heartbeat", "agent",
+    "Heartbeat zámku úkolu", AGENT),
+  R("post", "/v1/agent/tasks/next", "agent",
+    "Další úkol podle fronty agentní cestou", AGENT),
+  R("post", "/v1/agent/tasks/release", "agent",
+    "Uvolnit zámek úkolu; návrat jen s poznámkou o stavu", AGENT),
+  R("get", "/v1/agent/lojza/queue", "agent",
+    "Fronta Lojzy pro tahání úkolů, priorita se stárnutím", AGENT),
+  R("post", "/v1/agent/lojza/next", "agent",
+    "Vytáhnout další úkol z fronty Lojzy atomicky s balíčkem", AGENT),
+  R("get", "/v1/agent/trezor/health", "agent",
+    "Zdraví záznamu trezoru agentní cestou, CTRL-UI-7019; jen přísná Sofie + admin:write, jen metadata mimo osobní část, žádná hodnota", AGENT),
+  R("post", "/v1/agent/trezor", "agent",
+    "Zápis do trezoru agentní cestou, CTRL-UI-7020; jen přísná Sofie + admin:write, write-only, osobní část zakázaná, čte jen majitel", AGENT),
+  R("patch", "/v1/agent/trezor/{id}", "agent",
+    "Metadata záznamu trezoru agentní cestou, CTRL-UI-7021; jen přísná Sofie + admin:write, hodnota se nemění ani nevrací", AGENT),
+  R("post", "/v1/agent/trezor/{id}/rotate", "agent",
+    "Rotace záznamu trezoru agentní cestou, CTRL-UI-7022; jen přísná Sofie + admin:write, write-only, osobní část zakázaná", AGENT),
+  R("post", "/v1/agent/trezor/{id}/archive", "agent",
+    "Archivace záznamu trezoru agentní cestou, CTRL-UI-7023; jen přísná Sofie + admin:write, revokace a smazání hodnoty, osobní část zakázaná", AGENT),
+  R("get", "/v1/agent/trezor/audit", "agent",
+    "Audit trezoru agentní cestou, CTRL-UI-7018; jen přísná Sofie + admin:write, jen metadata mimo osobní část", AGENT),
+  R("get", "/v1/admin/code-download", "admin",
+    "Stažení kódu: katalog, verze živého balíku a SHA-256, CTRL-UI-7014", AGENT),
+  R("get", "/v1/agent/code-download", "agent",
+    "Stažení kódu agentní cestou pro Sofii a kolegy podle role", AGENT),
+  R("get", "/v1/admin/code-download/synthesis-control.tar.gz", "admin",
+    "Stáhnout balík celého kódu živé verze tar.gz", AGENT),
+  R("get", "/v1/admin/code-download/synthesis-control.zip", "admin",
+    "Stáhnout balík celého kódu živé verze zip", AGENT),
+  R("get", "/v1/admin/pravidla/balicky/{id}/stazeni",
+    "admin",
+    "Stažení artefaktu balíčku tar.gz podle SHA-256 " +
+    "registru, CTRL-UI-7024; RBAC majitel, Sofie, Klára " +
+    "a Nela podle role", ADMIN),
+  R("get", "/v1/admin/pravidla/balicky/{id}/nahled",
+    "admin",
+    "Náhled balíčku: manifest, soubory, velikosti, SHA " +
+    "a stav procesu bez obsahu souborů, CTRL-UI-7025",
+    ADMIN),
+  R("get", "/v1/admin/pravidla/balicky/{id}/kopie-pro-ai",
+    "admin",
+    "Kopie balíčku pro AI co nejkratší strojový formát, " +
+    "CTRL-UI-7029; ?meta=1 odhad znaků a částí, ?cast=N " +
+    "část pro GPT pod 100 000 znaků s hlavičkou a SHA " +
+    "celku, ?format=md jeden md soubor pro Gemini bez " +
+    "dělení, diffy změněných, nezměněné a binární jen " +
+    "metadata se SHA, citlivé nikdy obsah, RBAC majitel " +
+    "Sofie Klára Nela, tester a omezený 403", ADMIN),
+  R("get", "/v1/agent/admin/pravidla/balicky/{id}/kopie-pro-ai",
+    "agent",
+    "Kopie balíčku pro AI agentní zrcadlo pro Sofii, " +
+    "CTRL-UI-7029, stejné parametry meta, cast, format",
+    AGENT),
+  R("get", "/v1/admin/pravidla/zaloha-integrita", "admin",
+    "Async integrita zálohy: seznam úloh a stav, CTRL-UI-7015", ADMIN),
+  R("get", "/v1/admin/pravidla/zaloha-integrita/{id}", "admin",
+    "Async integrita zálohy: detail úlohy a strukturovaný výsledek", ADMIN),
+  R("post", "/v1/admin/pravidla/zaloha-integrita", "admin",
+    "Založit úlohu integrity zálohy; zápis s auditem, jen Sofie/Klára/majitel/hostitel", ADMIN),
+  R("post", "/v1/admin/pravidla/zaloha-integrita/prevzit", "admin",
+    "Hostitelský nasazovač převezme úlohu integrity zálohy", ADMIN),
+  R("post", "/v1/admin/pravidla/zaloha-integrita/vysledek", "admin",
+    "Výsledek integrity zálohy strukturovaně do deployEvidence balíčku", ADMIN),
+  R("post", "/v1/chat/messages/{message}/pin", "chat",
+    "Připnout zprávu chatu", IDENTITY),
+  R("post", "/v1/chat/messages/{message}/reactions", "chat",
+    "Reakce na zprávu chatu", IDENTITY),
+  R("post", "/v1/chat/rooms/{room}/messages", "chat",
+    "Odeslat zprávu do místnosti chatu; RBAC místnosti", IDENTITY),
+  R("post", "/v1/wiki/articles/{slug}/comments", "wiki",
+    "Komentář k článku Wiki", IDENTITY),
+  R("post", "/v1/wiki/articles/{slug}/rollback", "wiki",
+    "Rollback článku Wiki; brána zápisu s auditem", IDENTITY),
+  R("post", "/v1/wiki/import", "wiki",
+    "Import do Wiki; brána zápisu s auditem", IDENTITY),
+  R("post", "/v1/wiki/invites/{invite}/revoke", "wiki",
+    "Odvolat pozvánku do Wiki; brána rolí", IDENTITY),
+  R("put", "/v1/agent/storage/{key}", "agent",
+    "Uložit klíč společného úložiště agentní cestou", AGENT),
+  R("get", "/v1/admin/stats/ai", "admin",
+    "Statistiky úspěšnosti AI z registru úkolů", ADMIN),
+  R("get", "/v1/admin/stats/overview", "admin",
+    "Přehled statistik Controlu", ADMIN),
+  R("get", "/v1/admin/lojza", "admin",
+    "Stav Lojzy, fronty a hlídače pravidel", ADMIN),
+  R("post", "/v1/admin/lojza/toggle", "admin",
+    "Přepnout Lojzu; citlivý přepínač s auditem", ADMIN),
+  R("post", "/v1/admin/lojza/tick", "admin",
+    "Ruční tick Lojzy; zápis s auditem", ADMIN),
+  R("get", "/v1/admin/engineering", "admin",
+    "Engineering přehled Controlu", ADMIN),
+  R("post", "/v1/admin/engineering/manual", "admin",
+    "Ruční engineering akce; zápis s auditem, žádné nové UI tlačítko bez gate", ADMIN),
+  R("get", "/v1/admin/mailbox-permissions", "admin-agents",
+    "Oprávnění ke schránce Pro lidi/Pro AI; jen neomezený admin", ADMIN),
+  R("post", "/v1/admin/mailbox-permissions", "admin-agents",
+    "Změnit oprávnění ke schránce s potvrzením; brána rolí", ADMIN),
+  R("get", "/v1/admin/mailbox-automat", "admin-agents",
+    "Automat schránky: plán přiřazení a eskalace, jen návrh", ADMIN),
+  R("get", "/v1/admin/brany", "admin",
+    "Seznam bran a čekajících rozhodnutí", ADMIN),
+  R("post", "/v1/admin/brany", "admin",
+    "Vytvořit záznam brány; zápis s auditem", ADMIN),
+  R("get", "/v1/admin/brany/{id}", "admin",
+    "Detail záznamu brány", ADMIN),
+  R("post", "/v1/admin/brany/{id}/rozhodnuti", "admin",
+    "Rozhodnutí brány; jen oprávnění podle RBAC", ADMIN),
+  R("post", "/v1/admin/brany/{id}/znovu-odeslat", "admin",
+    "Znovu odeslat oznámení brány", ADMIN),
+  R("get", "/v1/admin/security-limits", "admin",
+    "Bezpečnostní limity Controlu", ADMIN),
+  R("get", "/v1/admin/master-registry/katalog", "admin",
+    "Lehký katalog master registru, ETag/gzip", ADMIN),
+  R("get", "/v1/admin/master-registry/katalog/detail", "admin",
+    "Detail řádku katalogu master registru", ADMIN),
+  // ---- parita UI 1.22.100 (K-07): UI volá, dispatch existuje,
+  // v kontraktu chybělo (novy-control.mjs, admin.mjs)
+  R("get", "/v1/chat/rooms/{room}/access", "chat",
+    "Ověření přístupu do místnosti chatu bez 403 v konzoli; " +
+    "RBAC místnosti", IDENTITY),
+  R("post", "/v1/chat/rooms/{room}/access", "chat",
+    "Výjimky oprávnění místnosti chatu; jen Jiří a Sofie, " +
+    "brána rolí", IDENTITY),
+  R("get", "/v1/admin/products/{productId}/admin-overview",
+    "admin", "Přehled administrace projektu: stav, moduly, " +
+    "počty a oblasti; jen metadata", ADMIN),
+  R("get", "/v1/admin/products/{productId}/support/tickets",
+    "admin", "Lokální support tickety projektu v administraci",
+    ADMIN),
+  R("post",
+    "/v1/admin/products/{productId}/support/tickets/{ticketId}/reply",
+    "admin", "Odpověď na support ticket projektu; audit", ADMIN),
+  R("post",
+    "/v1/admin/products/{productId}/support/tickets/{ticketId}/status",
+    "admin", "Stav support ticketu projektu; audit", ADMIN),
+  R("post",
+    "/v1/admin/agent-messages/{message}/attachments/{attachment}/archive",
+    "admin-agents", "Archivovat přílohu schránky z administrace; " +
+    "brána mazání, hash v archivu", ADMIN),
+  R("post",
+    "/v1/admin/agent-messages/{message}/attachments/{attachment}/delete-active",
+    "admin-agents", "Smazat aktivní kopii přílohy po archivaci; " +
+    "brána mazání", ADMIN),
+  R("get", "/v1/admin/agent-messages/archive", "admin-agents",
+    "Archiv příloh schránky v administraci", ADMIN),
+  R("get", "/v1/admin/agent-messages/archive/{archive}/download",
+    "admin-agents", "Stáhnout archivovanou přílohu; audit", ADMIN),
+  R("delete", "/v1/admin/agent-messages/archive/{archive}",
+    "admin-agents", "Trvale smazat archiv přílohy; jen majitel, " +
+    "brána mazání", ADMIN),
+  R("put", "/v1/admin/agent-tokens/{tokenId}", "admin-agents",
+    "Úprava agentního tokenu s potvrzením; hodnota se nemění, " +
+    "brána rolí", ADMIN),
+  R("patch", "/v1/admin/agent-tokens/{tokenId}", "admin-agents",
+    "Alias úpravy agentního tokenu (stejný handler jako PUT); " +
+    "brána rolí", ADMIN),
 ];
+
+// Domov a gate routy (parita 1.22.100): každá routa má
+// domov v katalogu; SiD/volunteer/public/project/chat
+// jsou odkaz na jiný domov, ne falešné admin ovládání.
+// Zápisová routa má vždy gate; žádné nové UI tlačítko
+// bez gate se kvůli paritě nepřidává.
+export function synthesisHomeFor(path) {
+  const p = String(path || "");
+  if (p === "/healthz") return { home: "Veřejný health",
+    homeKind: "verejny", homeUrl: "/healthz" };
+  if (p.startsWith("/v1/id/") || p === "/v1/id")
+    return { home: "SiD (účet uživatele)",
+      homeKind: "jiny-domov-odkaz", homeUrl: "/novy/#lide" };
+  if (p.startsWith("/v1/volunteer") ||
+      p.startsWith("/v1/volunteers"))
+    return { home: "Dobrovolníci",
+      homeKind: "jiny-domov-odkaz", homeUrl: "/novy/#lide" };
+  if (p.startsWith("/v1/public") || p.startsWith("/v1/project/") ||
+      p.startsWith("/v1/products/") ||
+      p.startsWith("/v1/installations") ||
+      p.startsWith("/v1/web-admin/") ||
+      p.startsWith("/v1/session"))
+    return { home: "Veřejný/klientský/projektový domov",
+      homeKind: "jiny-domov-odkaz", homeUrl: "/novy/#projekty" };
+  if (p.startsWith("/v1/chat/"))
+    return { home: "SYNTHESIS | Chat",
+      homeKind: "jiny-domov-odkaz", homeUrl: "/chat" };
+  if (p.startsWith("/v1/wiki/"))
+    return { home: "Wiki v Controlu",
+      homeKind: "control", homeUrl: "/novy/#vice" };
+  if (p.startsWith("/v1/agent/") || p.startsWith("/api/agent/"))
+    return { home: "Agentní cesta Controlu (registr + stránka položky)",
+      homeKind: "agentni", homeUrl: "/novy/#vice" };
+  if (p.startsWith("/v1/admin/"))
+    return { home: "Administrace Controlu",
+      homeKind: "control", homeUrl: "/admin" };
+  return { home: "Synthesis Control",
+    homeKind: "control", homeUrl: "/novy/" };
+}
+const GATE_RULES_OPENAPI = [
+  ["tajemstvi", /trezor|vault|secret|tajemstv|heslo|password|api[-_ ]?key/i],
+  ["mazani-dat", /delete|smaz|mazani|archiv|purge|wipe|odstran/i],
+  ["role-a-opravneni", /role|rbac|opravneni|permission|token|ucet|account|volunteer|dobrovolnik|pozvank|invite|colleagues|rights|activations/i],
+  ["penize", /platb|payment|cenik|predplatne|licenc|invoice|faktur|penize/i],
+  ["citlivy-prepinac", /feature|prepinac|toggle|viditelnost|verejn|public|publish|publik|zapnout|vypnout|lojza\/toggle/i],
+];
+export function synthesisGateFor(method, path, summary = "") {
+  const m = String(method || "").toUpperCase();
+  const hay = `${path || ""} ${summary || ""}`.toLowerCase()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (m === "DELETE") return "mazani-dat";
+  for (const [gate, re] of GATE_RULES_OPENAPI) {
+    if (re.test(hay)) return gate;
+  }
+  if (m && m !== "GET" && m !== "HEAD") return "zapis-audit";
+  // Explicitní metadata (1.22.101, Nela): čtecí GET bez
+  // citlivého slova není "gate chybí", ale pravdivě
+  // cteni-bez-brany; dřív 86 GET mělo gate=null.
+  return "cteni-bez-brany";
+}
 
 function pathParameters(path) {
   return [...path.matchAll(/\{(\w+)\}/g)].map((m) => ({
@@ -621,10 +1339,16 @@ export function openApiDocument(version) {
   const paths = {};
   for (const route of OPENAPI_ROUTES) {
     paths[route.path] ??= {};
+    const home = synthesisHomeFor(route.path);
     const operation = {
       tags: [route.tag],
       summary: route.summary,
       security: route.security,
+      "x-synthesis-home": home.home,
+      "x-synthesis-home-kind": home.homeKind,
+      "x-synthesis-home-url": home.homeUrl,
+      "x-synthesis-gate": synthesisGateFor(
+        route.method, route.path, route.summary),
       responses: {
         200: {
           description: "Úspěch (ok=true, pokud odpověď nese ok).",
