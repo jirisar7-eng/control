@@ -235,7 +235,7 @@ Spustit kontrolu nejnovější zálohy</button>
 <button id="refresh" type="button">Obnovit stav</button></p>
 <p id="msg" class="muted" role="status">Načítám stav…</p>
 <div id="app"></div>
-<p class="muted" style="text-align:center">control/zaloha-integrita · CTRL-UI-7015 · 1.22.150</p>
+<p class="muted" style="text-align:center">control/zaloha-integrita · CTRL-UI-7015 · 1.22.153</p>
 <script>
 var esc=function(s){return String(s??"").replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})};
 function csrf(){return fetch("/v1/admin/session").then(function(r){return r.json()}).then(function(j){return j.csrfToken||""}).catch(function(){return ""})}

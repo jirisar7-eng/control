@@ -161,6 +161,8 @@ export const ADMIN_CSS = `
     text-align:left;background:transparent;color:var(--sidebar-text);font-weight:560;box-shadow:none}
   .catnav button:hover{background:var(--surface3);color:var(--text);border-color:transparent}
   .catnav button[aria-current="page"]{background:var(--accent-soft);color:var(--accent2);font-weight:700}
+  :root[data-theme="dark"] .mailbox-automat{background:#16233a;color:#eef3fa;border:1px solid #27374e}
+  :root[data-theme="dark"] .mailbox-automat .muted{color:#bccddd}
   :root[data-theme="dark"] .catnav button[aria-current="page"]{background:rgba(52,211,153,.18);color:#a7f3d0}
   .surfacenav{margin-top:14px;padding-top:14px;border-top:1px solid rgba(255,255,255,.09)}
   .surfacelink{flex:none;border-radius:10px;padding:10px 12px;min-height:44px;display:flex;align-items:center;
@@ -875,7 +877,7 @@ export const ADMIN_CSS = `
   .mailbox-chip.st-prevzaty{color:#1d4ed8}
   .mailbox-boxes{display:flex;flex-wrap:wrap;gap:8px}
   .mailbox-boxes button{flex:1 1 42%;min-height:44px;padding:8px 10px}
-  .mailbox-filters{display:grid;grid-template-columns:1fr 1fr;gap:10px}.mailbox-filters .field{min-width:0}.mailbox-filters select{width:100%;min-width:0;box-sizing:border-box}.mailbox-automat{background:#eef4ff;border-radius:16px;padding:14px;margin:12px 0}.mailbox-automat h5{margin:0 0 8px}.mailbox-automat ul{margin:6px 0;padding-left:20px}
+  .mailbox-filters{display:grid;grid-template-columns:1fr 1fr;gap:10px}.mailbox-filters .field{min-width:0}.mailbox-filters select{width:100%;min-width:0;box-sizing:border-box}.mailbox-automat{background:#eef4ff;color:#16233a;border-radius:16px;padding:14px;margin:12px 0}.mailbox-automat h5{margin:0 0 8px}.mailbox-automat ul{margin:6px 0;padding-left:20px}
   @media (max-width:480px){.mailbox-filters{grid-template-columns:1fr 1fr}}
   .mailbox-chip.st-bezi{color:#1d4ed8}
   .mailbox-timeline{border-top:1px dashed var(--border);padding:10px 0}
@@ -1662,7 +1664,7 @@ ${DESIGN_JIRI_CSS}
 
 // Vzhled: výchozí světlý, tmavý volitelný (Jiří 15. 12. 2026 19:09).
 // Volba se pamatuje v prohlížeči; bez volby vždy světlý.
-export const THEME_HEAD_SCRIPT = `<script>(function(){try{var t=localStorage.getItem("synthesis-control-theme");var dark=true;if(t==="dark")dark=true;else if(t==="system"&&window.matchMedia)dark=window.matchMedia("(prefers-color-scheme: dark)").matches;if(dark)document.documentElement.setAttribute("data-theme","dark");var d=localStorage.getItem("synthesis-control-density");if(d==="compact")document.addEventListener("DOMContentLoaded",function(){document.body.setAttribute("data-density","compact");});}catch(e){}})();</script>`;
+export const THEME_HEAD_SCRIPT = `<script>(function(){try{var t=localStorage.getItem("synthesis-control-theme");var dark=false;if(t==="dark")dark=true;else if(t==="system"&&window.matchMedia)dark=window.matchMedia("(prefers-color-scheme: dark)").matches;if(dark)document.documentElement.setAttribute("data-theme","dark");var d=localStorage.getItem("synthesis-control-density");if(d==="compact")document.addEventListener("DOMContentLoaded",function(){document.body.setAttribute("data-density","compact");});}catch(e){}})();</script>`;
 export const THEME_TOGGLE_SCRIPT = `<script>(function(){
 function label(){var d=document.documentElement.getAttribute("data-theme")==="dark";document.querySelectorAll(".themebtn").forEach(function(b){b.textContent=d?"Světlý vzhled":"Tmavý vzhled";b.setAttribute("aria-pressed",d?"true":"false");});}
 document.querySelectorAll(".themebtn").forEach(function(b){b.addEventListener("click",function(){var d=document.documentElement.getAttribute("data-theme")==="dark";if(d){document.documentElement.removeAttribute("data-theme");try{localStorage.setItem("synthesis-control-theme","light");}catch(e){}}else{document.documentElement.setAttribute("data-theme","dark");try{localStorage.setItem("synthesis-control-theme","dark");}catch(e){}}label();});});
@@ -1684,7 +1686,7 @@ ${THEME_HEAD_SCRIPT}
   <div class="logo" aria-hidden="true">S</div>
   <div>
     <h1>Synthesis Control</h1>
-    <div class="muted">Administrace projektů Synthesis · verze 1.22.151</div>
+    <div class="muted">Administrace projektů Synthesis · verze 1.22.153</div>
   </div>
 </header>
 <section class="panel" aria-label="Přihlášení">
@@ -1993,7 +1995,7 @@ ${THEME_HEAD_SCRIPT}
     <div class="logo" aria-hidden="true">S</div>
     <div>
       <h1>SYNTHESIS | Control</h1>
-      <div class="sub">jeden domov každé funkce · Administrace · 1.22.151</div>
+      <div class="sub">jeden domov každé funkce · Administrace · 1.22.153</div>
     </div>
     <button type="button" class="menubtn" id="menuBtn" aria-expanded="false" aria-controls="drawer" aria-label="Otevřít menu sekcí">☰</button>
   </div>
@@ -2041,7 +2043,7 @@ ${MENU_HTML}
 <section class="panel adminbar" aria-label="Horní admin lišta: účet, projekt a hledání">
   <div class="row accountbar">
     <span class="admincontext" id="adminContext">Globální prostředí</span>
-    <span class="pill" id="envProdChip" title="Prostředí Controlu">PROD · 1.22.151</span>
+    <span class="pill" id="envProdChip" title="Prostředí Controlu">PROD · 1.22.153</span>
     <span class="pill" id="agentApiChip" title="Stav agentního API">Agentní API: ověřuju…</span>
     <div class="switcherwrap">
       <button type="button" id="projectSwitcherBtn" aria-haspopup="true" aria-expanded="false" aria-controls="projectSwitcherPanel" aria-label="Přepnout projekt"><span class="btnlabel">Projekt</span><b id="projectSwitcherName">Všechny projekty</b><span aria-hidden="true">▾</span></button>
@@ -2136,7 +2138,7 @@ ${MENU_HTML}
     <span aria-hidden="true">⚙</span> Více — všechny moduly
     <span class="sidbadge" id="sidGlobalBadge" hidden></span>
   </button>
-  <p class="muted" style="text-align:center;margin:12px 0 0">Control · 1.22.151</p>
+  <p class="muted" style="text-align:center;margin:12px 0 0">Control · 1.22.153</p>
 </section>
 <section class="panel" id="sidGlobal" data-section="globalni-nastaveni" data-ready="1" hidden aria-label="Více — rozcestník modulů">
   <button type="button" id="sidGlobalBack">← Přehled</button>
@@ -3251,7 +3253,7 @@ ${MENU_HTML}
   <p class="muted">Systém, backend, admin účty a můj účet jako kroky níže.</p>
   <p class="muted">Globální nastavení pro všechny projekty: admin účty, pozvánky, oprávnění k projektům a váš účet. Nový projekt se zakládá v sekci Projekty. Nastavení backendu Bezpečně se Samem je v Licence a klíče › Nastavení backendu projektu Bezpečně se Samem.</p>
   <div id="samSettingsWrap" data-tabpart="provoz:backend provoz:nastaveni" hidden>
-  <div data-tabpart="provoz:backend provoz:nastaveni">
+  <div id="samBackendPart" data-tabpart="provoz:backend provoz:nastaveni">
   <h3>Nastavení backendu Bezpečně se Samem</h3>
   <p class="muted">Stav konfigurace jen jako „nastaveno / nenastaveno“ — hodnoty tajemství se nikdy nezobrazují. Přepínače funkcí se mění v Licence a klíče › Přepínače funkcí, limity profilů v Licence a klíče › Licence.</p>
   <p id="settingsState" role="status" style="font-weight:600"></p>
@@ -7252,6 +7254,19 @@ function renderSettingsProfile() {
     (role && role.textContent ? " · " + role.textContent : "") +
     ". Globální nastavení, žádný konkrétní projekt; " +
     "projektové nastavení žije uvnitř projektu.", "muted"));
+  box.appendChild(el("p",
+    "Tady najdeš svůj účet, změnu hesla, moje přihlášení, " +
+    "vzhled, retenci a přehled rolí. Projektové nastavení " +
+    "žije uvnitř konkrétního projektu.", "muted"));
+  var links = el("p", null, "row");
+  [["Můj účet a heslo", "#provoz/muj-ucet"],
+   ["Profily lidí a AI", "/profily/"],
+   ["Trezor", "/trezor/"],
+   ["Nápověda", "#provoz/napoveda"]].forEach(function (x) {
+    var link = el("a", x[0], "btn"); link.href = x[1];
+    links.appendChild(link);
+  });
+  box.appendChild(links);
 }
 function showCategory(name, keepHash, tabArg) {
   if (name === "provoz/brana-projektu" || name === "brana") gatewayOpen = true;
@@ -7373,7 +7388,8 @@ function showCategory(name, keepHash, tabArg) {
     var parts = n.dataset.tabpart.split(/\s+/);
     if (parts.indexOf(partKey) >= 0) {
       if (n.id !== "agentPersonSection" && n.id !== "samSettingsWrap") n.hidden = false;
-      if (n.id === "samSettingsWrap") n.hidden = !samProjectActive();
+      if (n.id === "samSettingsWrap") n.hidden = false;
+      if (n.id === "samBackendPart") n.hidden = !samProjectActive();
     } else {
       n.hidden = true;
     }
@@ -13642,7 +13658,14 @@ function load() {
     // Chyba sítě: starý potvrzený stav zůstává, ale označený
     // jako možná neaktuální — nikdy se netváří jako čerstvý.
     if (lastSyncAt) syncStale = true;
-    if (e.status === 401) { location.assign(base + "admin"); return; }
+    if (e.status === 401) {
+      setMsg("Přihlášení vypršelo. Stránka zůstává otevřená, nic se nesmazalo. Přihlas se znovu a pokračuj tady.", "err");
+      var rb = document.createElement("button");
+      rb.type = "button"; rb.textContent = "Přihlásit se znovu";
+      rb.addEventListener("click", function () { location.assign(base + "admin"); });
+      msg.appendChild(document.createTextNode(" ")); msg.appendChild(rb);
+      return;
+    }
     var nl2 = document.getElementById("navLoading");
     if (nl2 && ownScope === null) {
       nl2.textContent = "Menu se nepodařilo načíst. Zkus Obnovit stav.";
@@ -14760,6 +14783,15 @@ var SEARCH_INDEX = [
   ["Projekty › Veřejný rozcestník", "rozcestnik projekty verejna stranka karty embed vlozeni viditelnost pripravujeme", "rozcestnik"],
   ["Registr funkcí a endpointů (globální)", "registr katalog endpointy funkce ctrl-ui registr-ui globalni", "href:/registr/"],
   ["Registr CTRL-UI podle ID", "registr ctrl-ui polozky id rozhrani globalni projekt", "href:/registr-ui/"],
+  ["Práce — Schránka", "prace schranka ukoly zadani vysledky", "href:/novy/#prace/schranka"],
+  ["Práce — Společný chat", "prace chat spolecny chat zpravy", "href:/novy/#prace/chat"],
+  ["Práce — Lojza", "prace lojza fronta dispecer ukoly", "href:/novy/#prace/lojza"],
+  ["Fronta úkolů", "fronta ukolu prace prirazovani", "href:/fronta/"],
+  ["Brány rozhodnutí", "brany rozhodnuti schvaleni dukaz", "href:/novy/#prace/schranka"],
+  ["Wiki a rozhodnutí", "wiki rozhodnuti pamet dokumenty", "href:/pamet/"],
+  ["Automat schránky", "automat schranky plan prirazeni eskalace", "href:/admin#lide/schranka"],
+  ["Můj profil", "muj profil ucet heslo session vzhled", "heslo"],
+  ["Trezor", "trezor tajemstvi hesla klice", "href:/trezor/"],
   ["Změna hesla a moje session", "heslo zmena hesla ucet session odhlasit ostatni", "heslo"]
 ];
 function searchNormalize(text) {
@@ -14844,6 +14876,10 @@ function searchMatches(query) {
   return all.filter(function (entry) {
     var hay = searchNormalize(entry[0] + " " + entry[1]);
     return words.every(function (w) { return hay.indexOf(w) >= 0; });
+  }).sort(function (x, y) {
+    var ex = searchNormalize(x[0]) === q ? 0 : 1;
+    var ey = searchNormalize(y[0]) === q ? 0 : 1;
+    return ex - ey;
   }).slice(0, 24);
 }
 function openSearchEntry(entry) {
@@ -14949,6 +14985,8 @@ function renderPaletteResults(query) {
   list.textContent = "";
   var matches = searchMatches(query);
   if (query.trim() && !matches.length) {
+    var c0 = document.getElementById("paletteCount");
+    if (c0) c0.textContent = "0 výsledků pro \u201e" + query + "\u201c";
     list.appendChild(el("li", "Nic se nenašlo. Zkuste třeba: projekt, přepínače, API klíč, nápověda.", "muted"));
     return;
   }

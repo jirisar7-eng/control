@@ -28,7 +28,7 @@ a{color:#1d4ed8}dl{display:grid;grid-template-columns:130px 1fr;gap:4px 10px}dt{
 <input id="project" type="text" placeholder="Např. BEZPECNE_SE_SAMEM (prázdné = vše)" autocomplete="off">
 <div id="status" class="muted">Načítám…</div>
 <section id="list" aria-label="Rozhodnutí"></section>
-<p class="muted" style="text-align:center">control/pamet · 1.22.150</p>
+<p class="muted" style="text-align:center">control/pamet · 1.22.153</p>
 </main>
 <script>
 var rows=[];

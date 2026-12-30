@@ -481,7 +481,7 @@ import {
   verifyPassword,
 } from "./auth.mjs";
 
-export const VERSION = "1.22.152";
+export const VERSION = "1.22.153";
 // Efektivni role tokenu (davka C P1-02, 1.22.115):
 // zivy token sofie ma historicky role=null a jmeno
 // sofie; zprava recipientRole=hlavni-ai mu proto
@@ -14171,7 +14171,7 @@ document.getElementById("b").onclick=async()=>{
         }
         return agentFail(404, "not_found");
       }
-      // AI ucty SiD (1.22.152, Jiri 22:37): okamzity reset
+      // AI ucty SiD (1.22.153, Jiri 22:37): okamzity reset
       // hesla vsech uctu SiD + snadne zalozeni AI uzivatele
       // (API klic, SiD napric Synthesis dle RBAC, e-mail,
       // hesla jen do trezoru). Jen prisna Sofie + admin:write.

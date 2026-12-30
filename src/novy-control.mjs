@@ -11,7 +11,7 @@
 // Registr CTRL-UI-7055 až 7062, disk patičky
 // z GET /v1/admin/vps doplněný v 1.22.149
 // (CTRL-UI-7061), živě ověřeno po 1.22.148.
-// Mobil zjednodušený, ale kompletní 1.22.151
+// Mobil zjednodušený, ale kompletní 1.22.153
 // (Jiří 30. 12. 21:57, CTRL-UI-7062): karty pod
 // sebou, záložky svisle, název projektu nahoře.
 //
@@ -921,8 +921,8 @@ day.addEventListener("click",function(){go("prace");});
 week.appendChild(day);}
 box.appendChild(week);
 var active=state.products.filter(function(x){
-return x.status==="active";}).length;
-var beta=state.products.length-active;
+return x.status==="active"||x.status==="aktivni"||x.activatedAt;}).length;
+var beta=Math.max(0,state.products.length-active);
 box.appendChild(sectionHead("Projekty a služby",
 state.products.length+" v registru, jména až uvnitř projektu",
 "Všechny","projekty"));
@@ -1298,6 +1298,13 @@ b.addEventListener("click",function(){
 location.hash="prace/"+t[0];});
 workTabs.appendChild(b);});
 box.appendChild(workTabs);
+var subLinks=el("div",null,"tabs");
+[["Schránka","#prace/schranka"],["Chat","#prace/chat"],
+["Lojza","#prace/lojza"],["Fronta úkolů","/fronta/"],
+["Brány","/admin#provoz/brany"],["Wiki","/pamet/"]]
+.forEach(function(x){var l=el("a",x[0],"btn");l.href=x[1];
+subLinks.appendChild(l);});
+box.appendChild(subLinks);
 if(state.workTab==="lojza"){renderLojzaQueue(box);return;}
 var cols=el("div",null,"grid g2 workcols");
 var left=card();if(state.workTab==="schranka")
@@ -1740,6 +1747,12 @@ home:"Control · Lidé a AI",go:function(){go("lide");}});});
 ["Sofie","Klára","Tomáš","Nela","Jiří"].forEach(function(n){
 local.push({group:"LIDÉ",title:n,id:"ID: AI",
 home:"Control · Lidé a AI",go:function(){go("lide");}});});}
+[["Práce — Schránka","#prace/schranka"],["Práce — Chat","#prace/chat"],
+["Práce — Lojza","#prace/lojza"],["Fronta úkolů","/fronta/"],
+["Wiki a rozhodnutí","/pamet/"],["Můj profil","/admin#provoz/muj-ucet"],
+["Automat schránky","/admin#lide/schranka"]].forEach(function(x){
+local.push({group:"PRÁCE",title:x[0],id:"ID: PRACE",
+home:"Control · Práce",go:function(){location.assign(x[1]);}});});
 local.push({group:"NASTAVENÍ",title:"Trezor",
 id:"ID: TREZOR",home:"Control",
 go:function(){location.assign("/trezor/");}});
@@ -1750,9 +1763,13 @@ local.push({group:"DOKUMENTY",title:"Registr CTRL-UI",
 id:"ID: CTRL-UI",home:"Control",
 go:function(){location.assign("/registr-ui/");}});
 var needle=q.trim().toLowerCase();
-var shown=local.filter(function(x){return !needle||
-(x.title+" "+x.id).toLowerCase().includes(needle);})
-.slice(0,18);
+var norm=function(s){return String(s||"").toLowerCase()
+.normalize("NFD").replace(/[\u0300-\u036f]/g,"");};
+var nq=norm(needle);
+var shown=local.filter(function(x){return !nq||
+norm(x.title+" "+x.id).includes(nq);})
+.sort(function(x,y){return (norm(x.title)===nq?0:1)-
+(norm(y.title)===nq?0:1);}).slice(0,18);
 function dedupe(items){
 var seen={};return items.filter(function(x){
 var k=x.group+"|"+x.id+"|"+x.title.toLowerCase();

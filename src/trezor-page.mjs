@@ -56,7 +56,7 @@ label{font-weight:700;font-size:14px}
 <button class="act" id="add" type="button">Uložit do trezoru</button><p id="add-msg" role="alert" aria-live="polite"></p>
 <p class="muted">Sofie jen zapisuje, hodnotu zpět nečte. Majitel hodnotu uvidí jen po ověření.</p>
 </section>
-<p class="muted" style="text-align:center">control/trezor · 1.22.150 · otisk, heslo záloha</p>
+<p class="muted" style="text-align:center">control/trezor · 1.22.153 · otisk, heslo záloha</p>
 </main>
 <script>
 if(window.caches)caches.keys().then(function(k){k.forEach(function(x){caches.delete(x)})}).catch(function(){});if(navigator.serviceWorker)navigator.serviceWorker.getRegistrations().then(function(r){r.forEach(function(x){x.unregister()})}).catch(function(){});
