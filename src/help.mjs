@@ -512,6 +512,12 @@ export const HELP_TOPICS = [
 ];
 
 export const CHANGELOG = [
+  { version: "1.22.161", date: "31. 12. 2026", items: [
+    "Stránka připojení Muse (/muse) v novém vzhledu Synthesis podle šablony: světlý výchozí režim, tmavý přepínač pamatující volbu, levý sloupec na desktopu, na mobilu karty a oprávnění jako karty místo široké tabulky, cíle aspoň 44 px. Všechny texty přepsané profesionální češtinou a opravený zavádějící rozsah: Muse přes konektor pracuje napříč projekty Synthesis, vždy jen podle schválení a RBAC role, ne jen v projektu Bezpečně se Samem. Stejná oprava v manifestu connector.json a popisech oprávnění."] },
+  { version: "1.22.160", date: "31. 12. 2026", items: [
+    "Stejná třída chyby na ostatních interních službách: SYNTHESIS | Chat (přihlášení i okno) světlý výchozí, přepínač vzhledu i před přihlášením pamatující volbu, „Zabloudili jste?“ podle referreru, verze z src/verze.mjs; stránka Cockpit a registr balíčků (Soubory) světlé výchozí s funkčním přepínačem pamatujícím volbu. Zdroj cockpit-branding doplněn (branding.css + omylem.html se Zabloudili podle referreru), instalační skript ho dřív neměl v balíku."] },
+  { version: "1.22.158", date: "31. 12. 2026", items: [
+    "Světlý vzhled výchozí podle šablony, tmavý volitelný přepínačem, který si volbu pamatuje (oprava vrstvy designu, která světlý režim přebíjela tmavým). Spodní lišta Přehled/Projekty/Chat/Schránka/Více a přepínač rozložení jen po přihlášení, přepínač v toku stránky ve Více/nastavení, ne plovoucí přes obsah. Přihlášení: „Zabloudili jste?“ s nabídkou podle referreru a odkazy na veřejné projekty. Verze všude z jednoho zdroje src/verze.mjs."] },
   { version: "1.22.157", date: "31. 12. 2026", items: [
     "Oprava vyzvednutí vlastních údajů AI: POST /v1/agent/moje-udaje/<id>/vyzvednout už zápisová brána nezastaví chybou 501, handler ověří jen vlastní záznam, nikdy cizí ani osobní, audit bez hodnoty."] },
   { version: "1.22.156", date: "31. 12. 2026", items: [
