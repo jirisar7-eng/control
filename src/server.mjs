@@ -191,6 +191,7 @@ import {
   chatFileContentType, listChatMusePings, getChatMusePing,
   markChatMusePingSent,
 } from "./chat.mjs";
+import { SEND_NOW_TEAM, createSendNowPing, waitSendNow, ackSendNow, getSendNow } from "./send-now.mjs";
 import { CHAT_HTML, CHAT_LOGIN_HTML, CHAT_REGISTER_HTML, CHAT_MANIFEST, CHAT_SW } from "./chat-page.mjs";
 import { runCodeTest } from "./code-test.mjs";
 import { SECURITY_LIMITS } from "./security-limits.mjs";
@@ -481,7 +482,7 @@ import {
   verifyPassword,
 } from "./auth.mjs";
 
-export const VERSION = "1.22.153";
+export const VERSION = "1.22.156";
 // Efektivni role tokenu (davka C P1-02, 1.22.115):
 // zivy token sofie ma historicky role=null a jmeno
 // sofie; zprava recipientRole=hlavni-ai mu proto
@@ -12416,7 +12417,7 @@ document.getElementById("b").onclick=async()=>{
           seg[2] !== "pravidla-oai" &&
           // Ping přes síť Muse 1.22.147: POST sent má
           // vlastní scope+RBAC (Sofie/vlastní) níže.
-          seg[2] !== "chat-pings" &&
+          seg[2] !== "chat-pings" && seg[2] !== "send-now" &&
           seg[2] !== "account") {
         const rest = seg.slice(2).join("/");
         const action = rest.includes("features")
@@ -14247,6 +14248,36 @@ document.getElementById("b").onclick=async()=>{
           return sendJson(res, 201, { ok: true, requestId,
             id: AI_UCTY_IDS.create, ...result,
             message: "API klic i hesla jsou jen v trezoru Controlu; cte je majitel po step-up." });
+        }
+        return agentFail(404, "not_found");
+      }
+      // Moje údaje AI (1.22.156, Jiří 31.12.2026 13:43,
+      // CTRL-UI-7067/7068): každá AI si přes svůj token
+      // vyzvedne jen svoje vlastní SiD/mail údaje z trezoru.
+      // Nikdy cizí ani osobní, audit bez hodnoty.
+      if (seg[2] === "moje-udaje") {
+        const person = row.person_name || null;
+        if (!person) return agentFail(403, "own_credentials_forbidden", { message: "Token není vázaný na konkrétní AI." });
+        if (method === "GET" && seg.length === 3) {
+          const rows = db.prepare(`SELECT * FROM vault_entries WHERE colleague_name = ? AND part <> 'osobni' AND status = 'active' ORDER BY id`).all(person);
+          touch(); audit("own_credentials_list", { detail: { actor, via: "connector", tokenId: Number(row.id), colleague: person, returned: rows.length } });
+          return sendJson(res, 200, { ok: true, requestId, id: "CTRL-UI-7067", colleague: person, entries: rows.map(vaultEntryView) });
+        }
+        if (method === "POST" && seg.length === 5 && seg[4] === "vyzvednout") {
+          const body = await readBody(req).catch(() => null);
+          let rec = null;
+          const id = Number(seg[3]);
+          if (Number.isInteger(id) && id > 0) rec = db.prepare("SELECT * FROM vault_entries WHERE id = ?").get(id);
+          else if (body && typeof body.name === "string") rec = db.prepare("SELECT * FROM vault_entries WHERE name = ? AND colleague_name = ? AND part <> 'osobni' AND status = 'active' ORDER BY id DESC").get(body.name.trim().slice(0,200), person);
+          if (!rec || rec.colleague_name !== person || rec.part === "osobni" || rec.status !== "active") {
+            audit("own_credentials_reveal_denied", { detail: { actor, via: "connector", tokenId: Number(row.id), colleague: person, entryId: Number.isInteger(id) ? id : null } });
+            return agentFail(403, "own_credentials_forbidden", { message: "AI čte jen svoje vlastní údaje." });
+          }
+          const revealed = revealVaultEntry(db, Number(rec.id), nowIso());
+          if (!revealed) return agentFail(410, "vault_unavailable");
+          audit("own_credentials_reveal", { detail: { actor, via: "connector", tokenId: Number(row.id), colleague: person, entryId: Number(rec.id), name: rec.name } });
+          touch();
+          return sendJson(res, 200, { ok: true, requestId, id: "CTRL-UI-7068", entry: revealed.entry, value: revealed.value });
         }
         return agentFail(404, "not_found");
       }
@@ -17923,6 +17954,65 @@ document.getElementById("b").onclick=async()=>{
       // 120 s v deliverChatMessage). Sofie vidí a
       // označuje vše, ostatní jen vlastní podle identity
       // tokenu; cizí recipient je 403, ne tichý filtr.
+      if (seg[2] === "send-now" && seg.length === 3) {
+        if (method !== "POST")
+          return agentFail(405, "method_not_allowed");
+        if (!checkScope("messages:write")) return;
+        if (!SEND_NOW_TEAM.includes(agentPerson))
+          return agentFail(403, "send_now_forbidden");
+        const body = await readBody(req, 64 * 1024).catch(() => null);
+        const recipient = String(body?.recipient ?? "").trim();
+        if (!SEND_NOW_TEAM.includes(recipient) || recipient === agentPerson)
+          return agentFail(400, "send_now_recipient_invalid");
+        touch();
+        const out = createSendNowPing(db, { recipient,
+          sender: agentPerson,
+          source: ["manual","mailbox","chat"].includes(body.source) ? body.source : "manual",
+          roomId: body.roomId ?? null,
+          chatMessageId: body.chatMessageId ?? null,
+          mailboxMessageId: body.mailboxMessageId ?? null,
+          body: body.body ?? "", now: nowIso(),
+          idempotencyKey: body.idempotencyKey ?? null });
+        audit("agent_send_now", { detail: { actor,
+          pingId: out.ping.id, recipient,
+          duplicate: out.duplicate } });
+        return sendJson(res, 201, { ok: true, requestId,
+          me: agentPerson, ping: out.ping,
+          duplicate: out.duplicate });
+      }
+      if (seg[2] === "send-now" && seg[3] === "wait" &&
+          seg.length === 4) {
+        if (method !== "GET")
+          return agentFail(405, "method_not_allowed");
+        if (!checkScope("messages:read")) return;
+        const wanted = (url.searchParams.get("recipient") || "").trim() || agentPerson;
+        if (agentPerson !== "Sofie" && wanted !== agentPerson)
+          return agentFail(403, "send_now_forbidden");
+        touch();
+        const pings = await waitSendNow(db, {
+          recipient: wanted,
+          since: Number(url.searchParams.get("since")) || 0,
+          timeoutMs: Number(url.searchParams.get("timeoutMs")) || 25000 });
+        return sendJson(res, 200, { ok: true, requestId,
+          me: agentPerson, recipient: wanted, pings,
+          count: pings.length });
+      }
+      if (seg[2] === "send-now" && seg.length === 5 &&
+          seg[4] === "ack") {
+        if (method !== "POST")
+          return agentFail(405, "method_not_allowed");
+        if (!checkScope("messages:write")) return;
+        const existing = getSendNow(db, Number(seg[3]));
+        if (!existing) return agentFail(404, "send_now_not_found");
+        if (agentPerson !== "Sofie" && existing.recipient !== agentPerson)
+          return agentFail(403, "send_now_forbidden");
+        await readBody(req).catch(() => null);
+        touch();
+        const out = ackSendNow(db, existing.id, nowIso());
+        return sendJson(res, 200, { ok: true, requestId,
+          me: agentPerson, ping: out.ping,
+          alreadyAcked: out.alreadyAcked });
+      }
       if (seg[2] === "chat-pings" && seg.length === 3) {
         if (method !== "GET")
           return agentFail(405, "method_not_allowed");
@@ -20589,6 +20679,9 @@ document.getElementById("b").onclick=async()=>{
                   full: copy.fullCount,
                   metaChanged: copy.metaChanged,
                   metaOnly: copy.metaOnly,
+                  filesListed: copy.filesListed ?? 0,
+                  manifestMissing:
+                    copy.manifestMissing ?? [],
                   partUrl: pkg.endpoint +
                     "/kopie-pro-ai?cast=",
                   downloadUrl: pkg.endpoint +
@@ -20900,13 +20993,15 @@ document.getElementById("b").onclick=async()=>{
               artifact: body.artifact ?? "",
               sha256: body.sha256 ?? "",
               targetVersion: body.targetVersion ?? "",
+              manifest: body.manifest ?? null,
               expectedVersion: body.expectedVersion ?? null,
               dedupKey: req.headers["idempotency-key"] ||
                 body.dedupKey || null,
               canGate: balickyCanGate,
               nowIso: now });
             if (r.error) return fail(res, r.status, r.error,
-              { message: r.message });
+              { message: r.message,
+                manifestMissing: r.manifestMissing ?? [] });
             audit("pravidla_balik_prechod", { detail: {
               actor, packageId: seg[4], to: body.to,
               replayed: Boolean(r.replayed) } });

@@ -129,6 +129,10 @@ export const OPENAPI_ROUTES = [
     "Založit AI uživatele: SiD, API klíč dle RBAC, e-mail, hesla jen do trezoru, CTRL-UI-7064", AGENT),
   R("get", "/v1/agent/ai-ucty", "agent",
     "Stav AI účtů jen metadata, CTRL-UI-7065", AGENT),
+  R("get", "/v1/agent/moje-udaje", "agent",
+    "Moje vlastní údaje AI z trezoru jen metadata, CTRL-UI-7067", AGENT),
+  R("post", "/v1/agent/moje-udaje/{id}/vyzvednout", "agent",
+    "Vyzvednout jen svoje vlastní SiD/mail údaje, audit bez hodnoty, CTRL-UI-7068", AGENT),
   R("post", "/v1/admin/ai-ucty/reset-hesla", "admin",
     "Reset hesla SiD z UI Lidé a AI, majitel/Sofie, CTRL-UI-7063", ADMIN),
   R("post", "/v1/admin/ai-ucty", "admin",
@@ -169,6 +173,12 @@ export const OPENAPI_ROUTES = [
     "a strukturovaný code {language,filename,code} jako " +
     "karta + příloha (helper chat-send --reply-to, " +
     "chat-code)", IDENTITY),
+  R("post", "/v1/agent/send-now", "agent",
+    "Send now okamžitý ping kolegovi {recipient,body,source,roomId,chatMessageId,mailboxMessageId,idempotencyKey}; jen tým, probudí long-poll wait bez dalšího modelu (CTRL-UI-7066, messages:write, helper send-now)", AGENT),
+  R("get", "/v1/agent/send-now/wait", "agent",
+    "Send now long-poll ?since=&timeoutMs=&recipient= drží spojení a vrátí okamžitě po ping insertu; vlastní, Sofie vše (CTRL-UI-7066, messages:read, helper send-now-wait)", AGENT),
+  R("post", "/v1/agent/send-now/{id}/ack", "agent",
+    "Send now potvrzení pingu idempotentně; příjemce nebo Sofie (CTRL-UI-7066, messages:write, helper send-now-ack)", AGENT),
   R("get", "/v1/agent/chat-pings", "agent",
     "Pingy přes síť Muse za Jiřího zprávy do spolecne a " +
     "technicke-zalezitosti pro Kláru, Tomáše a Nelu: " +

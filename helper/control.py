@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# helper-version: 1.9.26
+# helper-version: 1.9.27
 """Helper for the custom.synthesis-control connector.
 
 Status: connected 17. 12. 2026 to production Control 1.20.13
@@ -51,7 +51,7 @@ BASE_URL = f"https://{HOST}"
 # Verze helperu; musí sedět s hlavičkou "# helper-version:" nahoře.
 # Zastaralá kopie u kolegy se pozná porovnáním této verze s manifestem
 # (helper-version --check / helper-update --check), ne podle data souboru.
-HELPER_VERSION = "1.9.26"
+HELPER_VERSION = "1.9.27"
 HELPER_MAX_BYTES = 2 * 1024 * 1024
 # Zdroj samoaktualizace. Control endpointy jsou kontrakt pro serverovou
 # stranu; dokud nejsou nasazené, helper-update spadne na úložiště
@@ -707,6 +707,12 @@ COMMANDS = {
     "chat-ping-sent": (
         "POST", "/v1/agent/chat-pings/{ping_id}/sent",
         "messages:write", False),
+    "send-now": ("POST", "/v1/agent/send-now",
+        "messages:write", False),
+    "send-now-wait": ("GET", "/v1/agent/send-now/wait",
+        "messages:read", False),
+    "send-now-ack": ("POST", "/v1/agent/send-now/{ping_id}/ack",
+        "messages:write", False),
     "chat-pin": (
         "POST", "/v1/chat/messages/{message}/pin",
         "messages:write", False),
@@ -909,6 +915,8 @@ COMMANDS = {
     # Trezor endpointy (Control 1.22.50, Jiří 28. 12. 2026):
     # jen hlavní AI Sofie, write-only, hodnota nikdy ven.
     "trezor-list": ("GET", "/v1/agent/trezor", "admin:write", False),
+    "moje-udaje": ("GET", "/v1/agent/moje-udaje", "messages:read", False),
+    "moje-udaje-vyzvednout": ("POST", "/v1/agent/moje-udaje/{trezor_id}/vyzvednout", "messages:read", False),
     "trezor-create": ("POST", "/v1/agent/trezor", "admin:write", False),
     "trezor-metadata": (
         "PATCH", "/v1/agent/trezor/{trezor_id}", "admin:write", False),
@@ -1349,6 +1357,11 @@ def build_url(command: str, args: argparse.Namespace) -> str:
             query["limit"] = str(args.limit)
         if getattr(args, "offset", None):
             query["offset"] = str(args.offset)
+    if command == "send-now-wait":
+        query["since"] = str(args.since_id or 0)
+        query["timeoutMs"] = str(getattr(args, "timeout_ms", None) or 25000)
+        if args.recipient:
+            query["recipient"] = args.recipient
     if command == "chat-pings":
         # Vychozi pending; --state sent|all, --recipient
         # jen Sofie pro ciziho, ostatni server odmitne 403.
@@ -2360,6 +2373,8 @@ def main() -> int:
                         help="messages: only new unread messages for me")
     parser.add_argument("--since-id", type=int,
                         help="messages: watermark, only id greater than N")
+    parser.add_argument("--timeout-ms", type=int, default=25000,
+                        help="send-now-wait: long-poll timeout ms (max 55000)")
     parser.add_argument("--sender", help="messages: sender filter")
     parser.add_argument("--priority-filter",
                         help="messages/support/content: priority filter")
@@ -2674,6 +2689,14 @@ def main() -> int:
         if method != "GET" and not args.yes:
             raise SystemExit("mutation needs --yes (use --dry-run first)")
         payload = json.loads(args.data) if args.data else ({} if method != "GET" else None)
+    elif args.command == "send-now":
+        if not args.recipient:
+            raise SystemExit("send-now needs --recipient Klára|Tomáš|Nela|Sofie")
+        payload = {"recipient": args.recipient,
+            "body": args.body or "", "source": args.source or "manual",
+            "roomId": args.room, "idempotencyKey": args.idempotency_key}
+    elif args.command == "send-now-ack":
+        payload = {}
     elif args.command in ("message-send", "colleague-send"):
         if not args.subject or not args.body:
             raise SystemExit("message-send needs --subject and --body")
@@ -3376,6 +3399,15 @@ def main() -> int:
                         # No --out: value goes only to stdout of
                         # the claiming caller, never to a log.
                         sec["value"] = value
+                if args.command == "moje-udaje-vyzvednout" and isinstance(result, dict):
+                    value = result.pop("value", None)
+                    if not args.out:
+                        raise SystemExit("moje-udaje-vyzvednout needs --out <soubor> (hodnota se netiskne)")
+                    if value is not None:
+                        fd = os.open(args.out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                        with os.fdopen(fd, "w") as fh:
+                            fh.write(value)
+                        result["savedTo"] = args.out
                 if args.command.startswith("trezor-") and isinstance(
                         result, dict):
                     # Obrana: hodnota se nikdy netiskne, i kdyby

@@ -512,6 +512,12 @@ export const HELP_TOPICS = [
 ];
 
 export const CHANGELOG = [
+  { version: "1.22.156", date: "31. 12. 2026", items: [
+    "Vlastní údaje AI z trezoru (Jiří 31. 12. 2026 13:43, CTRL-UI-7067/7068): každá AI si přes svůj token vyzvedne jen svoje SiD/mail údaje endpointy GET /v1/agent/moje-udaje a POST /v1/agent/moje-udaje/<id>/vyzvednout, helper moje-udaje/moje-udaje-vyzvednout ukládá jen do souboru 0600, nikdy cizí ani osobní, audit bez hodnoty. Nové pravidlo vlastni-udaje-ai-z-trezoru."] },
+  { version: "1.22.155", date: "31. 12. 2026", items: [
+    "Registr balíčků práce: prázdný balíček nikdy HOTOVO (audit NEOK 31. 12. 2026). Bez úplného manifestu (autor, projekt, úkol, verze, artefakt, SHA-256, seznam souborů, testy, důkaz, brána) se balíček nezapíše jako HOTOVO ani se nepřevezme, kopie pro AI hlásí chybějící části manifestu."] },
+  { version: "1.22.154", date: "31. 12. 2026", items: [
+    "Send now podle vzoru Qwen Code (Jiří schválil): okamžitý ping kolegovi uprostřed běžící odpovědi vlastní long-poll cestou bez dalšího modelu. POST /v1/agent/send-now, GET /v1/agent/send-now/wait a POST /v1/agent/send-now/{id}/ack; @zmínka v chatu a Jiřího zpráva do spolecne/technicke ping založí automaticky, schránka přes helper message-send. Helper send-now, send-now-wait, send-now-ack (CTRL-UI-7066)."] },
   { version: "1.22.153", date: "30. 12. 2026", items: [
     "Snadné zakládání AI účtů a okamžitý reset hesla SiD (Jiří 30. 12. 2026 22:37, CTRL-UI-7063 až 7065): POST /v1/agent/ai-ucty/reset-hesla jen Sofie resetuje heslo libovolného účtu SiD okamžitě pro Control i SiD, zneplatní session a čerstvé údaje uloží jen do trezoru. POST /v1/agent/ai-ucty jedním krokem založí AI uživatele: SiD účet, API klíč podle RBAC, e-mail, heslo SiD i mailu a API klíč jen do trezoru Controlu. Fyzické ovládání v Lidé a AI, admin zrcadlo pro majitele/Sofii, helper ai-ucty/ai-ucet-create/sid-reset-hesla, audit bez hodnot. Synchronizace Mailcow jen s nakonfigurovaným API, jinak mailSync pending pravdivě.",
     "Opravná vlna auditu Tomáše od Karla (schránka 19865, Jiří schválil 30. 12. 2026 23:06): Obnovit stav při vypršelém přihlášení varuje a stránku nechá otevřenou místo tichého odhlášení, Nastavení a Můj profil nejsou prázdné ani bez projektu Sama, Automat schránky má čitelný kontrast v tmavém režimu, Práce má viditelné podstránky Schránka/Chat/Lojza/Fronta/Brány/Wiki, světlé téma respektuje uloženou volbu, statistika Aktivních projektů počítá aktivované projekty a globální hledání řadí přesné názvy první a najde podstránky Práce i Můj profil.",

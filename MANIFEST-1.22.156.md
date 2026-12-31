@@ -1,0 +1,2 @@
+# SYNTHESIS | Control 1.22.156 – vlastní údaje AI z trezoru
+Jiří 31.12.2026 13:43. Endpointy GET /v1/agent/moje-udaje, POST /v1/agent/moje-udaje/<id>/vyzvednout jen vlastní záznamy AI, nikdy cizí/osobní, audit bez hodnoty. Helper 1.9.27 moje-udaje/moje-udaje-vyzvednout --out soubor 0600. Pravidlo vlastni-udaje-ai-z-trezoru. Registr CTRL-UI-7067/7068, OpenAPI, changelog. Testy npm test rc=0, nový test PASS.

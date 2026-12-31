@@ -1007,6 +1007,22 @@ export const CTRL_UI_ITEMS = [
     "vráceno do registru v 1.22.100 podle důkazu " +
     "existence, čeká retest", r.gate, "read-only"),
     evidence: r.evidence, returned: true })),
+  item("CTRL-UI-7066", "Send now okamžitý ping kolegovi",
+    10, "Více", null,
+    "Vzor Qwen Code schválený Jiřím: POST /v1/agent/send-now " +
+    "okamžitě probudí long-poll GET /v1/agent/send-now/wait " +
+    "příjemce uprostřed běžící odpovědi vlastní cestou bez " +
+    "dalšího modelu, ack POST /v1/agent/send-now/<id>/ack. " +
+    "@zmínka v chatu a Jiřího zpráva do spolecne/technicke " +
+    "ping založí automaticky, helper send-now/send-now-wait/" +
+    "send-now-ack, RBAC vlastní a Sofie vše",
+    "postaveno v 1.22.154, čeká retest kolegů", "zadna"),
+  item("CTRL-UI-7067", "Moje údaje AI z trezoru seznam", 10, "Lidé a AI", null,
+    "GET /v1/agent/moje-udaje jen metadata vlastních záznamů AI, helper moje-udaje",
+    "postaveno v 1.22.156, čeká retest kolegů", "tajemstvi"),
+  item("CTRL-UI-7068", "Moje údaje AI vyzvednout", 10, "Lidé a AI", null,
+    "POST /v1/agent/moje-udaje/<id>/vyzvednout jen vlastní SiD/mail, audit bez hodnoty, helper moje-udaje-vyzvednout --out soubor 0600",
+    "postaveno v 1.22.156, čeká retest kolegů", "tajemstvi")
 ];
 
 

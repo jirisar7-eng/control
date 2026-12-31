@@ -89,6 +89,36 @@ export function validatePackageManifest(m) {
     missing.push("SHA-256 artefaktu"); }
   return missing;
 }
+// Úplnost balíčku jako celku (audit NEOK 31. 12. 2026):
+// úplný manifest + artefakt .tar.gz + SHA-256, které
+// sedí s manifestem i registrem, + soubory se SHA.
+// Samotné SHA v textu ani samotné jméno artefaktu
+// nestačí; bez toho balíček nikdy není HOTOVO a
+// neprojde do OVERENO/OTESTOVANO/BALIK/BRANA.
+export function packageManifestMissing(manifest,
+    artifact = "", sha256 = "") {
+  const missing = validatePackageManifest(manifest);
+  const art = String(artifact ||
+    manifest?.artifact || "").trim();
+  const sha = String(sha256 ||
+    manifest?.sha256 || "").trim().toLowerCase();
+  const base = (v) => String(v ?? "").split("/").pop();
+  if (!/\.tar\.gz$/i.test(base(art)) &&
+      !missing.includes("artefakt .tar.gz")) {
+    missing.push("artefakt .tar.gz"); }
+  if (manifest && art && manifest.artifact &&
+      base(art) !== base(manifest.artifact)) {
+    missing.push("artefakt nesedi s manifestem"); }
+  if (manifest && sha && manifest.sha256 &&
+      sha !== String(manifest.sha256).toLowerCase()) {
+    missing.push("SHA-256 nesedi s manifestem"); }
+  return [...new Set(missing)];
+}
+export function packageIsComplete(manifest,
+    artifact = "", sha256 = "") {
+  return packageManifestMissing(manifest,
+    artifact, sha256).length === 0;
+}
 // Kdo smí balík posunout přes bránu nasazení: Sofie,
 // Klára jako zástupkyně, majitel. Nikdy se nečeká na
 // pokyn Jiřího — brána je vyhodnocení důkazu.
@@ -945,6 +975,15 @@ export const WORK_RULES = [
     projects: ["vsechny"],
     situations: ["rozhodovani", "komunikace"],
     severity: "vysoká" },
+  { id: "vlastni-udaje-ai-z-trezoru", version: 1,
+    title: "AI si vyzvedne svoje vlastní údaje z trezoru",
+    text: "Hesla a údaje, které se týkají konkrétní AI, musí mít přístupná pro plnění svých povinností. Každá AI si přes svůj agentní token vyzvedne jen svoje vlastní SiD, mail a další údaje z trezoru Controlu endpointy GET /v1/agent/moje-udaje a POST /v1/agent/moje-udaje/<id>/vyzvednout, helper moje-udaje a moje-udaje-vyzvednout. Server ověří, že záznam patří právě této AI, nikdy cizí ani osobní část, každé vyzvednutí audituje bez hodnoty a hodnota nikdy nepatří do chatu, schránky, logu, Gitu ani Notionu. Sofie dál drží brány tajemství pro cizí údaje, majitel čte vše po step-up.",
+    source: "Jiří 31. 12. 2026 13:43",
+    scope: "vlastní údaje každé AI napříč Synthesis",
+    enforcement: "endpointy moje-udaje, RBAC podle osoby tokenu, audit bez hodnoty, helper ukládá jen do souboru 0600",
+    audience: ["muse","oai"], roles: ["sofie", "klara", "nela", "tomas"],
+    projects: ["vsechny"], situations: ["pred-ukolem", "tajemstvi"],
+    severity: "kritická" },
 ];
 
 const SECRET_RE =
@@ -1659,6 +1698,11 @@ function packageView(r) {
     manifest: (() => { try {
       return JSON.parse(r.manifest || "null");
     } catch { return null; } })(),
+    manifestMissing: packageManifestMissing(
+      (() => { try {
+        return JSON.parse(r.manifest || "null");
+      } catch { return null; } })(),
+      r.artifact ?? "", r.sha256 ?? ""),
     ...(() => { const g = deriveGateApproval({
       title: r.title, note: r.note, items,
       manifest: (() => { try {
@@ -1727,6 +1771,23 @@ export function createWorkPackage(db, input, actor, nowIso) {
   const id = "balik-" + randomUUID().slice(0, 8);
   const items = Array.isArray(input.items)
     ? input.items.map(String).slice(0, 200) : [title];
+  // Audit NEOK: nový balíček začíná vždy PREVZATO,
+  // nikdy HOTOVO. Bez úplného manifestu a artefaktu
+  // .tar.gz se SHA je to jen převzatý záznam s důvodem
+  // v poznámce i události; HOTOVO je legacy stav a
+  // zakládáním se už nevyrábí.
+  const effArtifact = String(
+    input.artifact ?? manifest?.artifact ?? "");
+  const effSha = String(
+    input.sha256 ?? manifest?.sha256 ?? "");
+  const manifestMissing = packageManifestMissing(
+    manifest, effArtifact, effSha);
+  const incompleteReason = manifestMissing.length
+    ? `Neúplný balíček, stav PREVZATO (ne HOTOVO); ` +
+      `chybí: ${manifestMissing.join(", ")}.`
+    : "";
+  const note = [String(input.note ?? ""),
+    incompleteReason].filter(Boolean).join(" ");
   db.prepare(`INSERT INTO work_packages (id, title,
       title_norm, project, state, items, base_version,
       target_version, artifact, sha256, note, actor,
@@ -1736,13 +1797,14 @@ export function createWorkPackage(db, input, actor, nowIso) {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
       ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(id, title, normTitle(title), project,
-      manifest ? "PREVZATO" : "HOTOVO",
+      "PREVZATO",
       JSON.stringify(items),
-      String(input.baseVersion ?? ""),
-      String(input.targetVersion ?? ""),
-      String(input.artifact ?? manifest?.artifact ?? ""),
-      String(input.sha256 ?? manifest?.sha256 ?? ""),
-      String(input.note ?? ""), actor, nowIso, nowIso,
+      String(input.baseVersion ??
+        manifest?.baseVersion ?? ""),
+      String(input.targetVersion ??
+        manifest?.targetVersion ?? ""),
+      effArtifact, effSha,
+      note, actor, nowIso, nowIso,
       nowIso,
       normTitle(manifest?.author ?? input.author ?? "")
         .replace(/ /g, ""),
@@ -1753,11 +1815,14 @@ export function createWorkPackage(db, input, actor, nowIso) {
   db.prepare(`INSERT INTO work_package_events
     (package_id, from_state, to_state, actor, evidence,
      created_at) VALUES (?, NULL, ?, ?, ?, ?)`)
-    .run(id, manifest ? "PREVZATO" : "HOTOVO", actor,
-      String(input.evidence ?? manifest?.evidence ?? ""),
+    .run(id, "PREVZATO", actor,
+      [String(input.evidence ??
+        manifest?.evidence ?? ""), incompleteReason]
+        .filter(Boolean).join(" "),
       nowIso);
   return { package: packageView(db.prepare(
-    "SELECT * FROM work_packages WHERE id = ?").get(id)) };
+      "SELECT * FROM work_packages WHERE id = ?").get(id)),
+    manifestMissing };
 }
 
 // Sloučení víc čekajících věcí do jednoho balíku:
@@ -1807,7 +1872,9 @@ export function transitionWorkPackage(db, input) {
   const { id, to, actor, nowIso } = input;
   const evidence = String(input.evidence ?? "").trim();
   if (containsSecret(evidence) ||
-      containsSecret(input.note ?? "")) {
+      containsSecret(input.note ?? "") ||
+      (input.manifest &&
+        containsSecret(JSON.stringify(input.manifest)))) {
     return { error: "tajemstvi_zakazano", status: 400,
       message: "Tajemství do balíku nepatří, jen do trezoru." };
   }
@@ -1851,14 +1918,27 @@ export function transitionWorkPackage(db, input) {
   if (!evidence) return { error: "evidence_required",
     status: 400,
     message: "Přechod vyžaduje důkaz (testy, záloha a cesta zpět, health, zpětné čtení)." };
-  if (to === "OVERENO") {
-    let manifest = null;
-    try { manifest = JSON.parse(row.manifest || "null"); }
-    catch {}
-    const missing = validatePackageManifest(manifest);
+  // Audit NEOK: OVERENO, OTESTOVANO, BALIK i BRANA
+  // vyžadují úplný manifest + artefakt .tar.gz + SHA
+  // + soubory se SHA. Legacy HOTOVO bez manifestu tak
+  // nejde povýšit dál; oprava je dodat manifest
+  // (input.manifest) a artefakt, nebo VRACENO s důvodem.
+  let effManifest = null;
+  try { effManifest = JSON.parse(row.manifest || "null"); }
+  catch {}
+  if (input.manifest && typeof input.manifest === "object") {
+    effManifest = input.manifest; }
+  if (["OVERENO", "OTESTOVANO", "BALIK", "BRANA"]
+      .includes(to)) {
+    const missing = packageManifestMissing(effManifest,
+      input.artifact || (input.manifest
+        ? effManifest?.artifact : row.artifact) || "",
+      input.sha256 || (input.manifest
+        ? effManifest?.sha256 : row.sha256) || "");
     if (missing.length) {
       return { error: "manifest_neuplny", status: 400,
-        message: "Balíček bez úplného manifestu neprojde; chybí: " +
+        manifestMissing: missing,
+        message: `Balíček bez úplného manifestu, artefaktu .tar.gz a souborů neprojde do ${to}; chybí: ` +
           missing.join(", ") + "." }; }
   }
   if ((to === "BALIK" || to === "BRANA") &&
@@ -1884,9 +1964,7 @@ export function transitionWorkPackage(db, input) {
     items: (() => { try {
       return JSON.parse(row.items || "[]");
     } catch { return []; } })(),
-    manifest: (() => { try {
-      return JSON.parse(row.manifest || "null");
-    } catch { return null; } })(),
+    manifest: effManifest,
     gateApprovalRequired: row.gate_approval_required,
     gateCategories: (() => { try {
       return JSON.parse(row.gate_categories || "[]");
@@ -1898,12 +1976,18 @@ export function transitionWorkPackage(db, input) {
   // schvaleni bez snapshotu) vyzaduje nove schvaleni
   // opravnenym akterem; jinak 403 gate_approval_stale.
   const effArtifact = input.artifact
-    ? String(input.artifact) : (row.artifact ?? "");
+    ? String(input.artifact)
+    : ((input.manifest ? effManifest?.artifact
+        : row.artifact) || effManifest?.artifact || "");
   const effSha = input.sha256
-    ? String(input.sha256) : (row.sha256 ?? "");
+    ? String(input.sha256)
+    : ((input.manifest ? effManifest?.sha256
+        : row.sha256) || effManifest?.sha256 || "");
   const effTarget = input.targetVersion
     ? String(input.targetVersion)
-    : (row.target_version ?? "");
+    : ((input.manifest ? effManifest?.targetVersion
+        : row.target_version) ||
+      effManifest?.targetVersion || "");
   const snapshotMismatch = gateApproved && (
     (row.gate_approved_artifact &&
       row.gate_approved_artifact !== effArtifact) ||
@@ -1936,6 +2020,18 @@ export function transitionWorkPackage(db, input) {
   }
   const sets = { state: to, updated_at: nowIso,
     state_since: nowIso, actor };
+  if (input.manifest &&
+      typeof input.manifest === "object") {
+    sets.manifest = JSON.stringify(effManifest);
+    sets.artifact = effArtifact;
+    sets.sha256 = effSha;
+    sets.target_version = effTarget;
+    sets.author = normTitle(effManifest.author ?? "")
+      .replace(/ /g, "");
+    sets.task_ref = String(effManifest.task ?? "");
+    if (effManifest.project) {
+      sets.project = String(effManifest.project); }
+  }
   if (to === "OTESTOVANO") sets.test_evidence = evidence;
   if (to === "BALIK" || to === "BRANA") {
     sets.backup = String(input.backup);
@@ -2248,20 +2344,51 @@ export function autoRegisterWorkPackage(db, input, actor, nowIso) {
   let pkg = packageView(db.prepare(
     "SELECT * FROM work_packages WHERE id = ?")
     .get(created.package.id));
-  if (input.tested && input.testEvidence) {
-    const t = transitionWorkPackage(db, { id: pkg.id,
-      to: "OTESTOVANO", actor,
-      evidence: String(input.testEvidence).slice(0, 500),
+  // Audit NEOK: „testy PASS“ v textu povýší jen úplný
+  // balíček (manifest + .tar.gz + SHA + soubory), a to
+  // řádnou cestou PREVZATO -> OVERENO -> OTESTOVANO.
+  // Neúplný zůstává PREVZATO s důvodem z create.
+  if (input.tested && input.testEvidence &&
+      pkg.manifestMissing.length === 0) {
+    const v = transitionWorkPackage(db, { id: pkg.id,
+      to: "OVERENO", actor,
+      evidence: "Úplný manifest a artefakt ověřeny " +
+        "při auto-registraci.",
       nowIso });
-    if (!t.error) pkg = t.package;
+    if (!v.error) {
+      const t = transitionWorkPackage(db, { id: pkg.id,
+        to: "OTESTOVANO", actor,
+        evidence: String(input.testEvidence).slice(0, 500),
+        nowIso });
+      pkg = t.error ? v.package : t.package;
+    }
   }
-  return { package: pkg, auto: true, existed: false };
+  return { package: pkg, auto: true, existed: false,
+    manifestMissing: pkg.manifestMissing };
 }
 
 // Automatický zápis z výsledkových zpráv schránky:
-// balík ohlášený výsledkem (artefakt .tar.gz / SHA /
-// testy PASS) se registruje sám, bez ručního kroku.
-// Tělo zprávy se neukládá, tajemství se přeskočí.
+// registruje se jen výsledek s artefaktem .tar.gz
+// A jeho SHA-256 (audit NEOK: samotné SHA v textu
+// ani samotné jméno artefaktu balíček nezakládá).
+// Bez úplného manifestu v těle zprávy (JSON blok
+// s files) vznikne jen PREVZATO s důvodem, nikdy
+// HOTOVO/OTESTOVANO. Tělo zprávy se neukládá,
+// tajemství se přeskočí.
+function manifestFromMessage(text) {
+  const blocks = String(text).match(
+    /```(?:json)?\s*(\{[\s\S]*?\})\s*```/g) ?? [];
+  for (const b of blocks) {
+    try {
+      const obj = JSON.parse(
+        b.replace(/^```(?:json)?\s*/, "")
+          .replace(/\s*```$/, ""));
+      const m = obj?.manifest ?? obj;
+      if (m && Array.isArray(m.files)) return m;
+    } catch {}
+  }
+  return null;
+}
 export function scanAutoPackages(db, nowIso) {
   ensureWorkRuleTables(db);
   let rows = [];
@@ -2279,14 +2406,18 @@ export function scanAutoPackages(db, nowIso) {
     if (containsSecret(text)) continue;
     const artifact = text.match(/[\w.-]+\.tar\.gz/)?.[0] ?? "";
     const sha = text.match(/\b[0-9a-f]{64}\b/i)?.[0] ?? "";
-    if (!artifact && !sha) continue;
-    const version = text.match(/\b\d+\.\d+\.\d+\b/)?.[0] ?? "";
+    if (!artifact || !sha) continue;
+    const manifest = manifestFromMessage(text);
+    const version = manifest?.targetVersion ??
+      text.match(/\b\d+\.\d+\.\d+\b/)?.[0] ?? "";
     const tests = text.match(/(\d+)\s*\/\s*(\d+)\s*PASS/i);
     const r = autoRegisterWorkPackage(db, {
       title: String(m.subject).slice(0, 200) ||
         artifact || "Balík z výsledku",
-      project: /control/i.test(text) ? "Synthesis Control" : "",
+      project: manifest?.project ??
+        (/control/i.test(text) ? "Synthesis Control" : ""),
       artifact, sha256: sha, targetVersion: version,
+      manifest,
       autoSource: `schranka:msg:${m.id}`,
       dedupKey: sha ? `sha:${sha.toLowerCase()}`
         : `msg:${m.id}`,
@@ -2508,9 +2639,14 @@ export function evaluateDeployGate(pkg, opts = {}) {
     noForbidden: forbidden.length === 0 || gateApproved,
     gateApproval: !gateInfo.required || gateApproved,
     noSecret: !containsSecret(JSON.stringify(pkg)),
+    // Audit NEOK: ani legacy BALIK/BRANA bez úplného
+    // manifestu, artefaktu a souborů branou neprojde.
+    manifest: packageIsComplete(pkg.manifest ?? null,
+      pkg.artifact ?? "", pkg.sha256 ?? ""),
   };
   const reasonFor = { tested: "selhani_testu_nebo_chybi_pass",
     artifact: "chybejici_artefakt", sha256: "chybejici_sha",
+    manifest: "manifest_neuplny",
     backup: "chybejici_zaloha", rollback: "chybejici_cesta_zpet",
     stateBalik: "neni_balik", targetVersion: "chybejici_cilova_verze",
     newerThanLive: "downgrade_nebo_starsi_verze",
