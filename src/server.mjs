@@ -14,6 +14,7 @@
 
 import { projectAdminAreas } from "./rozvrzeni.mjs";
 import { vlozRozlozeni } from "./rozlozeni.mjs";
+import { CONTROL_VERSION } from "./verze.mjs";
 import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -78,7 +79,8 @@ import {
 } from "./task-claims.mjs";
 import {
   pullLimitCheck, pullPackage, sortPullQueue,
-  validatePullReturn, PULL_LOCK_MINUTES,
+  filterPullQueue, validatePullReturn,
+  PULL_LOCK_MINUTES,
 } from "./lojza-pull.mjs";
 import {
   CODE_CATALOG, CODE_DOWNLOAD_ID, codeDownloadRoleAllowed,
@@ -482,7 +484,7 @@ import {
   verifyPassword,
 } from "./auth.mjs";
 
-export const VERSION = "1.22.157";
+export const VERSION = CONTROL_VERSION;
 // Efektivni role tokenu (davka C P1-02, 1.22.115):
 // zivy token sofie ma historicky role=null a jmeno
 // sofie; zprava recipientRole=hlavni-ai mu proto
@@ -12842,6 +12844,9 @@ document.getElementById("b").onclick=async()=>{
                 !ownOutgoing(root),
               senderTokenId: root.sender_token_id,
               recipientTokenId: root.recipient_token_id,
+              recipientRole: root.recipient_role ?? null,
+              hasResult: t.hasResult,
+              assigneeActor: root.assignee_actor ?? null,
               claim: claimOf(`msg:${t.rootId}`),
               message: withAttachments(root),
             };
@@ -13076,7 +13081,10 @@ document.getElementById("b").onclick=async()=>{
           seg[3] === "queue" && method === "GET") {
         if (!checkScope("messages:read")) return;
         touch();
-        const queue = sortPullQueue(freeTasks())
+        const queue = filterPullQueue(freeTasks(), {
+            callerAliases: [holderNameOf(row),
+              row.name, actor],
+            callerRole: row.role ?? null })
           .slice(0, 20).map((t) => pullPackage(t, {
             caller: { name: holderNameOf(row),
               role: row.role ?? null } }));
@@ -13116,7 +13124,10 @@ document.getElementById("b").onclick=async()=>{
               priority: q?.priority ?? 5,
               createdAt: q?.created_at ?? null };
           });
-        for (const cand of sortPullQueue(freeTasks())) {
+        for (const cand of filterPullQueue(freeTasks(), {
+            callerAliases: [holderNameOf(row),
+              row.name, actor],
+            callerRole: row.role ?? null })) {
           const limit = pullLimitCheck(mine, cand);
           if (!limit.ok) {
             return agentFail(409, limit.reason, {
@@ -13498,7 +13509,11 @@ document.getElementById("b").onclick=async()=>{
           // Další volný úkol podle priority, atomicky.
           if (seg.length === 4 && seg[3] === "next") {
             sweepClaims();
-            for (const cand of freeTasks()) {
+            for (const cand of filterPullQueue(
+                freeTasks(), {
+                  callerAliases: [holderNameOf(row),
+                    row.name, actor],
+                  callerRole: row.role ?? null })) {
               const result = doClaim(cand.taskKey);
               if (result.ok) {
                 afterClaim(cand.taskKey, result);
