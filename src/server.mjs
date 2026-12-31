@@ -482,7 +482,7 @@ import {
   verifyPassword,
 } from "./auth.mjs";
 
-export const VERSION = "1.22.156";
+export const VERSION = "1.22.157";
 // Efektivni role tokenu (davka C P1-02, 1.22.115):
 // zivy token sofie ma historicky role=null a jmeno
 // sofie; zprava recipientRole=hlavni-ai mu proto
@@ -12397,6 +12397,11 @@ document.getElementById("b").onclick=async()=>{
           seg[2] !== "lojza" &&
           seg[2] !== "delegations" &&
           seg[2] !== "secrets" && seg[2] !== "trezor" &&
+          // Moje údaje AI 1.22.157: POST vyzvednout má
+          // vlastní RBAC (jen vlastní záznam) níže; bez
+          // výjimky ho brána zastavila 501 (Klára 20318,
+          // Tomáš 20313), GET fungovalo.
+          seg[2] !== "moje-udaje" &&
           seg[2] !== "ai-ucty" &&
           seg[2] !== "storage" &&
           !(seg[2] === "projects" && seg[4] === "support") &&

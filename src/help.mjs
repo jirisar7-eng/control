@@ -512,6 +512,8 @@ export const HELP_TOPICS = [
 ];
 
 export const CHANGELOG = [
+  { version: "1.22.157", date: "31. 12. 2026", items: [
+    "Oprava vyzvednutí vlastních údajů AI: POST /v1/agent/moje-udaje/<id>/vyzvednout už zápisová brána nezastaví chybou 501, handler ověří jen vlastní záznam, nikdy cizí ani osobní, audit bez hodnoty."] },
   { version: "1.22.156", date: "31. 12. 2026", items: [
     "Vlastní údaje AI z trezoru (Jiří 31. 12. 2026 13:43, CTRL-UI-7067/7068): každá AI si přes svůj token vyzvedne jen svoje SiD/mail údaje endpointy GET /v1/agent/moje-udaje a POST /v1/agent/moje-udaje/<id>/vyzvednout, helper moje-udaje/moje-udaje-vyzvednout ukládá jen do souboru 0600, nikdy cizí ani osobní, audit bez hodnoty. Nové pravidlo vlastni-udaje-ai-z-trezoru."] },
   { version: "1.22.155", date: "31. 12. 2026", items: [
