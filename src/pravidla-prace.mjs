@@ -985,6 +985,15 @@ export const WORK_RULES = [
     audience: ["muse","oai"], roles: ["sofie", "klara", "nela", "tomas"],
     projects: ["vsechny"], situations: ["pred-ukolem", "tajemstvi"],
     severity: "kritická" },
+  { id: "restart-az-po-cele-priprave-vlny", version: 1,
+    title: "Restart až po celé přípravě vlny",
+    text: "Restart Controlu ani jiné služby smí začít až tehdy, když je celá vlna připravená k nasazení: balíček ověřený SHA-256, testy PASS, záloha a cesta zpět připravené, nový obraz/kontejner postavený a health ověřený mimo provoz. Do té doby stará verze běží dál bez výpadku; přepnutí je poslední krok, ne první. Platí napříč Synthesis, Control je nejdůležitější systém. Když příprava selže, stará verze se nerestartuje a vlna se vrátí s důkazem.",
+    source: "Jiří 1. 1. 2027 12:42",
+    scope: "nasazení a restarty napříč Synthesis",
+    enforcement: "preflight brána nasazovače scripts/nasazeni-preflight.mjs, health gate před přepnutím, jedna vlna najednou, audit časů přípravy a přepnutí",
+    audience: ["muse", "oai"], roles: ["vsechny"],
+    projects: ["vsechny"], situations: ["nasazeni", "pred-ukolem"],
+    severity: "kritická" },
 ];
 
 const SECRET_RE =

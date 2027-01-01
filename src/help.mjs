@@ -512,6 +512,8 @@ export const HELP_TOPICS = [
 ];
 
 export const CHANGELOG = [
+  { version: "1.22.189", date: "1. 1. 2027", items: [
+    "Stabilita Controlu (Jiří 1. 1. 2027 12:40-12:42): 502 při nasazení byly restarty jediného kontejneru při vlnách 1.22.185-188 a opakovaných pokusech autonomního nasazovače, ne pád aplikace, OOM ani DB. Nové tvrdé pravidlo restart-az-po-cele-priprave-vlny a preflight brána scripts/nasazeni-preflight.mjs: restart až po SHA-256 balíčku, testech PASS, záloze, cestě zpět, postaveném novém obrazu a health ověřeném mimo provoz; stará verze do přepnutí běží dál."] },
   { version: "1.22.184", date: "31. 12. 2026", items: [
     "Systémové e-maily Synthesis v grafice: odesílatel SYNTHESIS | projekt – systém, světlá šablona podle brandu s patičkou a odkazy, lidské texty s oslovením jménem a podpisem Synthesis (registrace a schválení dobrovolníka, ověření e-mailu a obnova hesla SiD)."] },
   { version: "1.22.163", date: "31. 12. 2026", items: [
