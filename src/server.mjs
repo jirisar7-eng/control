@@ -148,7 +148,9 @@ import { validateWaitingFields, isSofieGateItem,
   isGateForActor, validateEvidenceInput,
   structuredWaiting } from "./motor-fields.mjs";
 import { planAutomat } from "./mailbox-automat.mjs";
-import { buildApkCatalog, APK_PREFIX } from "./apk-catalog.mjs";
+import { buildApkCatalog, APK_PREFIX, APK_REGISTRY,
+  apkRegistryEntry, apkPublicView,
+  renderApkCatalogHtml } from "./apk-catalog.mjs";
 import { engineeringChecklist, manualOrder, trainAndStore,
   resetManualOrder, setManualOrder } from "./engineering.mjs";
 import { lightMessages, ensureUnifiedTables, syncUnifiedRegistry, canonicalTaskCounts, registrySyncNeeded, syncFingerprint, syncUnifiedRegistryInWorker } from "./task-registry.mjs";
@@ -8709,6 +8711,64 @@ document.getElementById("b").onclick=async()=>{
         "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
         "img-src 'self' data: https:; " +
         "connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+    }
+    // Verejny katalog APK (1. 1. 2027, Nela vlastnik,
+    // Sofie slouceni): karty CZ+SK, stazeni a detaily
+    // podle okruhu z registru apk-catalog.mjs; zamcene
+    // aplikace verejne bez verze, SHA a poznamek,
+    // stazeni jen se session Controlu.
+    if (method === "GET" &&
+        (path === "/aplikace" || path === "/aplikace/")) {
+      return sendHtmlPage(req, res,
+        renderApkCatalogHtml(
+          url.searchParams.get("lang") === "sk" ? "sk" : "cs"),
+        "default-src 'none'; style-src 'unsafe-inline'; " +
+        "img-src 'self' data:; base-uri 'none'; " +
+        "frame-ancestors 'none'");
+    }
+    if (method === "GET" &&
+        path === "/aplikace/katalog.json") {
+      return sendJson(res, 200, { ok: true,
+        catalog: "SYNTHESIS | Aplikace",
+        apps: APK_REGISTRY.map(apkPublicView) });
+    }
+    if (method === "GET" && seg[0] === "aplikace" &&
+        seg[1] === "stahnout" && seg.length === 3) {
+      const entry = apkRegistryEntry(seg[2]);
+      if (!entry) return fail(res, 404, "not_found");
+      const auth = authenticateAdmin(req);
+      if (entry.circle !== "verejna" &&
+          auth?.kind !== "session") {
+        return sendHtmlPage(req, res, LOGIN_HTML,
+          "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
+          "img-src 'self' data: https:; " +
+          "connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+      }
+      if (!minioConfig) {
+        return fail(res, 503, "storage_not_configured");
+      }
+      try {
+        const upstream = await storageRequest(
+          minioConfig, "GET", entry.key);
+        if (!upstream.ok) {
+          return fail(res, 502, "storage_upstream_error");
+        }
+        const data = Buffer.from(
+          await upstream.arrayBuffer());
+        res.writeHead(200, {
+          "content-type":
+            "application/vnd.android.package-archive",
+          "content-length": data.length,
+          "content-disposition":
+            `attachment; filename="${entry.fileName}"`,
+          "cache-control": "public, max-age=3600",
+          "x-content-type-options": "nosniff",
+          "x-apk-sha256": entry.sha256,
+        });
+        return res.end(data);
+      } catch {
+        return fail(res, 502, "storage_unreachable");
+      }
     }
     if (method === "GET" &&
         (path === "/pravidla" || path === "/pravidla/")) {
