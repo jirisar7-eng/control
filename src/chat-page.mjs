@@ -678,7 +678,7 @@ const keepScroll=fn=>{const e=$('#msgs'),nb=nearBottom();
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const MENTION_FORMS={'Jiří':['Jiří','Jiri'],'Sofie':['Sofie'],
 'Klára':['Klára','Kláro','Klara','Klaro'],
-'Tomáš':['Tomáš','Tomáši','Tomas','Tomasi'],'Nela':['Nela','Nelo'],'Lenka':['Lenka','Lenko'],
+'Tomáš':['Tomáš','Tomáši','Tomas','Tomasi'],'Nela':['Nela','Nelo'],'Lenka':['Lenka','Lenko'],'Pavel':['Pavel','Pavle'],
 'Karel':['Karel','Karle'],'Bára':['Bára','Báro','Bara','Baro']};
 const escRe=s=>s.replace(/[.*+?^\${}()|[\]\\]/g,'\\$&');
 function mentionNames(){const names=new Set(Object.keys(MENTION_FORMS));
@@ -872,7 +872,7 @@ function aiBadge(name){return personKind(name)==='ai'
 /* 16784: stala trida barvy osoby; znami kolegove maji vlastni,
    ostatni stabilni hash do palety (stejna osoba = stejna barva). */
 const SENDER_CLS={'Sofie':'sender-sofie','Klára':'sender-klara',
- 'Tomáš':'sender-tomas','Nela':'sender-nela','Lenka':'sender-lenka','Jiří':'sender-jiri',
+ 'Tomáš':'sender-tomas','Nela':'sender-nela','Lenka':'sender-lenka','Pavel':'sender-pavel','Jiří':'sender-jiri',
  'Bára':'sender-bara','Karel':'sender-karel'};
 function senderCls(name){if(SENDER_CLS[name])return SENDER_CLS[name];
  let h=0;for(const c of String(name||''))h=(h*31+c.charCodeAt(0))>>>0;
@@ -1764,7 +1764,7 @@ $('#micbtn').addEventListener('pointerdown',e=>{e.preventDefault();
 ['pointerup','pointerleave','pointercancel'].forEach(ev=>
  $('#micbtn').addEventListener(ev,()=>{micHeld=false;
   if(recorder&&recorder.state==='recording')recorder.stop();}));
-const GEN={'Jiří':'Jiřího','Sofie':'Sofie','Klára':'Kláry','Tomáš':'Tomáše','Nela':'Nely','Lenka':'Lenky','Karel':'Karla','Bára':'Báry'};
+const GEN={'Jiří':'Jiřího','Sofie':'Sofie','Klára':'Kláry','Tomáš':'Tomáše','Nela':'Nely','Lenka':'Lenky','Pavel':'Pavla','Karel':'Karla','Bára':'Báry'};
 const KIND={mention:'Zmínka od',reply:'Odpověď od',dm:'Soukromá zpráva od',reaction:'Reakce od',message:'Zpráva od'};
 function notifLabel(x){return (KIND[x.kind]||'Zpráva od')+' '+(GEN[x.from]||x.from);}
 $('#bell').onclick=async()=>{const n=await api('/v1/chat/notifications');

@@ -96,7 +96,7 @@ export const PERSONY = {
 };
 export function personaView(db, name, viewer) {
   const p = PERSONY[name];
-  const teamViewer = ["Jiří", "Sofie", "Klára", "Tomáš", "Nela", "Lenka"]
+  const teamViewer = ["Jiří", "Sofie", "Klára", "Tomáš", "Nela", "Lenka", "Pavel"]
     .includes(viewer);
   let tasks = [];
   if (p && teamViewer) {

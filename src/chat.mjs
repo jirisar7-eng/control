@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { createSendNowPing } from "./send-now.mjs";
 
 export const CHAT_TEAM = ["Jiří", "Sofie", "Klára",
-  "Tomáš", "Nela", "Lenka"];
+  "Tomáš", "Nela", "Lenka", "Pavel"];
 export const CHAT_VERDICT = ["Karel", "Bára"];
 export const CHAT_TEAM_ROLES = ["majitel", "hlavni-ai",
   "zastupkyne-sofie", "druha-kolegyne", "tester-zarizeni",
@@ -36,7 +36,7 @@ export const CHAT_TECH_ROOM = "technicke-zalezitosti";
 export const CHAT_MUSE_PING_ROOMS = ["spolecne",
   "technicke-zalezitosti"];
 export const CHAT_MUSE_PING_RECIPIENTS = ["Klára",
-  "Tomáš", "Nela", "Lenka"];
+  "Tomáš", "Nela", "Lenka", "Pavel"];
 export const CHAT_MUSE_PING_WINDOW_MS = 120_000;
 export function chatRoomUnlimitedFiles(roomId) {
   return roomId === CHAT_TECH_ROOM;
@@ -236,18 +236,18 @@ export function ensureChatTables(db, { force = false } = {}) {
   // reagují hned. Hlavička vypisuje těchto pět.
   // Ostatní lidé do něj dál nepatří.
   seedRoom('spolecne', 'Jiřího společný chat', 'spolecne',
-    [], ["Jiří", "Sofie", "Klára", "Tomáš", "Nela", "Lenka"],
+    [], ["Jiří", "Sofie", "Klára", "Tomáš", "Nela", "Lenka", "Pavel"],
     null, "Jiří a AI");
   db.prepare(`UPDATE chat_rooms SET title = 'Jiřího společný chat',
     access_roles_json = '[]',
     access_people_json =
-      '["Jiří","Sofie","Klára","Tomáš","Nela","Lenka"]',
+      '["Jiří","Sofie","Klára","Tomáš","Nela","Lenka","Pavel"]',
     group_label = 'Jiří a AI'
     WHERE id = 'spolecne'`).run();
   // Starší zákazová výjimka nesmí kolegy dál blokovat.
   db.prepare(`DELETE FROM chat_room_access_exceptions
     WHERE room_id = 'spolecne' AND effect = 'deny'
-      AND author IN ('Jiří','Sofie','Klára','Tomáš','Nela','Lenka')`)
+      AND author IN ('Jiří','Sofie','Klára','Tomáš','Nela','Lenka','Pavel')`)
     .run();
   // Technické záležitosti (Jiří 28. 12. 2026 21:35):
   // soukromá místnost jen pro nás pět napříč Synthesis
@@ -257,13 +257,13 @@ export function ensureChatTables(db, { force = false } = {}) {
   // žádná role ani výjimka nikoho dalšího nepustí
   // (viz canAccessChatRoom).
   seedRoom('technicke-zalezitosti', 'Technické záležitosti',
-    'pracovni', [], ["Jiří", "Sofie", "Klára", "Tomáš", "Nela", "Lenka"],
+    'pracovni', [], ["Jiří", "Sofie", "Klára", "Tomáš", "Nela", "Lenka", "Pavel"],
     null, "Jiří a AI");
   db.prepare(`UPDATE chat_rooms
     SET title = 'Technické záležitosti', kind = 'pracovni',
       access_roles_json = '[]',
       access_people_json =
-        '["Jiří","Sofie","Klára","Tomáš","Nela","Lenka"]',
+        '["Jiří","Sofie","Klára","Tomáš","Nela","Lenka","Pavel"]',
       project_id = NULL, group_label = 'Jiří a AI'
     WHERE id = 'technicke-zalezitosti'`).run();
   db.prepare(`DELETE FROM chat_room_access_exceptions
@@ -458,7 +458,8 @@ export const CHAT_PROJECT_FALLBACK = [
 export const CHAT_PERSON_ROLES = {
   "Jiří": "majitel", "Sofie": "hlavni-ai",
   "Klára": "zastupkyne-sofie", "Tomáš": "tester-zarizeni",
-  "Nela": "clen-provoz", "Lenka": "clen-provoz", "Gemini": "gemini-tata",
+  "Nela": "clen-provoz", "Lenka": "clen-provoz", "Pavel": "clen-provoz",
+  "Gemini": "gemini-tata",
 };
 // AI a lidé zvlášť, u AI i role (Jiří 28. 12. 2026
 // 12:42). Gemini odpovídá jen v chatu Táta má právo
@@ -469,6 +470,7 @@ export const CHAT_AI_LABELS = {
   "Tomáš": "tester zařízení",
   "Nela": "nasazení a QA",
   "Lenka": "hlavní programátorka",
+  "Pavel": "druhý programátor",
   "Gemini": "asistentka webu Táta má právo",
 };
 export const CHAT_ROLE_LABELS = {
@@ -526,6 +528,7 @@ export const CHAT_MENTION_FORMS = {
   "Tomáš": ["Tomáš", "Tomáši", "Tomas", "Tomasi"],
   "Nela": ["Nela", "Nelo"],
   "Lenka": ["Lenka", "Lenko"],
+  "Pavel": ["Pavel", "Pavle"],
   "Karel": ["Karel", "Karle"],
   "Bára": ["Bára", "Báro", "Bara", "Baro"],
 };
@@ -1271,7 +1274,7 @@ export function markChatRoomUnread(db, { roomId, author,
 // na jednotlivce (allow/deny, deny vítězí) editují jen
 // Jiří a Sofie přes API; nepovolaná role místnost
 // nevidí v seznamu, hledání, digestu ani ji neotevře.
-export const CHAT_TEAM_AI = ["Sofie", "Klára", "Tomáš", "Nela", "Lenka"];
+export const CHAT_TEAM_AI = ["Sofie", "Klára", "Tomáš", "Nela", "Lenka", "Pavel"];
 // Archivovane defaultni mistnosti se skryvaji tymu
 // (Jiri + AI vidi jen spolecne a technicke-zalezitosti);
 // rodic/uzivatel dal vidi komunitu a podporu, jinak by
@@ -1851,6 +1854,7 @@ export const CHAT_DESIGNATED = [
   ["tomas@tatovacesta.cz", "Tomáš", "tester-zarizeni"],
   ["nela@tatovacesta.cz", "Nela", "clen-provoz"],
   ["lenka@tatovacesta.cz", "Lenka", "clen-provoz"],
+  ["pavel@tatovacesta.cz", "Pavel", "clen-provoz"],
 ];
 const ensureChatAccessCache = new WeakMap();
 export function ensureChatAccessTables(db,
@@ -1873,7 +1877,7 @@ export function ensureChatAccessTables(db,
     // (1.22.61): Klára zástupkyně, Tomáš tester,
     // Nela provoz; jinak seznam místností podle role
     // kolegům chyběl. Cizí účty se nemění.
-    if (["Jiří", "Sofie", "Klára", "Tomáš", "Nela", "Lenka"].includes(name)) {
+    if (["Jiří", "Sofie", "Klára", "Tomáš", "Nela", "Lenka", "Pavel"].includes(name)) {
       db.prepare(`UPDATE chat_access SET person_name = ?,
         role = ?, can_read = 1, can_write = 1,
         revoked_at = NULL WHERE email = ?`).run(name, role, email);
@@ -2035,7 +2039,7 @@ export function renameChatPerson(db, email, newName) {
 // Sofie. Skrytí nemaže tělo ani soubory (důkaz
 // a odvolání); mazání a citlivé drží Sofie a Jiří.
 export const CHAT_MODERATION_AI = ["Sofie", "Klára",
-  "Tomáš", "Nela", "Lenka"];
+  "Tomáš", "Nela", "Lenka", "Pavel"];
 const MOD_RULES = [
   ["sexualni-nezletili", 4,
     /\b(dite|deti|nezletil\w*|malolet\w*|dcer\w*|syn\w*)\b.{0,60}\b(sex\w*|nah\w*|erot\w*|porn\w*)\b|\b(sex\w*|erot\w*|porn\w*|nah\w* fot\w*)\b.{0,60}\b(dite|deti|nezletil\w*|malolet\w*)\b/],
