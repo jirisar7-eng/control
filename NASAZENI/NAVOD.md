@@ -1,7 +1,7 @@
-# SYNTHESIS | Control 1.22.150 — návod k nasazení
+# SYNTHESIS | Control 1.22.192 — návod k nasazení
 
-Balík obsahuje kompletní zdrojový kód verze 1.22.150
-nad 1.22.149 (zdroj úložiště balicky/).
+Balík obsahuje kompletní zdrojový kód přesně živé verze
+1.22.192, stažený z administrace Controlu (Stažené kódu).
 Žádná tajemství, tokeny ani hesla v něm nejsou.
 
 ## Co potřebuješ
@@ -32,7 +32,3 @@ node src/create-admin.mjs ve složce instalace.
   ověříš: sha256sum -c NASAZENI/SHA256SUMS.txt
 - NASAZENI/MANIFEST.json má verzi a počet souborů.
 - Po nasazení health: curl http://127.0.0.1:8787/healthz
-
-Hostitelský most Cockpitu: scripts/cockpit-most.mjs
-i scripts/cockpit-akce.mjs kopírovat vedle sebe;
-rollback akce potřebuje COMPOSE_DIR v env mostu.

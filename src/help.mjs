@@ -512,7 +512,9 @@ export const HELP_TOPICS = [
 ];
 
 export const CHANGELOG = [
-  { version: "1.22.191", date: "1. 1. 2027", items: [
+  { version: "1.22.192", date: "1. 1. 2027", items: [
+    "SiD limity a ceník (Jiří 1. 1. 2027): základ zdarma 3 aplikace, 1 000 MAU a 5 000 přihlášení měsíčně pro osobní a malé projekty; Plus 249 Kč/měsíc, Firma 999 Kč/měsíc včetně firemního použití, Enterprise dohodou. Brána zastaví vytvoření aplikace, firemní použití, vlastní logo a přihlášení nad limit s výzvou ke zvýšení plánu; ceník, využití a objednávka v SiD konzoli i API."] },
+ { version: "1.22.191", date: "1. 1. 2027", items: [
     "Pavel v chatu (Jiří 1. 1. 2027 13:03, blokér schránka 20514): druhý programátor Pavel je natrvalo v týmu chatu, určených osobách (pavel@tatovacesta.cz, role clen-provoz) i členech obou místností spolecne a technicke-zalezitosti, včetně zmínek @Pavel/@Pavle, pingů a popisku druhý programátor. Dřív dostával 403 chat_not_designated, protože v pevných seznamech týmu chyběl."] },
   { version: "1.22.190", date: "1. 1. 2027", items: [
     "SiD jako Google přihlášení (Jiří 1. 1. 2027): OpenID Connect provider na sid.tatovacesta.cz (discovery, authorize, token, userinfo, JWKS RS256), Code Flow + PKCE povinné, přesná redirect_uri, pairwise sub, souhlas uživatele. Tlačítko Přihlásit se přes SiD v Controlu jede skutečný OIDC tok, první strany Synthesis (Control, Chat, CMS, Táta má právo, Mail, Status, Soubory) mají registrované klienty. Veřejné API zdarma pro CMS uživatele a webmastery: jednoduchá aktivace SiD z modulu v CMS (POST /v1/sid/developers/activate, bez aktivace tlačítko nefunguje), detailní SiD konzole jako Google Console (/sid-konzole: klienti, redirect/logout URI, scopes, rotace secretu, odvolání, statistiky) a dokumentace /sid-prihlaseni."] },

@@ -1,0 +1,37 @@
+name: CI
+on:
+  push:
+    branches: [main, "nela/**", "tomas/**"]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.5.0"
+          package-manager-cache: false
+      - name: No unexpected dependencies
+        run: |
+          node -e "const p=require('./package.json'); if (p.dependencies && Object.keys(p.dependencies).length) { console.error('unexpected dependencies'); process.exit(1); }"
+      - name: Syntax check all source files
+        run: |
+          fail=0
+          for f in $(find src scripts test -name '*.mjs' -type f | sort); do
+            node --check "$f" || fail=1
+          done
+          exit $fail
+      - name: Test script references exist
+        run: |
+          node -e "const fs=require('fs');const p=require('./package.json');const refs=[...new Set(p.scripts.test.match(/test\\/[A-Za-z0-9_.-]+\\.test\\.mjs/g)||[])];const missing=refs.filter(r=>!fs.existsSync(r));console.log('test refs',refs.length,'missing',missing.length);if(missing.length){console.error(missing.join('\\n'));process.exit(1);}"
+      - name: Secret file names are not committed
+        run: |
+          if git ls-files | grep -E '(^|/)(\\.env($|\\.)|.*\\.pem$|.*\\.key$|id_rsa.*|credentials.*|.*\\.sqlite3?$|.*\\.db$)' | grep -v '\\.env\\.example$'; then
+            echo "sensitive file name committed"; exit 1
+          fi
+      - name: Tests
+        run: npm test

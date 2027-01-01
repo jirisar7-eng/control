@@ -588,9 +588,14 @@ export function clearSidSessionCookie({ secure = true } = {}) {
 // rodič/uživatel nemá admin účet, do chatu vstupuje
 // SiD session cookie, práva dál jen podle RBAC role.
 export function sidSessionCookie(token, { secure = true, maxAgeSec } = {}) {
+  // SiD SSO napříč Synthesis (1.22.190): cookie pro všechny
+  // subdomény tatovacesta.cz a SameSite=Lax, aby ji prohlížeč
+  // poslal i při návratu z přesměrování „Přihlásit se přes SiD“.
+  // V lokálním testu (secure=false) bez Domain.
   const parts = [
     `${SID_SESSION_COOKIE}=${encodeURIComponent(token)}`,
-    "Path=/", "HttpOnly", "SameSite=Strict",
+    "Path=/", "HttpOnly", "SameSite=Lax",
+    ...(secure ? ["Domain=.tatovacesta.cz"] : []),
   ];
   if (secure) parts.push("Secure");
   if (Number.isFinite(maxAgeSec)) {
