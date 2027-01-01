@@ -308,6 +308,7 @@ import {
   accountBackupRecord, startDirectConversation, startTeamBroadcast,
   unblockByPseudonym,
 } from "./messages.mjs";
+import { enqueueSofieQuestion, listSofieQuestions } from "./sofie-queue.mjs";
 import {
   AGENT_ROLES, AGENT_SCOPES, agentActor, agentAdminAllowed,
   agentCanAccessProject, agentRoleById, agentRoleView,
@@ -4732,7 +4733,7 @@ ${error ? `<p class="err">${escHtml(error)}</p>` : ""}${body}
         return sendHtmlPage(req, res, SID_DOCS_HTML(issuer),
           "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
       }
-      // Cockpit bridge (1.22.194, Jiří 1. 1. 2027): Cockpit
+      // Cockpit bridge (1.22.196, Jiří 1. 1. 2027): Cockpit
       // [OAuth] umí jen implicit, SiD jen code+PKCE. Bridge
       // na sid hostu: session, nebo redirect na authorize
       // (klient synthesis-cockpit, PKCE S256, verifier v
@@ -5841,6 +5842,29 @@ ${error ? `<p class="err">${escHtml(error)}</p>` : ""}${body}
       // přes pseudonymy, broadcast týmu podle oprávnění a
       // podání rodiče pod aliasem @tatovacesta.cz. Audit jen
       // metadata, nikdy obsah.
+      if (seg[2] === "sofie-queue") {
+        const found = requireIdentity();
+        if (!found) return;
+        if (method === "GET" && path === "/v1/id/sofie-queue") {
+          return sendJson(res, 200, { ok: true,
+            questions: listSofieQuestions(db, found.account) });
+        }
+        if (method === "POST" && path === "/v1/id/sofie-queue") {
+          if (rateLimited("messages", req, found.account.id)) {
+            return fail(res, 429, "rate_limited");
+          }
+          const body = await readBody(req).catch(() => null);
+          if (!isPlainObject(body)) return fail(res, 400, "invalid_body");
+          const result = enqueueSofieQuestion(db, found.account,
+            body.text, nowIso());
+          if (!result.ok) return fail(res, result.status, result.reason);
+          audit("sofie_question_queued", { detail: {
+            accountId: found.account.id, queueId: result.queueId } });
+          return sendJson(res, 201, { ok: true,
+            queueId: result.queueId, status: result.status });
+        }
+        return fail(res, 404, "not_found");
+      }
       if (seg[2] === "messages" || seg[2] === "mail-alias" ||
           seg[2] === "submissions" || seg[2] === "backup") {
         const found = requireIdentity();
@@ -5852,7 +5876,7 @@ ${error ? `<p class="err">${escHtml(error)}</p>` : ""}${body}
             ? value : "SYNTHESIS_ID";
         if (method === "GET" && path === "/v1/id/messages/profile") {
           return sendJson(res, 200, { ok: true,
-            profile: messageProfile(db, account.id),
+            profile: messageProfile(db, account),
             aliases: listMailAliases(db, account.id) });
         }
         if (method === "PUT" && path === "/v1/id/messages/profile") {
@@ -8796,11 +8820,10 @@ document.getElementById("b").onclick=async()=>{
         "img-src 'self' data: https:; " +
         "connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     }
-    // Verejny katalog APK (1. 1. 2027, Nela vlastnik,
-    // Sofie slouceni): karty CZ+SK, stazeni a detaily
-    // podle okruhu z registru apk-catalog.mjs; zamcene
-    // aplikace verejne bez verze, SHA a poznamek,
-    // stazeni jen se session Controlu.
+    // Veřejný katalog APK (1. 1. 2027): karty CZ+SK,
+    // stažení a detaily podle okruhu z registru
+    // apk-catalog.mjs; zamčené aplikace veřejně bez
+    // verze, SHA a poznámek, stažení jen se session.
     if (method === "GET" &&
         (path === "/aplikace" || path === "/aplikace/")) {
       return sendHtmlPage(req, res,
@@ -13569,6 +13592,7 @@ document.getElementById("b").onclick=async()=>{
             const tier = fromHuman ? 0 : 1;
             return {
               taskKey: `msg:${t.rootId}`, source: "schranka",
+              rootType: t.rootType ?? null,
               id: t.rootId, title: root.subject,
               state: t.state, stateLabel: t.stateLabel,
               priority: root.priority ?? "normal",
@@ -13647,7 +13671,7 @@ document.getElementById("b").onclick=async()=>{
           return false;
         }
         if (t.source === "checklist" &&
-            !["ceka", "bezi"].includes(t.state)) {
+            t.state !== "ceka") {
           return false;
         }
         return true;
