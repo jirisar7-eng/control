@@ -41,3 +41,5 @@ health ověřit mimo provoz (staging), preflight PASS, teprve
 přepnout jen synthesis-control, health uvnitř i zvenku
 1.22.191, zpětné čtení chat-rooms (Pavel v obou místnostech),
 odpověď Pavlovi schránkou na 20514. PASS až s tímto důkazem.
+
+Oprava artefaktu 1. 1. 2027: doplnen Dockerfile (chybel, docker build na VPS padal, rollback kazdou minutu, zivo 1.22.190 nedotceno). Novy artefakt se stejnym jmenem, nove SHA-256 v registru.

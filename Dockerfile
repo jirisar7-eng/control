@@ -8,7 +8,6 @@ ENV NODE_ENV=production \
 WORKDIR /app
 COPY package.json ./
 COPY src ./src
-COPY public ./public
 
 RUN mkdir -p /data && chown -R node:node /app /data
 USER node
