@@ -10,6 +10,8 @@
 // token ani omezený účet nerozhodují), neplatný přechod
 // stavu se odmítne. Tajemství do brány nepatří.
 
+import { validateGateClosure } from "./vynuceni-bran.mjs";
+
 export const GATE_KINDS = {
   nasazeni: "Nasazení verze",
   publikovani: "Publikování",
@@ -46,6 +48,10 @@ function cleanText(value, max) {
 }
 
 export function ensureGateTables(db) {
+  const _cols = (() => { try {
+    return db.prepare("PRAGMA table_info(gate_requests)")
+      .all().map((r) => r.name);
+  } catch { return []; } })();
   db.exec(`
     CREATE TABLE IF NOT EXISTS gate_requests (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -63,7 +69,9 @@ export function ensureGateTables(db) {
       decision_note TEXT NOT NULL DEFAULT '',
       decided_at TEXT,
       created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
+      updated_at TEXT NOT NULL,
+      reason_code TEXT NOT NULL DEFAULT '',
+      expires_at TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_gate_requests_status
       ON gate_requests(status, id);
@@ -78,6 +86,13 @@ export function ensureGateTables(db) {
     CREATE INDEX IF NOT EXISTS idx_gate_events_gate
       ON gate_events(gate_id, id);
   `);
+  if (_cols.length && !_cols.includes("reason_code")) {
+    db.exec("ALTER TABLE gate_requests ADD COLUMN " +
+      "reason_code TEXT NOT NULL DEFAULT ''");
+  }
+  if (_cols.length && !_cols.includes("expires_at")) {
+    db.exec("ALTER TABLE gate_requests ADD COLUMN expires_at TEXT");
+  }
 }
 
 // Vstup nové brány. Důkaz je povinný (NO EVIDENCE = NO CLAIM):
@@ -108,6 +123,12 @@ export function validateGateInput(body) {
   if (kind === "nasazeni" && (!versionLabel || !rollback)) {
     return { error: "deploy_gate_needs_version_and_rollback" };
   }
+  const gate = validateGateClosure(
+    { reasonCode: body.reasonCode,
+      reason: body.reason || summary,
+      expiresAt: body.expiresAt });
+  if (!gate.ok) return { error: gate.error,
+    missing: gate.missing, message: gate.message };
   const projectId = body.projectId == null || body.projectId === ""
     ? null : body.projectId;
   if (projectId !== null &&
@@ -116,7 +137,8 @@ export function validateGateInput(body) {
     return { error: "invalid_project" };
   }
   return { kind, title, summary, evidence, versionLabel, risk,
-    rollback, projectId };
+    rollback, projectId, reasonCode: gate.reasonCode,
+    expiresAt: gate.expiresAt };
 }
 
 export function validateGateDecision(body) {
@@ -181,6 +203,8 @@ export function gateView(row, events = []) {
     requestedBy: row.requested_by,
     status: row.status,
     statusLabel: GATE_STATUSES[row.status] || row.status,
+    reasonCode: row.reason_code || null,
+    expiresAt: row.expires_at || null,
     decisionBy: row.decision_by,
     decisionNote: row.decision_note || "",
     decidedAt: row.decided_at,

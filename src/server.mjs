@@ -23,6 +23,7 @@ import {
   createPrivateKey,
   createPublicKey,
   generateKeyPairSync,
+  randomBytes,
   randomUUID,
   sign as cryptoSign,
   timingSafeEqual,
@@ -219,6 +220,18 @@ import {
   requestAlias, revertMerge, testAccountExpired,
   linkControlAdminAccount, linkExternalAccount, listAccountLinks, recordAccountLink,
 } from "./identity.mjs";
+import {
+  ensureSidOidcTables, sidIssuer, sidDiscovery, sidSigningKey,
+  validateAuthorizeParams, issueSidCode, exchangeSidCode,
+  resolveSidAccessToken, revokeSidAccessToken, sidClaims,
+  sidConsentGranted, recordSidConsent, registerSidClient,
+  listSidClients, revokeSidClient, rotateSidClientSecret,
+  getSidClient, updateSidClient, activateSidForCms, sidClientStats,
+  sidPlanCatalog, sidUsage, sidLoginGate, createSidCheckout,
+  confirmSidCheckout,
+  sidAudienceAllowed,
+} from "./sid-oidc.mjs";
+import { SID_DOCS_HTML, SID_CONSOLE_HTML } from "./sid-docs.mjs";
 import {
   ensureOwnerAliases, isOwnerEmail, loginEmailCandidates,
   provisionTeamAccount, syncPasswordHash, teamIdentityForEmail,
@@ -927,6 +940,7 @@ function openDb(dbPath) {
   // pseudonymy, zařízení, relace, presentation tokeny.
   // Aditivní idempotentní migrace.
   ensureIdentityTables(db);
+  ensureSidOidcTables(db);
   ensureOwnerAliases(db);
   ensureMessageTables(db);
   ensureAgentTokenTables(db);
@@ -4596,6 +4610,444 @@ export function createApp(options = {}) {
         detail: { accountId, grantedBy, expiresAt } });
       return { account: getAccountById(db, accountId) };
     };
+
+    // ---- SiD OpenID Provider (1.22.190, Jiří 1. 1. 2027):
+    // „Přihlásit se přes SiD“ jako přes Google. OIDC Code Flow
+    // + PKCE S256 povinné, přesná redirect_uri, pairwise sub.
+    // Veřejné API: základ zdarma, větší množství a firmy placené.
+    // registrace klienta, klíče, dokumentace /sid-prihlaseni.
+    if (path === "/.well-known/openid-configuration" ||
+        path === "/oauth/jwks" || seg[0] === "oauth" ||
+        path === "/sid-prihlaseni" || path === "/sid-konzole" ||
+        (seg[0] === "v1" && seg[1] === "sid" &&
+         seg[2] === "developers") ||
+        path === "/auth/sid/callback") {
+      const issuer = sidIssuer();
+      const escHtml = (v) => String(v ?? "").replace(
+        /[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;",
+          ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      const readForm = async () => {
+        const chunks = [];
+        for await (const chunk of req) chunks.push(chunk);
+        return new URLSearchParams(
+          Buffer.concat(chunks).toString("utf8"));
+      };
+      const sidAccountFromReq = () => {
+        const header = req.headers.authorization;
+        const bearer = typeof header === "string" &&
+          header.startsWith("Bearer ") ? header.slice(7).trim() : null;
+        const token = bearer ??
+          parseCookies(req.headers.cookie)[SID_SESSION_COOKIE] ?? null;
+        const found = token ? resolveIdentitySession(db, token) : null;
+        return found ? { ...found, token } : null;
+      };
+      const authorizePage = (params, account, error = "") => {
+        const hidden = ["client_id", "redirect_uri", "response_type",
+          "scope", "state", "nonce", "code_challenge",
+          "code_challenge_method"].map((k) =>
+          `<input type="hidden" name="${k}" value="${escHtml(params.get(k) ?? "")}">`).join("");
+        const client = getSidClient(db, params.get("client_id") ?? "");
+        const scopeLabels = { openid: "ověření totožnosti",
+          profile: "jméno a jazyk", email: "e-mail" };
+        const scopes = (params.get("scope") ?? "").split(/\s+/)
+          .filter(Boolean).map((x) =>
+            `<li>${escHtml(scopeLabels[x] ?? x)}</li>`).join("");
+        const body = account
+          ? `<p>Přihlášen jako <b>${escHtml(account.account.email)}</b></p>
+             <p><b>${escHtml(client?.name ?? "")}</b> žádá:</p><ul>${scopes}</ul>
+             ${client?.homepage ? `<p class="muted"><a href="${escHtml(client.homepage)}">Domovská stránka aplikace</a>${client.privacy_url ? ` · <a href="${escHtml(client.privacy_url)}">Ochrana soukromí</a>` : ""}${client.terms_url ? ` · <a href="${escHtml(client.terms_url)}">Podmínky</a>` : ""}${client.support_email ? `<br>Podpora: ${escHtml(client.support_email)}` : ""}</p>` : ""}
+             <form method="post" action="/oauth/authorize/consent">${hidden}
+             <input type="hidden" name="csrf" value="${escHtml(csrfTokenForSession(account.token, "sid-oidc"))}">
+             <button class="primary" type="submit">Pokračovat přes SiD</button></form>`
+          : `<form method="post" action="/oauth/authorize/login">${hidden}
+             <label>E-mail<input name="email" type="email" required autocomplete="username"></label>
+             <label>Heslo<input name="password" type="password" required autocomplete="current-password"></label>
+             <button class="primary" type="submit">Přihlásit se přes SiD</button></form>
+             <p class="muted">Nemáš účet? <a href="https://sid.tatovacesta.cz/">Registrace zdarma</a></p>`;
+        return `<!doctype html><html lang="cs"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SYNTHESIS | SiD — přihlášení</title><style>
+body{font-family:system-ui,sans-serif;margin:0;background:#0b1020;color:#eef2ff;display:grid;place-items:center;min-height:100vh;padding:16px;box-sizing:border-box}
+main{background:#151b31;border:1px solid #2a3357;border-radius:20px;padding:28px;max-width:420px;width:100%}
+h1{font-size:1.4rem}label{display:block;margin:14px 0}input{width:100%;padding:12px;border-radius:10px;border:1px solid #3a4470;background:#0b1020;color:#fff;box-sizing:border-box;margin-top:6px}
+.primary{width:100%;padding:14px;border:0;border-radius:12px;background:linear-gradient(90deg,#7c3aed,#db2777,#f97316);color:#fff;font-weight:700;font-size:1rem;cursor:pointer}
+.muted{color:#aab3d6}.err{color:#fda4af}a{color:#93c5fd}</style></head>
+<body><main><p class="muted">SYNTHESIS | SiD</p><h1>Přihlásit se přes SiD</h1>
+${error ? `<p class="err">${escHtml(error)}</p>` : ""}${body}
+<p class="muted">Heslo zadáváš jen SiD, aplikace ho nikdy neuvidí.</p>
+</main></body></html>`;
+      };
+      const finishAuthorize = (params, account) => {
+        const v = validateAuthorizeParams(db, params);
+        if (v.error) return fail(res, 400, v.error);
+        if (!sidAudienceAllowed(db, v.client, account.account)) {
+          return sendHtmlPage(req, res,
+            authorizePage(params, null,
+              "Tahle aplikace je zatím v testovacím režimu a tvůj účet není mezi testovacími uživateli."),
+            "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+        }
+        const gate = sidLoginGate(db, v.client, account.account.id);
+        if (!gate.allowed) {
+          return sendHtmlPage(req, res,
+            authorizePage(params, null,
+              `${gate.message} Správce aplikace může zvýšit plán v SiD konzoli.`),
+            "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+        }
+        if (!sidConsentGranted(db, account.account.id, v.client, v.scope)) {
+          return sendHtmlPage(req, res,
+            authorizePage(params, account),
+            "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+        }
+        const code = issueSidCode(db, {
+          clientId: v.client.client_id, accountId: account.account.id,
+          redirectUri: v.redirectUri, scope: v.scope, nonce: v.nonce,
+          codeChallenge: v.codeChallenge,
+          authTime: Math.floor(Date.now() / 1000) });
+        const target = new URL(v.redirectUri);
+        target.searchParams.set("code", code);
+        target.searchParams.set("state", v.state);
+        target.searchParams.set("iss", issuer);
+        audit("sid_oidc_authorize", { detail: {
+          clientId: v.client.client_id, scope: v.scope } });
+        res.writeHead(302, { location: target.toString(),
+          "cache-control": "no-store" });
+        return res.end();
+      };
+
+      if (method === "GET" &&
+          path === "/.well-known/openid-configuration") {
+        return sendJson(res, 200, sidDiscovery(issuer));
+      }
+      if (method === "GET" && path === "/oauth/jwks") {
+        return sendJson(res, 200, sidSigningKey(db).jwks);
+      }
+      if (method === "GET" && path === "/sid-konzole") {
+        return sendHtmlPage(req, res, SID_CONSOLE_HTML(issuer),
+          "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'");
+      }
+      if (method === "GET" && path === "/sid-prihlaseni") {
+        return sendHtmlPage(req, res, SID_DOCS_HTML(issuer),
+          "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
+      }
+      if (method === "GET" && path === "/oauth/authorize") {
+        const v = validateAuthorizeParams(db, url.searchParams);
+        if (v.error) {
+          if (v.client && v.redirectUri) {
+            const target = new URL(v.redirectUri);
+            target.searchParams.set("error", v.error);
+            if (v.state) target.searchParams.set("state", v.state);
+            res.writeHead(302, { location: target.toString() });
+            return res.end();
+          }
+          return fail(res, 400, v.error);
+        }
+        const account = sidAccountFromReq();
+        if (!account) {
+          return sendHtmlPage(req, res,
+            authorizePage(url.searchParams, null),
+            "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+        }
+        return finishAuthorize(url.searchParams, account);
+      }
+      if (method === "POST" && path === "/oauth/authorize/login") {
+        if (rateLimited("identity", req)) {
+          return fail(res, 429, "rate_limited", {},
+            { "retry-after": "60" });
+        }
+        const form = await readForm();
+        const email = normalizeEmail(form.get("email") ?? "");
+        const password = String(form.get("password") ?? "");
+        let account = null;
+        for (const candidate of loginEmailCandidates(email)) {
+          account = getAccountByEmailOrAlias(db, candidate);
+          if (account) break;
+        }
+        const ok = password.length > 0 &&
+          password.length <= MAX_PASSWORD_LENGTH &&
+          await verifyPassword(password,
+            account?.password_hash ?? DUMMY_PASSWORD_HASH);
+        if (!ok || !account) {
+          let adminUser = null;
+          for (const candidate of loginEmailCandidates(email)) {
+            adminUser = getAdminUserByEmail(db, candidate);
+            if (adminUser) break;
+          }
+          const adminOk = password.length > 0 &&
+            await verifyPassword(password,
+              adminUser?.password_hash ?? DUMMY_PASSWORD_HASH);
+          if (adminUser && adminOk) {
+            account = linkControlAdminAccount(db, adminUser, nowIso);
+          }
+        }
+        if (!account || account.status !== "active" ||
+            account.merged_into) {
+          recordLoginFailure(req, `id:${email}`);
+          return sendHtmlPage(req, res,
+            authorizePage(form, null, "Neplatný e-mail nebo heslo."),
+            "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+        }
+        clearLoginFailures(req, `id:${email}`);
+        const session = createIdentitySession(db, account.id, nowIso);
+        res.setHeader("set-cookie", sidSessionCookie(session.token,
+          { secure: cookieSecure }));
+        audit("sid_oidc_login", { detail: { accountId: account.id } });
+        return finishAuthorize(form,
+          { account, token: session.token });
+      }
+      if (method === "POST" && path === "/oauth/authorize/consent") {
+        const form = await readForm();
+        const account = sidAccountFromReq();
+        if (!account) return fail(res, 401, "unauthorized");
+        if (!csrfTokenValid(account.token, form.get("csrf"), "sid-oidc")) {
+          return fail(res, 403, "csrf_failed");
+        }
+        const v = validateAuthorizeParams(db, form);
+        if (v.error) return fail(res, 400, v.error);
+        recordSidConsent(db, account.account.id,
+          v.client.client_id, v.scope);
+        return finishAuthorize(form, account);
+      }
+      if (method === "POST" && path === "/oauth/token") {
+        const form = await readForm();
+        if (form.get("grant_type") !== "authorization_code") {
+          return sendJson(res, 400, { error: "unsupported_grant_type" });
+        }
+        let clientId = form.get("client_id") ?? "";
+        let clientSecret = form.get("client_secret") ?? "";
+        const basic = /^Basic\s+(.+)$/i.exec(
+          req.headers.authorization ?? "");
+        if (basic) {
+          const decoded = Buffer.from(basic[1], "base64")
+            .toString("utf8");
+          const i = decoded.indexOf(":");
+          if (i > 0) {
+            clientId = decodeURIComponent(decoded.slice(0, i));
+            clientSecret = decodeURIComponent(decoded.slice(i + 1));
+          }
+        }
+        const out = exchangeSidCode(db, {
+          code: form.get("code") ?? "", clientId, clientSecret,
+          redirectUri: form.get("redirect_uri") ?? "",
+          codeVerifier: form.get("code_verifier") ?? "", issuer });
+        if (out.error) {
+          return sendJson(res, out.status ?? 400,
+            { error: out.error,
+              ...(out.error === "upgrade_required" ? {
+                message: "Plán aplikace SiD je potřeba zvýšit.",
+                pricingUrl: `${issuer}/sid-prihlaseni#cenik` } : {}) });
+        }
+        audit("sid_oidc_token", { detail: { clientId } });
+        return sendJson(res, 200, out);
+      }
+      if (method === "GET" && path === "/oauth/userinfo") {
+        const header = req.headers.authorization;
+        const token = typeof header === "string" &&
+          header.startsWith("Bearer ") ? header.slice(7).trim() : null;
+        const row = token ? resolveSidAccessToken(db, token) : null;
+        if (!row) {
+          return sendJson(res, 401, { error: "invalid_token" },
+            null, { "www-authenticate": "Bearer" });
+        }
+        const account = getAccountById(db, row.account_id);
+        return sendJson(res, 200,
+          sidClaims(db, account, row.client_id, row.scope));
+      }
+      if (method === "POST" && path === "/oauth/revoke") {
+        const form = await readForm();
+        revokeSidAccessToken(db, form.get("token") ?? "");
+        return sendJson(res, 200, { ok: true });
+      }
+      if (method === "GET" && path === "/oauth/end-session") {
+        const account = sidAccountFromReq();
+        if (account) {
+          db.prepare(
+            "UPDATE synthesis_sessions SET revoked_at = ? WHERE id = ?",
+          ).run(nowIso(), account.session.id);
+        }
+        const postLogout = url.searchParams
+          .get("post_logout_redirect_uri") ?? "";
+        const client = getSidClient(db,
+          url.searchParams.get("client_id") ?? "");
+        const headers = { "set-cookie":
+          clearSidSessionCookie({ secure: cookieSecure }) };
+        if (client && client.logoutUris.includes(postLogout)) {
+          res.writeHead(302, { location: postLogout, ...headers });
+          return res.end();
+        }
+        return sendJson(res, 200, { ok: true }, null, headers);
+      }
+      // Veřejné developerské API zdarma: klíče pro CMS a webmastery.
+      if (seg[0] === "v1" && seg[1] === "sid" &&
+          seg[2] === "developers" &&
+          ["clients", "activate", "stats", "pricing", "billing"].includes(seg[3])) {
+        if (method === "GET" && seg[3] === "pricing") {
+          return sendJson(res, 200, { ok: true,
+            plans: sidPlanCatalog(),
+            note: "Základ zdarma pro osobní a malé projekty; větší množství a firemní použití placené. Ceny bez DPH." });
+        }
+        const account = sidAccountFromReq();
+        if (!account) return fail(res, 401, "unauthorized", {
+          message: "Nejdřív se přihlas SiD účtem. Základ SiD je zdarma." });
+        if (method === "GET" && seg[3] === "stats") {
+          return sendJson(res, 200, { ok: true,
+            billing: sidUsage(db, account.account.id),
+            stats: sidClientStats(db, account.account.id) });
+        }
+        if (method === "GET" && seg[3] === "billing" &&
+            seg.length === 4) {
+          return sendJson(res, 200, { ok: true,
+            plans: sidPlanCatalog(),
+            billing: sidUsage(db, account.account.id) });
+        }
+        if (method === "POST" && seg[3] === "billing" &&
+            seg[4] === "checkout") {
+          if (rateLimited("identity", req)) {
+            return fail(res, 429, "rate_limited", {},
+              { "retry-after": "60" });
+          }
+          const body = await readBody(req).catch(() => null);
+          if (!isPlainObject(body)) return fail(res, 400, "invalid_body");
+          const out = createSidCheckout(db, {
+            ownerAccountId: account.account.id, plan: body.plan,
+            billingPeriod: body.billingPeriod ?? "monthly" });
+          if (out.error) return fail(res,
+            out.error === "enterprise_contact_required" ? 402 : 400,
+            out.error, out);
+          audit("sid_billing_checkout_created", { detail: {
+            checkoutId: out.checkoutId, plan: out.plan,
+            amountCzk: out.amountCzk } });
+          return sendJson(res, 201, { ok: true, ...out });
+        }
+        if (method === "POST" && seg[3] === "billing" &&
+            seg[4] === "confirm") {
+          // Aktivace po platbě je brána správce (Jiří/Sofie),
+          // nikdy samoobsluha vlastníka aplikace.
+          const auth = requireAdmin(req, res, { mutation: true });
+          if (!auth) return;
+          const body = await readBody(req).catch(() => null);
+          if (!isPlainObject(body)) return fail(res, 400, "invalid_body");
+          const out = confirmSidCheckout(db, {
+            checkoutId: body.checkoutId,
+            providerRef: body.providerRef ?? null });
+          if (out.error) return fail(res, 400, out.error);
+          audit("sid_billing_checkout_confirmed", { detail: {
+            checkoutId: out.checkoutId,
+            plan: out.subscription.plan } });
+          return sendJson(res, 200, { ok: true, ...out });
+        }
+        // Jednoduchá aktivace z modulu v CMS: SiD se musí
+        // aktivovat, bez aktivace tlačítko na webu nefunguje.
+        if (method === "POST" && seg[3] === "activate") {
+          if (rateLimited("identity", req)) {
+            return fail(res, 429, "rate_limited", {},
+              { "retry-after": "60" });
+          }
+          const body = await readBody(req).catch(() => null);
+          if (!isPlainObject(body)) return fail(res, 400, "invalid_body");
+          const out = activateSidForCms(db, {
+            ownerAccountId: account.account.id,
+            siteUrl: body.siteUrl, name: body.name,
+            useType: body.useType ?? "personal" });
+          if (out.error) return fail(res, out.status ?? 400,
+            out.error, out);
+          audit("sid_cms_activated", { detail: {
+            clientId: out.config.clientId,
+            alreadyActive: out.alreadyActive } });
+          return sendJson(res, out.alreadyActive ? 200 : 201,
+            { ok: true, plan: sidUsage(db, account.account.id).plan, ...out });
+        }
+        if (method === "GET" && seg.length === 4) {
+          const billing = sidUsage(db, account.account.id);
+          return sendJson(res, 200, { ok: true, plan: billing.plan,
+            billing,
+            clients: listSidClients(db, account.account.id) });
+        }
+        if (method === "PATCH" && seg.length === 5) {
+          const body = await readBody(req).catch(() => null);
+          if (!isPlainObject(body)) return fail(res, 400, "invalid_body");
+          const out = updateSidClient(db, account.account.id,
+            seg[4], body);
+          if (!out) return fail(res, 404, "client_not_found");
+          if (out.error) return fail(res, out.status ?? 400,
+            out.error, out);
+          audit("sid_client_updated", { detail: { clientId: seg[4] } });
+          return sendJson(res, 200, { ok: true, client: out });
+        }
+        if (method === "POST" && seg.length === 4) {
+          if (rateLimited("identity", req)) {
+            return fail(res, 429, "rate_limited", {},
+              { "retry-after": "60" });
+          }
+          const body = await readBody(req).catch(() => null);
+          if (!isPlainObject(body)) return fail(res, 400, "invalid_body");
+          const out = registerSidClient(db, {
+            ownerAccountId: account.account.id, name: body.name,
+            redirectUris: body.redirectUris,
+            logoutUris: body.logoutUris ?? [],
+            publicClient: body.publicClient === true,
+            useType: body.useType ?? "personal" });
+          if (out.error) return fail(res, out.status ?? 400,
+            out.error, out);
+          audit("sid_client_registered", { detail: {
+            clientId: out.clientId, plan: out.plan } });
+          return sendJson(res, 201, { ok: true, ...out,
+            note: "clientSecret se ukazuje právě jednou, ulož si ho do trezoru svého webu. Nikdy do prohlížeče ani Gitu." });
+        }
+        if (method === "DELETE" && seg.length === 5) {
+          const revoked = revokeSidClient(db,
+            account.account.id, seg[4]);
+          return revoked ? sendJson(res, 200, { ok: true, revoked })
+            : fail(res, 404, "client_not_found");
+        }
+        if (method === "POST" && seg.length === 6 &&
+            seg[5] === "rotate-secret") {
+          const out = rotateSidClientSecret(db,
+            account.account.id, seg[4]);
+          return out ? sendJson(res, 200, { ok: true, ...out,
+            note: "Nový secret se ukazuje právě jednou." })
+            : fail(res, 404, "client_not_found");
+        }
+        return fail(res, 405, "method_not_allowed");
+      }
+      // Callback Controlu pro tlačítko „Přihlásit se přes SiD“.
+      if (method === "GET" && path === "/auth/sid/callback") {
+        const cookies = parseCookies(req.headers.cookie);
+        const state = url.searchParams.get("state") ?? "";
+        if (!state || state !== cookies.sid_oidc_state) {
+          return fail(res, 400, "invalid_state");
+        }
+        const out = exchangeSidCode(db, {
+          code: url.searchParams.get("code") ?? "",
+          clientId: "synthesis-control", clientSecret: "",
+          redirectUri:
+            "https://control.tatovacesta.cz/auth/sid/callback",
+          codeVerifier: cookies.sid_oidc_verifier ?? "", issuer });
+        if (out.error) return fail(res, 401, out.error);
+        const row = resolveSidAccessToken(db, out.access_token);
+        const account = row ? getAccountById(db, row.account_id) : null;
+        if (!account) return fail(res, 401, "invalid_token");
+        const clearFlow = [
+          "sid_oidc_state=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0" +
+            (cookieSecure ? "; Secure" : ""),
+          "sid_oidc_verifier=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0" +
+            (cookieSecure ? "; Secure" : "")];
+        const adminUser = getAdminUserByEmail(db, account.email);
+        if (adminUser) {
+          const session = createSession(db, adminUser.id, sessionTtlMs);
+          res.writeHead(302, { location: "/admin", "set-cookie": [
+            sessionCookie(session.token, { secure: cookieSecure,
+              maxAgeSec: sessionTtlMs / 1000 }), ...clearFlow] });
+          return res.end();
+        }
+        const session = createIdentitySession(db, account.id, nowIso);
+        res.writeHead(302, { location: "/chat", "set-cookie": [
+          sidSessionCookie(session.token, { secure: cookieSecure }),
+          ...clearFlow] });
+        return res.end();
+      }
+      return fail(res, 404, "not_found");
+    }
+
 
     // ---- Synthesis ID: API vlastního prostředí (Etapa 1,
     // krok 1, 22. 12. 2026). Bearer session token, v DB jen
@@ -8819,8 +9271,31 @@ document.getElementById("b").onclick=async()=>{
     if (method === "GET" && /^\/prihlaseni\/(sid|microsoft|google|github)$/.test(path)) {
       const provider = path.split("/")[2];
       const next = url.searchParams.get("next") || "/admin";
-      const target = provider === "sid" ? "https://sid.tatovacesta.cz/?next=" + encodeURIComponent(next)
-        : "/v1/id/oauth/" + provider + "/start?next=" + encodeURIComponent(next);
+      if (provider === "sid") {
+        // Tlačítko „Přihlásit se přes SiD“: skutečný OIDC tok
+        // (1.22.190), PKCE verifier + state v HttpOnly cookies.
+        const verifier = randomBytes(32).toString("base64url");
+        const state = randomBytes(24).toString("base64url");
+        const nonce = randomBytes(24).toString("base64url");
+        const challenge = createHash("sha256").update(verifier)
+          .digest("base64url");
+        const q = new URLSearchParams({
+          response_type: "code", client_id: "synthesis-control",
+          redirect_uri:
+            "https://control.tatovacesta.cz/auth/sid/callback",
+          scope: "openid profile email", state, nonce,
+          code_challenge: challenge, code_challenge_method: "S256" });
+        const flowCookie = (name, value) =>
+          `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600` +
+          (cookieSecure ? "; Secure" : "");
+        res.writeHead(302, {
+          location: `${sidIssuer()}/oauth/authorize?${q}`,
+          "set-cookie": [flowCookie("sid_oidc_state", state),
+            flowCookie("sid_oidc_verifier", verifier)] });
+        return res.end();
+      }
+      const target = "/v1/id/oauth/" + provider +
+        "/start?next=" + encodeURIComponent(next);
       res.writeHead(302, { location: target }); return res.end();
     }
 
@@ -20198,7 +20673,9 @@ document.getElementById("b").onclick=async()=>{
               expectedVersion: body.expectedVersion ?? null,
               dedupKey: req.headers["idempotency-key"] ||
                 body.dedupKey || null,
-              canGate, nowIso: new Date().toISOString() });
+              canGate, gateReasonCode: body.gateReasonCode ?? body.reasonCode ?? "",
+              gateExpiresAt: body.gateExpiresAt ?? body.expiresAt ?? null,
+              nowIso: new Date().toISOString() });
             if (r.error) return fail(res, r.status, r.error,
               { message: r.message });
             audit("motor_task_transition", { detail: {
@@ -22351,7 +22828,8 @@ document.getElementById("b").onclick=async()=>{
             });
           }
           const input = validateGateInput(body);
-          if (input.error) return fail(res, 400, input.error);
+          if (input.error) return fail(res, 422, input.error,
+            { message: input.message, missing: input.missing });
           if (input.projectId && !getProduct(input.projectId)) {
             return fail(res, 400, "invalid_project");
           }
@@ -22360,11 +22838,12 @@ document.getElementById("b").onclick=async()=>{
             `INSERT INTO gate_requests
                (kind, title, project_id, version_label, summary,
                 evidence, risk, rollback, requested_by, status,
-                created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+                created_at, updated_at, reason_code, expires_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)`,
           ).run(input.kind, input.title, input.projectId,
             input.versionLabel, input.summary, input.evidence,
-            input.risk, input.rollback, gateActor, now, now);
+            input.risk, input.rollback, gateActor, now, now,
+            input.reasonCode, input.expiresAt);
           const row = gateRow(Number(info.lastInsertRowid));
           db.prepare(
             `INSERT INTO gate_events
@@ -22437,6 +22916,8 @@ document.getElementById("b").onclick=async()=>{
             summary: body.summary ?? row.summary,
             evidence: body.evidence, risk: body.risk ?? row.risk,
             rollback: body.rollback ?? row.rollback,
+            reasonCode: body.reasonCode, reason: body.reason,
+            expiresAt: body.expiresAt,
           });
           if (input.error) return fail(res, 400, input.error);
           const now = nowIso();
@@ -22444,10 +22925,12 @@ document.getElementById("b").onclick=async()=>{
             `UPDATE gate_requests SET summary = ?, evidence = ?,
                risk = ?, rollback = ?, status = 'pending',
                decision_by = NULL, decision_note = '',
-               decided_at = NULL, updated_at = ?
+               decided_at = NULL, updated_at = ?,
+               reason_code = ?, expires_at = ?
              WHERE id = ? AND status = 'returned'`,
           ).run(input.summary, input.evidence, input.risk,
-            input.rollback, now, row.id);
+            input.rollback, now, input.reasonCode,
+            input.expiresAt, row.id);
           db.prepare(
             `INSERT INTO gate_events
                (gate_id, event, actor, note, created_at)

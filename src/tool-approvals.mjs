@@ -15,6 +15,8 @@
 // helper si rozhodnutí jen předem ověří; tvrzení v těle
 // požadavku se nečte.
 
+import { validateGateClosure } from "./vynuceni-bran.mjs";
+
 export const TOOL_DECISIONS = {
   allow: "Povolit",
   ask: "Zeptat se Sofie (schvalovací záznam)",
@@ -134,6 +136,15 @@ export function validateToolRuleInput(body) {
   // Sofie později auditovat.
   if (decision !== "allow" && !reason) {
     return { error: "reason_required" };
+  }
+  // ask/deny = zavřená brána: reason-code + expirace
+  // povinně, „čeká na Sofii“ není důvod (vlna 1).
+  if (decision !== "allow") {
+    const g = validateGateClosure(
+      { reasonCode: body.reasonCode, reason,
+        expiresAt: body.expiresAt });
+    if (!g.ok) return { error: g.error, missing: g.missing,
+      message: g.message };
   }
   let expiresAt = null;
   if (body.expiresAt != null && body.expiresAt !== "") {

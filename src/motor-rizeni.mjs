@@ -27,6 +27,8 @@ import { ensureUnifiedTables, UNIFIED_STATES,
 import { claimView, getClaim } from "./task-claims.mjs";
 import { WAITING_ON, EVIDENCE_LEVELS, structuredWaiting }
   from "./motor-fields.mjs";
+import { validateGateClosure, gateExpired,
+  GATE_ESCALATE_ONLY } from "./vynuceni-bran.mjs";
 
 export const MOTOR_STACK = {
   runtime: "Node >=22.5, bez závislostí (node:http)",
@@ -105,6 +107,12 @@ export function ensureMotorTables(db) {
   if (!cols.includes("gate_reason")) db.exec(
     "ALTER TABLE unified_tasks ADD COLUMN " +
     "gate_reason TEXT NOT NULL DEFAULT ''");
+  if (!cols.includes("gate_reason_code")) db.exec(
+    "ALTER TABLE unified_tasks ADD COLUMN " +
+    "gate_reason_code TEXT NOT NULL DEFAULT ''");
+  if (!cols.includes("gate_expires_at")) db.exec(
+    "ALTER TABLE unified_tasks ADD COLUMN " +
+    "gate_expires_at TEXT");
   if (!cols.includes("version")) db.exec(
     "ALTER TABLE unified_tasks ADD COLUMN " +
     "version INTEGER NOT NULL DEFAULT 1");
@@ -197,6 +205,8 @@ export function motorTaskView(db, t, nowMs = Date.now()) {
     // Aktivní claim odděleně od historického (1.22.0).
     activeClaim: claim?.active ? claim : null,
     gateReason: t.gate_reason || null,
+    gateReasonCode: t.gate_reason_code || null,
+    gateExpiresAt: t.gate_expires_at || null,
     duplicateOf: t.duplicate_of || null,
     completedBy: t.completed_by || null,
     completedAt: t.completed_at || null,
@@ -208,8 +218,49 @@ export function motorTaskView(db, t, nowMs = Date.now()) {
   };
 }
 
+// Expirace bran: po termínu se brána sama otevře zpět
+// do NOVY s auditem; kódy tajemství/mazání/peníze/role/
+// citlivý přepínač/bezpečnost se neotevírají automaticky,
+// jen se označí eskalací v důvodu a prodlouží o den.
+export function expireMotorGates(db, nowIso) {
+  ensureMotorTables(db);
+  const rows = db.prepare(
+    "SELECT * FROM unified_tasks WHERE state = 'CEKA_BRANA' " +
+    "AND gate_expires_at IS NOT NULL AND gate_expires_at <= ?")
+    .all(nowIso);
+  let reopened = 0, escalated = 0;
+  for (const t of rows) {
+    if (GATE_ESCALATE_ONLY.has(t.gate_reason_code)) {
+      const next = new Date(Date.parse(nowIso) + 86400000)
+        .toISOString();
+      db.prepare("UPDATE unified_tasks SET gate_expires_at = ?, " +
+        "gate_reason = ?, version = version + 1, updated_at = ? " +
+        "WHERE id = ?").run(next,
+        ("ESKALACE po expiraci brány držiteli: " +
+         (t.gate_reason || t.gate_reason_code)).slice(0, 500),
+        nowIso, t.id);
+      escalated++;
+    } else {
+      db.prepare("UPDATE unified_tasks SET state = 'NOVY', " +
+        "gate_reason = '', gate_reason_code = '', " +
+        "gate_expires_at = NULL, version = version + 1, " +
+        "updated_at = ? WHERE id = ?").run(nowIso, t.id);
+      reopened++;
+    }
+    db.prepare("INSERT INTO unified_task_events (task_id, " +
+      "event, from_state, to_state, actor, reason, evidence, " +
+      "created_at) VALUES (?, 'gate_expired', 'CEKA_BRANA', ?, " +
+      "'vynuceni-bran', ?, '', ?)").run(t.id,
+      GATE_ESCALATE_ONLY.has(t.gate_reason_code)
+        ? "CEKA_BRANA" : "NOVY",
+      t.gate_reason_code || "", nowIso);
+  }
+  return { reopened, escalated };
+}
+
 export function listMotorTasks(db, f) {
   ensureMotorTables(db);
+  expireMotorGates(db, new Date().toISOString());
   const where = [], args = [];
   if (f.state) { where.push("state = ?"); args.push(f.state); }
   if (f.assignee) {
@@ -262,6 +313,7 @@ export function transitionMotorTask(db, {
   id, to, actor = "", evidence = "", completedBy = "",
   reason = "", duplicateOf = "", expectedVersion = null,
   dedupKey = null, canGate = false, nowIso,
+  gateReasonCode = "", gateExpiresAt = null,
 }) {
   ensureMotorTables(db);
   if (!UNIFIED_STATES.includes(to)) {
@@ -318,9 +370,16 @@ export function transitionMotorTask(db, {
       return fail("evidence_required", 400,
         "HOTOVO jen s důkazem.");
     }
-    if (to === "CEKA_BRANA" && !String(reason).trim()) {
-      return fail("gate_reason_required", 400,
-        "ČEKÁ brána musí nést důvod.");
+    let gateClosure = null;
+    if (to === "CEKA_BRANA") {
+      gateClosure = validateGateClosure(
+        { reasonCode: gateReasonCode, reason,
+          expiresAt: gateExpiresAt },
+        Date.parse(nowIso) || Date.now());
+      if (!gateClosure.ok) {
+        return fail(gateClosure.error, gateClosure.status,
+          gateClosure.message);
+      }
     }
     if (to === "ARCHIV") {
       if (!duplicateOf || duplicateOf === id) {
@@ -349,6 +408,10 @@ export function transitionMotorTask(db, {
           WHEN ? = 'NOVY' THEN NULL ELSE completed_at END,
         gate_reason = CASE WHEN ? = 'CEKA_BRANA' THEN ?
           ELSE '' END,
+        gate_reason_code = CASE WHEN ? = 'CEKA_BRANA' THEN ?
+          ELSE '' END,
+        gate_expires_at = CASE WHEN ? = 'CEKA_BRANA' THEN ?
+          ELSE NULL END,
         duplicate_of = CASE WHEN ? = 'ARCHIV' THEN ?
           ELSE duplicate_of END,
         taken_at = CASE WHEN ? = 'PREVZATY'
@@ -359,6 +422,8 @@ export function transitionMotorTask(db, {
         to, completedBy || actor, to,
         to, nowIso, to,
         to, String(reason).trim(),
+        to, gateClosure?.reasonCode || "",
+        to, gateClosure?.expiresAt || null,
         to, duplicateOf || null,
         to, nowIso, nowIso, id, Number(t.version ?? 1));
     const info = db.prepare(`INSERT INTO unified_task_events

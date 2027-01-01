@@ -26,6 +26,8 @@
 // Tajemství se do balíku ani porušení nikdy nezapisují.
 import { CONTROL_VERSION } from "./verze.mjs";
 import { randomUUID } from "node:crypto";
+import { validateGateClosure, evaluateDeployPreflight }
+  from "./vynuceni-bran.mjs";
 
 // Základní verze registru v kódu (1.22.143, Jiří
 // 30. 12. 2026: pravidla přidávat, editovat a mazat
@@ -1957,7 +1959,37 @@ export function transitionWorkPackage(db, input) {
       status: 400,
       message: "Balík před nasazením potřebuje zálohu a cestu zpět (rollback)." };
   }
+  if (to === "BRANA") {
+    const g = validateGateClosure({
+      reasonCode: input.gateReasonCode ??
+        effManifest?.gateReasonCode,
+      reason: input.gateReason ?? input.note ?? evidence,
+      expiresAt: input.gateExpiresAt ??
+        effManifest?.gateExpiresAt },
+      Date.parse(nowIso) || Date.now());
+    if (!g.ok) return { error: g.error, status: g.status,
+      missing: g.missing, message: g.message };
+  }
   if (to === "NASAZENO") {
+    const pre = evaluateDeployPreflight({
+      sha256: input.sha256 ?? effManifest?.sha256 ?? row.sha256,
+      artifact: input.artifact ?? effManifest?.artifact ?? row.artifact,
+      testEvidence: input.testEvidence ??
+        effManifest?.testEvidence ?? row.test_evidence,
+      backup: input.backup ?? row.backup,
+      rollback: input.rollback ?? row.rollback,
+      stagingHealthOk: input.stagingHealthOk ??
+        effManifest?.stagingHealthOk,
+      stagingVersion: input.stagingVersion ??
+        effManifest?.stagingVersion,
+      targetVersion: input.targetVersion ?? effManifest?.targetVersion ?? row.target_version,
+      anotherWaveRunning: input.anotherWaveRunning,
+      diskDfPercent: input.diskDfPercent });
+    if (!pre.ready) return { error: "preflight_neprosel",
+      status: 422, missing: pre.missing,
+      message: "Nasazení/restart zakázán, vlna není celá " +
+        "připravená; chybí: " + pre.missing.join(", ") +
+        ". Stará verze běží dál." };
     if (!gateActorAuthorized(actor, input.canGate)) {
       return { error: "nasazeni_jen_sofie_klara",
         status: 403,
