@@ -360,6 +360,6 @@ document.querySelectorAll("[data-copy]").forEach(function (btn) {
   });
 });
 </script>
-</body>
+<p style="text-align:center;opacity:.45;font-size:12px;margin:26px 0 0">control/navod-muse</p></body>
 </html>`;
 }

@@ -42,7 +42,7 @@ export async function createAdmin({ dbPath, email, password, projects = null }) 
   if (dbPath !== ":memory:") mkdirSync(dirname(resolve(dbPath)), { recursive: true });
   const db = new DatabaseSync(dbPath);
   try {
-    db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
+    db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;");
     ensureAdminAuthTables(db);
     ensureAdminProjectAccessTables(db);
     const result = await createOrResetAdminUser(db, email, password);
@@ -180,7 +180,7 @@ async function main(argv) {
   const probe = new DatabaseSync(dbPath);
   let exists = false;
   try {
-    probe.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
+    probe.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;");
     ensureAdminAuthTables(probe);
     exists = Boolean(getAdminUserByEmail(probe, email));
   } finally {

@@ -15,6 +15,7 @@
 import { projectAdminAreas } from "./rozvrzeni.mjs";
 import { vlozRozlozeni } from "./rozlozeni.mjs";
 import { CONTROL_VERSION } from "./verze.mjs";
+import { listDeployments, upsertDeployment, propagateRelease, releaseStatus } from "./cms-aktualizace.mjs";
 import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -46,6 +47,8 @@ import {
   imapList, imapRead,
   smtpSend, mailConfigFromEnv, mailInternalProbe,
 } from "./agent-mail.mjs";
+import { systemMailHtml, systemMailFromName }
+  from "./system-mail.mjs";
 import {
   decryptHandoffValue, encryptHandoffValue,
   ensureAgentSecretTables, purgeExpiredSecrets,
@@ -191,7 +194,8 @@ import {
   deliverDueChatMessages, isTechnicalReport, renameChatPerson,
   CHAT_TECH_ROOM, chatRoomUnlimitedFiles, exportChatRoom,
   chatFileContentType, listChatMusePings, getChatMusePing,
-  markChatMusePingSent,
+  markChatMusePingSent, ensureChatDisplayName,
+  chatDisplayNameFromEmail, isGeneratedChatName, canOpenChatDm,
 } from "./chat.mjs";
 import { SEND_NOW_TEAM, createSendNowPing, waitSendNow, ackSendNow, getSendNow } from "./send-now.mjs";
 import { CHAT_HTML, CHAT_LOGIN_HTML, CHAT_REGISTER_HTML, CHAT_MANIFEST, CHAT_SW } from "./chat-page.mjs";
@@ -406,6 +410,7 @@ import {
 import {
   VOLUNTEER_REGISTRATION_HTML, controlVolunteerView,
   ensureControlVolunteerTables, newPersonLicenceId,
+  questionnaireRbac, questionnaireSummary,
   validateVolunteerRegistration,
 } from "./control-volunteers.mjs";
 import {
@@ -1506,25 +1511,50 @@ export function createApp(options = {}) {
       return { sent: false, reason: "mail_not_configured" };
     }
     const subject = kind === "alias"
-      ? "Synthesis ID: ověření dalšího e-mailu"
-      : "Synthesis ID: obnova hesla";
+      ? "SYNTHESIS | SiD: potvrďte prosím svůj e-mail"
+      : "SYNTHESIS | SiD: kód pro obnovu hesla";
     const body = kind === "alias"
-      ? "Dobrý den,\n\nk účtu Synthesis ID byl přidán tento " +
-        "e-mail. Ověřovací kód zadejte v prostředí SiD " +
-        "(sid.tatovacesta.cz, stránka Aliasy):\n\n" + token +
-        "\n\nKód platí do " + expiresAt + ". Pokud jste " +
-        "e-mail nepřidávali, zprávu ignorujte.\n\nSynthesis"
-      : "Dobrý den,\n\nbyla požádána obnova hesla účtu " +
-        "Synthesis ID. Kód zadejte v prostředí SiD " +
-        "(sid.tatovacesta.cz):\n\n" + token +
-        "\n\nKód platí do " + expiresAt + ". Pokud jste o " +
-        "obnovu nežádali, zprávu ignorujte.\n\nSynthesis";
+      ? "Dobrý den,\n\nprávě jste si ke svému účtu Synthesis " +
+        "přidali tuto e-mailovou adresu. Abychom věděli, že " +
+        "je opravdu vaše, zadejte prosím tento kód na stránce " +
+        "Aliasy (https://sid.tatovacesta.cz):\n\n" + token +
+        "\n\nKód platí do " + expiresAt + ". Pokud jste si " +
+        "e-mail nepřidávali vy, nic nedělejte, účet zůstane " +
+        "beze změny.\n\nDěkujeme a přejeme hezký den.\nSynthesis"
+      : "Dobrý den,\n\npožádali jste o obnovu hesla ke svému " +
+        "účtu Synthesis. Nové heslo si nastavíte zadáním " +
+        "tohoto kódu na https://sid.tatovacesta.cz:\n\n" +
+        token + "\n\nKód platí do " + expiresAt + ". Pokud " +
+        "jste o obnovu nežádali vy, nic nedělejte, heslo " +
+        "zůstane původní.\n\nDěkujeme a přejeme hezký den." +
+        "\nSynthesis";
     try {
       await identityMailSend(mailCfg,
         systemBox ? systemBox.email : identityMailFrom,
         systemBox ? systemBox.password : identityMailPassword,
         { to: [email], subject, body,
-          fromName: "Synthesis ID",
+          html: systemMailHtml({ project: "SiD", subject, body }),
+          fromName: systemMailFromName("SiD"),
+          fromEmail: systemBox ? systemBox.fromEmail
+            : identityMailFrom });
+      return { sent: true };
+    } catch { return { sent: false, reason: "delivery_failed" }; }
+  };
+  const sendSystemMail = async (to, subject, body,
+    project = "Control") => {
+    const systemBox = identityMailFrom && identityMailPassword
+      ? null
+      : systemMailboxSecret(db, mailCfg.secret, identityMailFrom);
+    if (!systemBox && (!identityMailFrom || !identityMailPassword)) {
+      return { sent: false, reason: "mail_not_configured" };
+    }
+    try {
+      await identityMailSend(mailCfg,
+        systemBox ? systemBox.email : identityMailFrom,
+        systemBox ? systemBox.password : identityMailPassword,
+        { to: [to], subject, body,
+          html: systemMailHtml({ project, subject, body }),
+          fromName: systemMailFromName(project),
           fromEmail: systemBox ? systemBox.fromEmail
             : identityMailFrom });
       return { sent: true };
@@ -4160,15 +4190,53 @@ export function createApp(options = {}) {
       const existing = db.prepare(
         "SELECT * FROM control_volunteers WHERE email = ?",
       ).get(v.email);
+      if (existing) {
+        // Jeden profil osoby: dotazník se zapíše rovnou
+        // k existující osobě/ID, nevzniká duplicitní záznam.
+        db.prepare(`UPDATE control_volunteers SET
+          questionnaire_json = ?, updated_at = ? WHERE id = ?`)
+          .run(JSON.stringify(v.questionnaire), nowIso(),
+            existing.id);
+        audit("volunteer_questionnaire_updated", {
+          detail: { volunteerId: Number(existing.id),
+            projects: v.questionnaire.projects } });
+      }
       if (!existing) {
         const ts = nowIso();
         db.prepare(`INSERT INTO control_volunteers
           (kind, person_name, email, source, consent_at, status,
-           created_at, updated_at)
-          VALUES ('volunteer', ?, ?, 'control', ?, 'pending', ?, ?)`,
-        ).run(v.personName, v.email, ts, ts, ts);
+           questionnaire_json, created_at, updated_at)
+          VALUES ('volunteer', ?, ?, 'control', ?, 'pending',
+           ?, ?, ?)`,
+        ).run(v.personName, v.email, ts,
+          JSON.stringify(v.questionnaire), ts, ts);
         audit("volunteer_registered", {
           detail: { source: "control", status: "pending" } });
+        const mail = await sendSystemMail(v.email,
+          "SYNTHESIS | Control: děkujeme za registraci " +
+          "dobrovolníka",
+          "Dobrý den, " + v.personName + ",\n\nděkujeme, že " +
+          "chcete pomáhat v Synthesis. Vaši registraci jsme " +
+          "přijali a teď ji schvaluje správce. Jakmile bude " +
+          "hotovo, pošleme vám další e-mail s tím, co dál. " +
+          "Nic dalšího teď dělat nemusíte.\n\nShrnutí vašeho " +
+          "dotazníku:\n" + questionnaireSummary(v.questionnaire) + "\n\nCo je Synthesis? Rodina projektů, které pomáhají " +
+          "rodinám a dětem: Táta má právo (https://tatovacesta.cz), " +
+          "Bezpečně se Samem (https://zachranar.tatovacesta.cz) " +
+          "a další. Společný chat: https://chat.tatovacesta.cz. " +
+          "Váš účet: https://sid.tatovacesta.cz. Administrace: " +
+          "https://control.tatovacesta.cz.\n\nPravidla: pomáháme " +
+          "lidsky a bezpečně, osobní údaje druhých nikam " +
+          "neposíláme, u dětí vždy s dospělým. Podmínky: " +
+          "https://tatovacesta.cz/podminky-pouziti, soukromí: " +
+          "https://tatovacesta.cz/zasady-ochrany-osobnich-udaju. " +
+          "Kontakt: sofie@tatovacesta.cz. Odhlášení ze spolupráce " +
+          "stačí napsat na tento kontakt, licenci zrušíme.\n\n" +
+          "Děkujeme a " +
+          "přejeme hezký den.\nSynthesis");
+        audit("volunteer_registration_mail", {
+          detail: { sent: mail.sent,
+            reason: mail.reason ?? null } });
       }
       // Generická odpověď: existence registrace se neprozrazuje.
       return sendJson(res, 201, { ok: true, status: "pending",
@@ -4627,12 +4695,16 @@ export function createApp(options = {}) {
         try {
           ensureChatAccessTables(db);
           if (!chatAccessFor(db, email)) {
-            const suffix = String(accountId)
-              .replace(/[^a-z0-9]/gi, "").slice(-6).toLowerCase();
+            // Jméno z formuláře, jinak hezky z e-mailu,
+            // nikdy hash z id účtu (1.22.188).
             grantChatAccess(db, { email,
-              personName: personName || ("Uživatel " + suffix),
+              personName: personName &&
+                !isGeneratedChatName(personName)
+                ? personName : chatDisplayNameFromEmail(email),
               role: "rodic-uzivatel",
               grantedBy: "system-sid-" + source });
+          } else {
+            ensureChatDisplayName(db, email, personName);
           }
         } catch { /* chat přístup doplní první návštěva chatu */ }
         audit("identity_register", {
@@ -4746,13 +4818,12 @@ export function createApp(options = {}) {
                 try {
                   ensureChatAccessTables(db);
                   if (!chatAccessFor(db, email)) {
-                    const suffix = String(account.id)
-                      .replace(/[^a-z0-9]/gi, "")
-                      .slice(-6).toLowerCase();
                     grantChatAccess(db, { email,
-                      personName: "Uživatel " + suffix,
+                      personName: chatDisplayNameFromEmail(email),
                       role: "rodic-uzivatel",
                       grantedBy: "system-tata-ma-pravo" });
+                  } else {
+                    ensureChatDisplayName(db, email);
                   }
                 } catch { /* doplní první návštěva chatu */ }
                 audit("identity_login_tata_linked", {
@@ -6918,14 +6989,18 @@ document.getElementById("b").onclick=async()=>{
           // Chat pro všechny lidi (Jiří 28. 12. 2026 10:35):
           // rodič/uživatel se SiD účtem dostane roli
           // rodic-uzivatel (komunita a podpora), týmové a
-          // projektové chaty dál jen podle RBAC. Jméno bez
-          // e-mailu, ať se adresa neukazuje ostatním.
-          const suffix = String(sidAccount.id)
-            .replace(/[^a-z0-9]/gi, "").slice(-6).toLowerCase();
+          // projektové chaty dál jen podle RBAC. Jméno hezky
+          // z e-mailu, nikdy hash ani celá adresa (1.22.188).
           access = grantChatAccess(db, {
             email: sidAccount.email,
-            personName: "Uživatel " + suffix,
+            personName: chatDisplayNameFromEmail(sidAccount.email),
             role: "rodic-uzivatel", grantedBy: "system-sid" });
+        } else if (access &&
+            isGeneratedChatName(access.person_name)) {
+          // Existující hash jméno přejmenovat z e-mailu;
+          // změnit si ho pak jde v profilu (1.22.188).
+          access = ensureChatDisplayName(db, sidAccount.email)
+            ?? access;
         }
         applyAccess(access, "clovek");
       } else if (adminAuth?.kind === "session") {
@@ -6973,6 +7048,9 @@ document.getElementById("b").onclick=async()=>{
         role: meRole, roleLabel: CHAT_ROLE_LABELS[meRole] ?? meRole,
         kind: meKind, canWrite: meWrite,
         canRename: CHAT_PUBLIC_ROLES.includes(meRole),
+        nameIsGenerated: isGeneratedChatName(me),
+        suggestedName: meEmail
+          ? chatDisplayNameFromEmail(meEmail) : null,
         synthesisId: sidAccount?.id ?? null,
         accountStatus: sidAccount?.status ?? null,
         language: sidAccount?.language ?? null,
@@ -7276,14 +7354,16 @@ document.getElementById("b").onclick=async()=>{
           .filter((a) => !a.revoked_at && a.can_read)
           .map((a) => a.person_name))];
         const to = designated.find((n) => n === body?.to);
-        if (!to || to === me) return fail(res, 400, "chat_dm_recipient");
-        // Rodič/uživatel smí soukromě jen AI Sofii (bezpečná
-        // míra, žádný volný chat s cizími lidmi); ostatní
-        // věci patří do podpory projektu (1.22.29).
-        if (CHAT_PUBLIC_ROLES.includes(meRole) && to !== "Sofie") {
+        if (!to || to === me) return fail(res, 400,
+          "chat_dm_recipient", {
+            message: "Tuhle osobu v chatu nemáme." });
+        // Běžný účet soukromě týmu Synthesis (Jiří i AI
+        // kolegové), cizímu běžnému účtu ne (1.22.188).
+        if (!canOpenChatDm({ me, meRole, to })) {
           return fail(res, 403, "chat_dm_forbidden", {
-            message: "Soukromě tu můžeš psát AI Sofii. " +
-              "Ostatní věci napiš do podpory projektu." });
+            message: "Soukromě tu můžeš psát týmu " +
+              "Synthesis. S ostatními uživateli se " +
+              "prosím bav v komunitě." });
         }
         const room = openChatDm(db, { author: me, to, now: nowIso() });
         return sendJson(res, 200, { ok: true, me,
@@ -7310,11 +7390,11 @@ document.getElementById("b").onclick=async()=>{
             canWrite: false });
         }
         return sendJson(res, 200, { ok: true, me, members,
-          presence: chatPresence(db) });
+          presence: chatPresence(db, Date.now(), me) });
       }
       if (method === "GET" && seg[2] === "presence") {
         return sendJson(res, 200, { ok: true, me,
-          presence: chatPresence(db) });
+          presence: chatPresence(db, Date.now(), me) });
       }
       if (method === "POST" && seg[2] === "presence") {
         const body = await readBody(req).catch(() => null);
@@ -7322,7 +7402,7 @@ document.getElementById("b").onclick=async()=>{
           typeof body?.typingRoom === "string"
             ? body.typingRoom : null, nowIso());
         return sendJson(res, 200, { ok: true, me,
-          presence: chatPresence(db) });
+          presence: chatPresence(db, Date.now(), me) });
       }
       if (method === "GET" && seg[2] === "search") {
         const bad = unknownParams(url.searchParams,
@@ -7493,9 +7573,13 @@ document.getElementById("b").onclick=async()=>{
         let lastNotif = db.prepare(
           "SELECT MAX(id) m FROM chat_notifications").get()?.m ?? 0;
         res.write(`data: ${JSON.stringify({ type: "hello", me,
-          presence: chatPresence(db) })}\n\n`);
+          presence: chatPresence(db, Date.now(), me) })}\n\n`);
         const timer = setInterval(() => {
           try {
+            // Heartbeat přítomnosti (1.22.188): otevřený
+            // chat drží pravdivé online, ne offline po
+            // 3 minutách bez dalšího dotazu.
+            touchChatPresence(db, me, null, nowIso(), true);
             deliverDueChatMessages(db, nowIso());
             const rows = db.prepare(
               `SELECT * FROM chat_messages WHERE id > ?
@@ -7519,7 +7603,7 @@ document.getElementById("b").onclick=async()=>{
                 { type: "notification" })}\n\n`);
             }
             res.write(`data: ${JSON.stringify({ type: "presence",
-              presence: chatPresence(db) })}\n\n`);
+              presence: chatPresence(db, Date.now(), me) })}\n\n`);
           } catch {}
         }, 3000);
         req.on("close", () => clearInterval(timer));
@@ -8703,6 +8787,41 @@ document.getElementById("b").onclick=async()=>{
           }), clearSidSessionCookie({ secure: cookieSecure })],
         },
       );
+    }
+
+
+    // Passkey přihlášení napříč Synthesis (1.22.170): stejné
+    // WebAuthn credentials jako trezor, session jako heslo.
+    if (method === "POST" && path === "/v1/id/passkey/options") {
+      const body = await readBody(req).catch(() => ({}));
+      const email = normalizeEmail(body?.email || "");
+      const user = email ? db.prepare("SELECT * FROM admin_users WHERE lower(email)=?").get(email) : null;
+      if (!user) return fail(res, 404, "passkey_not_set", { message: "Passkey zatím není pro tento účet nastavená." });
+      const credentials = listWebAuthnCredentials(db, user.id);
+      if (!credentials.length) return fail(res, 404, "passkey_not_set", { message: "Passkey zatím není pro tento účet nastavená." });
+      const ch = createWebAuthnChallenge(db, user.id, "auth", nowIso());
+      return sendJson(res, 200, { challenge: ch.challenge, timeout: 60000, userVerification: "preferred", allowCredentials: credentials.map(c => ({ id: c.id, type: "public-key" })) });
+    }
+    if (method === "POST" && path === "/v1/id/passkey/verify") {
+      const body = await readBody(req).catch(() => ({}));
+      const cred = body?.id ? db.prepare("SELECT * FROM vault_webauthn_credentials WHERE credential_id=?").get(body.id) : null;
+      if (!cred) return fail(res, 401, "passkey_failed");
+      const user = db.prepare("SELECT * FROM admin_users WHERE id=?").get(cred.user_id);
+      if (!user) return fail(res, 401, "passkey_failed");
+      try {
+        const origin = req.headers.origin || "https://control.tatovacesta.cz";
+        verifyWebAuthnAssertion(db, { userId: user.id, credential: body, origin, rpId: new URL(origin).hostname, nowIso: nowIso() });
+      } catch { return fail(res, 401, "passkey_failed", { message: "Přihlášení passkey se nezdařilo." }); }
+      const session = createSession(db, user.id, sessionTtlMs);
+      audit("admin_login_success", { detail: { email: user.email, method: "passkey" } });
+      return sendJson(res, 200, { ok: true, email: user.email, csrfToken: session.csrfToken }, null, { "set-cookie": [sessionCookie(session.token, { secure: cookieSecure, maxAgeSec: sessionTtlMs / 1000 })] });
+    }
+    if (method === "GET" && /^\/prihlaseni\/(sid|microsoft|google|github)$/.test(path)) {
+      const provider = path.split("/")[2];
+      const next = url.searchParams.get("next") || "/admin";
+      const target = provider === "sid" ? "https://sid.tatovacesta.cz/?next=" + encodeURIComponent(next)
+        : "/v1/id/oauth/" + provider + "/start?next=" + encodeURIComponent(next);
+      res.writeHead(302, { location: target }); return res.end();
     }
 
     if (method === "POST" && path === "/v1/admin/logout") {
@@ -18956,7 +19075,7 @@ document.getElementById("b").onclick=async()=>{
         "agent-volunteers", "agent-message-optins",
         "mailbox-permissions", "mailbox-automat",
         "tool-approval-rules", "invites",
-        "volunteer-registrations"]);
+        "volunteer-registrations", "cms-nasazeni"]);
       if (auth.projectScope !== "all" && !auth.fullAdmin &&
           !auth.deputyAdmin && !auth.hostAgent &&
           RIDICI_AREAS.has(seg[2])) {
@@ -21161,6 +21280,25 @@ document.getElementById("b").onclick=async()=>{
           canChange: auth.projectScope === "all",
           note: "Změna limitu jen neomezený admin člověk / Sofie podle bran, s auditem. Klára ani dobrovolník nikdy." });
       }
+      if (seg[2] === "cms-nasazeni") {
+        if (!auth.fullAdmin && auth.kind !== "session") return fail(res, 403, "project_access_denied");
+        if (method === "GET" && seg.length === 3)
+          return sendJson(res, 200, { ok: true, deployments: listDeployments(db) });
+        if (method === "GET" && seg[3] === "releases" && seg[4]) {
+          const st = releaseStatus(db, seg[4]);
+          return st ? sendJson(res, 200, { ok: true, release: st }) : fail(res, 404, "release_not_found");
+        }
+        const body = await readBody(req).catch(() => null);
+        if (!isPlainObject(body)) return fail(res, 400, "invalid_body");
+        if (method === "POST" && seg[3] === "deployments")
+          return sendJson(res, 200, upsertDeployment(db, body));
+        if (method === "POST" && seg[3] === "releases") {
+          const r = await propagateRelease(db, body, null);
+          audit("cms_release_propagate", { detail: { version: body.version, status: r.release?.status } });
+          return sendJson(res, 200, r);
+        }
+        return fail(res, 404, "not_found");
+      }
       if (seg[2] === "volunteer-registrations") {
         // Hlavní AI (Sofie, plný token) smí zakládat osoby
         // kolegů a jejich licence přes API (Jiří 22. 12. 2026
@@ -21170,6 +21308,16 @@ document.getElementById("b").onclick=async()=>{
           return fail(res, 403, "project_access_denied", {
             message: "Registrace a licence osob spravuje jen neomezený administrátor.",
           });
+        }
+        if (method === "GET" && seg.length === 4 &&
+            seg[3] === "questionnaire-catalog") {
+          const { VOLUNTEER_PROJECTS, VOLUNTEER_SKILLS,
+            VOLUNTEER_DAYS, VOLUNTEER_TIMES } =
+            await import("./control-volunteers.mjs");
+          return sendJson(res, 200, { ok: true,
+            projects: VOLUNTEER_PROJECTS,
+            skills: VOLUNTEER_SKILLS, days: VOLUNTEER_DAYS,
+            times: VOLUNTEER_TIMES });
         }
         if (method === "GET" && seg.length === 3) {
           const rows = db.prepare(
@@ -21205,12 +21353,14 @@ document.getElementById("b").onclick=async()=>{
           const ts = nowIso();
           const info = db.prepare(`INSERT INTO control_volunteers
             (kind, person_name, email, source, source_project,
-             source_ref, consent_at, status, created_at, updated_at)
-            VALUES (?, ?, ?, 'project', ?, ?, ?, 'pending', ?, ?)`,
+             source_ref, consent_at, status, questionnaire_json,
+             created_at, updated_at)
+            VALUES (?, ?, ?, 'project', ?, ?, ?, 'pending', ?, ?, ?)`,
           ).run(v.kind, v.personName, v.email, projectId,
             typeof body.sourceRef === "string"
               ? body.sourceRef.slice(0, 120) : null,
-            body.consent === true ? ts : null, ts, ts);
+            body.consent === true ? ts : null,
+            JSON.stringify(v.questionnaire), ts, ts);
           const row = db.prepare(
             "SELECT * FROM control_volunteers WHERE id = ?",
           ).get(Number(info.lastInsertRowid));
@@ -21221,36 +21371,51 @@ document.getElementById("b").onclick=async()=>{
             volunteer: controlVolunteerView(row) });
         }
         if (method === "POST" && seg.length === 5 &&
-            ["approve", "reject", "revoke-licence"].includes(seg[4])) {
+            ["approve", "reject", "revoke-licence",
+            "resend-decision-mail"].includes(seg[4])) {
           const row = db.prepare(
             "SELECT * FROM control_volunteers WHERE id = ?",
           ).get(Number(seg[3]));
           if (!row) return fail(res, 404, "unknown_volunteer");
+          if (seg[4] === "resend-decision-mail" &&
+              !["approved", "rejected"].includes(row.status)) {
+            return fail(res, 409, "decision_not_made", {
+              message: "Rozhodnutí zatím nepadlo, e-mail " +
+                "o rozhodnutí nelze znovu poslat." });
+          }
           const ts = nowIso();
           if (seg[4] === "approve") {
             const licenceType = body.licenceType === "team" ||
               row.kind === "team" ? "team" : "volunteer";
-            const projectIds = Array.isArray(body.projectIds)
-              ? body.projectIds.filter((id) => getProduct(id)) : [];
+            const suggested = questionnaireRbac(
+              JSON.parse(row.questionnaire_json || "null"));
+            const projectIds = Array.isArray(body.projectIds) &&
+              body.projectIds.length
+              ? body.projectIds.filter((id) => getProduct(id))
+              : suggested.projectIds.filter((id) => getProduct(id));
+            const rbacRole = ["dobrovolnik-cteni",
+              "dobrovolnik-podpora"].includes(body.rbacRole)
+              ? body.rbacRole : suggested.role;
             db.prepare(`UPDATE control_volunteers SET
               status = 'approved', licence_type = ?,
               licence_id = COALESCE(licence_id, ?),
               licence_status = 'active',
-              licence_projects_json = ?,
+              licence_projects_json = ?, rbac_role = ?,
               approved_by = ?, approved_at = ?, updated_at = ?
               WHERE id = ?`).run(licenceType,
               newPersonLicenceId(), JSON.stringify(projectIds),
+              rbacRole,
               auth.email ?? auth.actor ?? auth.kind, ts, ts, row.id);
             audit("volunteer_approved_licence_issued", { detail: {
               actor: auth.email ?? auth.actor ?? auth.kind, volunteerId: Number(row.id),
-              licenceType, projectIds } });
+              licenceType, projectIds, rbacRole } });
           } else if (seg[4] === "reject") {
             db.prepare(`UPDATE control_volunteers SET
               status = 'rejected', licence_status = 'revoked',
               updated_at = ? WHERE id = ?`).run(ts, row.id);
             audit("volunteer_rejected", { detail: {
               actor: auth.email ?? auth.actor ?? auth.kind, volunteerId: Number(row.id) } });
-          } else {
+          } else if (seg[4] === "revoke-licence") {
             // Odvolání licence zneplatní token a přístup všude.
             const revoked = db.prepare(`UPDATE agent_tokens
               SET revoked_at = ? WHERE revoked_at IS NULL
@@ -21262,9 +21427,56 @@ document.getElementById("b").onclick=async()=>{
               actor: auth.email ?? auth.actor ?? auth.kind, volunteerId: Number(row.id),
               revokedTokens: Number(revoked.changes ?? 0) } });
           }
+          // resend-decision-mail: jen znovu pošle e-mail
+          // o rozhodnutí, stav ani licenci nikdy nemění.
           const updated = db.prepare(
             "SELECT * FROM control_volunteers WHERE id = ?",
           ).get(row.id);
+          if (seg[4] === "approve" || seg[4] === "reject" ||
+              seg[4] === "resend-decision-mail") {
+            const approved = seg[4] === "approve" ||
+              (seg[4] === "resend-decision-mail" &&
+               updated.status === "approved");
+            const mail = await sendSystemMail(row.email,
+              approved
+                ? "SYNTHESIS | Control: vítáme vás mezi " +
+                  "dobrovolníky"
+                : "SYNTHESIS | Control: k vaší registraci " +
+                  "dobrovolníka",
+              approved
+                ? "Dobrý den, " + row.person_name + ",\n\nmáme " +
+                  "dobrou zprávu: vaše registrace dobrovolníka " +
+                  "v Synthesis byla schválena a máte aktivní " +
+                  "dobrovolnickou licenci. Vítejte mezi námi.\n\n" +
+                  "Co dál? Správce se vám ozve s konkrétními " +
+                  "kroky a přístupem. Začít můžete seznámením " +
+                  "s projekty a společným chatem, kde se " +
+                  "domlouváme." + "\n\nCo je Synthesis? Rodina projektů, které pomáhají " +
+                  "rodinám a dětem: Táta má právo (https://tatovacesta.cz), " +
+                  "Bezpečně se Samem (https://zachranar.tatovacesta.cz) " +
+                  "a další. Společný chat: https://chat.tatovacesta.cz. " +
+                  "Váš účet: https://sid.tatovacesta.cz. Administrace: " +
+                  "https://control.tatovacesta.cz.\n\nPravidla: pomáháme " +
+                  "lidsky a bezpečně, osobní údaje druhých nikam " +
+                  "neposíláme, u dětí vždy s dospělým. Podmínky: " +
+                  "https://tatovacesta.cz/podminky-pouziti, soukromí: " +
+                  "https://tatovacesta.cz/zasady-ochrany-osobnich-udaju. " +
+                  "Kontakt: sofie@tatovacesta.cz. Odhlášení ze spolupráce " +
+                  "stačí napsat na tento kontakt, licenci zrušíme.\n\n" +
+                  "Vaše dobrovolnická licence je aktivní a platí " +
+                  "pro projekty, které vám správce přidělí.\n\n" +
+                  "Děkujeme, že pomáháte.\nSynthesis"
+                : "Dobrý den, " + row.person_name + ",\n\n" +
+                  "děkujeme za zájem pomáhat v Synthesis. Vaši " +
+                  "registraci dobrovolníka jsme tentokrát " +
+                  "neschválili. Pokud si myslíte, že jde o omyl, " +
+                  "ozvěte se nám prosím.\n\nDěkujeme a přejeme " +
+                  "hezký den.\nSynthesis");
+            audit("volunteer_decision_mail", {
+              detail: { volunteerId: Number(row.id),
+                action: seg[4], sent: mail.sent,
+                reason: mail.reason ?? null } });
+          }
           return sendJson(res, 200, { ok: true,
             volunteer: controlVolunteerView(updated) });
         }

@@ -4,35 +4,43 @@
 // jako Lojza, mobilní mřížka, žádná dlouhá strana.
 // Data přes /v1/admin/cockpit, akce jen brána
 // Sofie/majitel na serveru, kolegové jen čtení.
+import { CONTROL_VERSION } from "./verze.mjs";
 export const COCKPIT_HTML = `<!DOCTYPE html>
 <html lang="cs"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
+<meta name="color-scheme" content="light dark">
+<script>(function(){try{var t=localStorage.getItem("synthesis-control-theme");if(t==="dark"||(t==="system"&&window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.setAttribute("data-theme","dark");}catch(e){}})();</script>
 <title>SYNTHESIS | Control – Cockpit</title>
 <style>
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#eef6ff;color:#172033}
+:root{color-scheme:light;--bg:#eef6ff;--surface:#fff;--text:#172033;--muted:#5b6577;--border:#dbe4f0;--btnborder:#b9cbe4;--inputborder:#cbd3e1;--accent:#1d4ed8}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0b0f16;--surface:#10151e;--text:#e6edf3;--muted:#9fb0c3;--border:#1e2836;--btnborder:#2a3648;--inputborder:#2a3648;--accent:#58a6ff}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--text)}
+.themebtn{background:var(--surface);color:var(--text);border:1px solid var(--btnborder)}
 main{max-width:760px;margin:0 auto;padding:16px}
 h1{font-size:28px;margin:8px 0 4px}h2{font-size:21px;margin:4px 0 10px}
-.muted{color:#5b6577}.card{background:#fff;border:1px solid #dbe4f0;border-radius:18px;padding:14px;margin:10px 0;overflow-wrap:anywhere}
+.muted{color:var(--muted)}.card{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:14px;margin:10px 0;overflow-wrap:anywhere}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:12px 0}
-.grid button{min-height:52px;border:1px solid #b9cbe4;border-radius:14px;background:#fff;color:#172033;font-size:15px;font-weight:600;padding:8px;cursor:pointer}
+.grid button{min-height:52px;border:1px solid var(--btnborder);border-radius:14px;background:var(--surface);color:var(--text);font-size:15px;font-weight:600;padding:8px;cursor:pointer}
 .grid button[aria-pressed="true"]{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
 label{display:block;font-weight:600;margin:12px 0 4px}
-input,select,textarea{width:100%;min-height:48px;border:1px solid #cbd3e1;border-radius:12px;padding:10px;font-size:16px;background:#fff}
+input,select,textarea{width:100%;min-height:48px;border:1px solid var(--inputborder);border-radius:12px;padding:10px;font-size:16px;background:var(--surface);color:var(--text)}
 .save{min-height:52px;width:100%;border:0;border-radius:14px;background:#1d4ed8;color:#fff;font-size:16px;font-weight:700;margin-top:16px;cursor:pointer}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0f172a;color:#e2e8f0;border-radius:12px;padding:12px;font-size:13px}
 .pill{display:inline-block;background:#eef2ff;border-radius:999px;padding:3px 10px;font-size:13px;margin:2px 4px 2px 0}
 .pill.ok{background:#dcfce7}.pill.warn{background:#fee2e2}
-a{color:#1d4ed8}.status{min-height:24px;margin:10px 0;font-weight:600}
+a{color:var(--accent)}.status{min-height:24px;margin:10px 0;font-weight:600}
 .back{display:inline-flex;align-items:center;min-height:44px}
 </style></head><body><main>
 <a class="back" href="/admin">← Administrace</a>
+<p><button type="button" class="themebtn" aria-pressed="false" style="min-height:48px;padding:10px 16px;border-radius:12px;cursor:pointer;font:inherit;font-weight:700">Tmavý vzhled</button></p>
+<script>(function(){var b=document.querySelector(".themebtn");function label(){var d=document.documentElement.getAttribute("data-theme")==="dark";b.textContent=d?"Světlý vzhled":"Tmavý vzhled";b.setAttribute("aria-pressed",d?"true":"false");}b.onclick=function(){var d=document.documentElement.getAttribute("data-theme")==="dark";if(d){document.documentElement.removeAttribute("data-theme");try{localStorage.setItem("synthesis-control-theme","light");}catch(e){}}else{document.documentElement.setAttribute("data-theme","dark");try{localStorage.setItem("synthesis-control-theme","dark");}catch(e){}}label();};label();})();</script>
 <h1>Cockpit — všechny funkce</h1>
 <p class="muted">Server tatovacesta přes naše API: přehled, metriky, logy, úložiště, sítě, účty, služby, kontejnery, terminál, aktualizace, diagnostika, soubory a SSH. Řídicí akce jen přes bránu Sofie s důvodem a auditem. Cockpit je práce projektu Cockpit, naše je napojení a vzhled.</p>
 <nav class="grid" id="sections" aria-label="Sekce Cockpitu"></nav>
 <div class="status" id="status" role="status">Načítám…</div>
 <section id="panel" aria-live="polite"></section>
-<p class="muted" style="text-align:center">control/cockpit · 1.22.153</p>
+<p class="muted" style="text-align:center">control/cockpit · ${CONTROL_VERSION}</p>
 </main>
 <script>
 var overview=null, active="prehled", cache={};

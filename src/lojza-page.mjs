@@ -5,6 +5,7 @@
 // formulář a uložení zvlášť. Mobilní, žádné dlouhé
 // stránky ani nekonečné vodorovné menu. Data i uložení
 // jen přes /v1/admin/lojza/nastaveni, práva drží server.
+import { CONTROL_VERSION } from "./verze.mjs";
 export const LOJZA_HTML = `<!DOCTYPE html>
 <html lang="cs"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -36,7 +37,7 @@ a{color:#1d4ed8}ul{padding-left:20px}li{margin:6px 0}
 <nav class="grid" id="sections" aria-label="Sekce nastavení Lojzy"></nav>
 <div class="status" id="status" role="status">Načítám nastavení…</div>
 <section id="panel" aria-live="polite"></section>
-<p class="muted" style="text-align:center">control/lojza · 1.22.153</p>
+<p class="muted" style="text-align:center">control/lojza · ${CONTROL_VERSION}</p>
 </main>
 <script>
 var data=null, active="prehled";

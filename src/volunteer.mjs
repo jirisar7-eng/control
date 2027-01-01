@@ -216,6 +216,54 @@ ${THEME_HEAD_SCRIPT}
 <script>
 "use strict";
 var base = location.pathname.replace(/\\/volunteer\\/?$/, "/");
+
+// Přihlášení nesmí viset donekonečna (1.21.1): po 10 s
+// se požadavek zruší a formulář se znovu povolí.
+function fetchSTimeoutem(url, opts) {
+  var ctrl = ("AbortController" in window) ? new AbortController() : null;
+  var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 20000) : null;
+  var o = {}; for (var k in opts) o[k] = opts[k];
+  if (ctrl) o.signal = ctrl.signal;
+  return fetch(url, o).then(function (r) {
+    if (timer) clearTimeout(timer); return r;
+  }, function (e) {
+    if (timer) clearTimeout(timer); throw e;
+  });
+}
+function jeTimeout(e) { return e && (e.name === "AbortError" || e.name === "TimeoutError"); }
+// Opakování přihlášení při přerušeném spojení (1.22.96,
+// nález Jiřího 29. 12. 2026: ERR_CONNECTION_ABORTED a
+// visící „Přihlašuji…“ při nasazení/restartu). Síťová
+// chyba, timeout i 502/503/504 se automaticky zopakují
+// až 2x s krátkou pauzou a českou průběžnou hláškou;
+// 401/429 se neopakují. Po vyčerpání pokusů chyba
+// propadne volajícímu, který znovu povolí tlačítko.
+function prihlaseniSOpakovanim(url, opts, msgEl) {
+  var pokus = 0;
+  function jeden() {
+    pokus++;
+    return fetchSTimeoutem(url, opts).then(function (r) {
+      if (r.status === 502 || r.status === 503 ||
+          r.status === 504) {
+        var e = new Error("spojeni_preruseno");
+        e.sitovaChyba = true; throw e;
+      }
+      return r;
+    }).catch(function (e) {
+      if (pokus >= 3) throw e;
+      if (msgEl) {
+        msgEl.className = "";
+        msgEl.textContent = "Spojení se přerušilo, " +
+          "zkouším znovu… (pokus " + (pokus + 1) + " ze 3)";
+      }
+      return new Promise(function (res) {
+        setTimeout(res, pokus * 800);
+      }).then(jeden);
+    });
+  }
+  return jeden();
+}
+
 var csrfToken = null;
 var me = null;
 var rooms = [];
@@ -1564,7 +1612,7 @@ document.getElementById("loginForm").addEventListener("submit", function (ev) {
   var btn = document.getElementById("loginBtn");
   var msg = document.getElementById("loginMsg");
   btn.disabled = true; msg.textContent = "Přihlašuji…"; msg.className = "";
-  fetch(base + "v1/volunteer/login", {
+  prihlaseniSOpakovanim(base + "v1/volunteer/login", {
     method: "POST",
     headers: { "content-type": "application/json" },
     credentials: "same-origin",
@@ -1573,7 +1621,7 @@ document.getElementById("loginForm").addEventListener("submit", function (ev) {
       email: document.getElementById("email").value,
       password: document.getElementById("password").value
     })
-  }).then(function (r) {
+  }, msg).then(function (r) {
     return r.json().catch(function () { return { ok: false }; }).then(function (data) {
       btn.disabled = false;
       if (r.ok && data.ok) {
@@ -1586,10 +1634,12 @@ document.getElementById("loginForm").addEventListener("submit", function (ev) {
         ? "Příliš mnoho pokusů o přihlášení. Zkuste to prosím později."
         : (data.message || data.error || "Přihlášení se nezdařilo.");
     });
-  }).catch(function () {
+  }).catch(function (e) {
     btn.disabled = false;
     msg.className = "err";
-    msg.textContent = "Přihlášení se nezdařilo. Zkontrolujte připojení a zkuste to znovu.";
+    msg.textContent = jeTimeout(e)
+      ? "Přihlášení trvá příliš dlouho a bylo zrušeno. Zkuste to prosím znovu."
+      : "Přihlášení se nezdařilo. Zkontrolujte připojení a zkuste to znovu.";
   });
 });
 document.getElementById("logout").addEventListener("click", function () {
@@ -1601,6 +1651,6 @@ document.getElementById("refresh").addEventListener("click", loadSession);
 loadSession();
 </script>
 ${THEME_TOGGLE_SCRIPT}
-</body>
+<p style="text-align:center;opacity:.45;font-size:12px;margin:26px 0 0">projekt/pracovni-plocha-dobrovolnika</p></body>
 </html>
 `;

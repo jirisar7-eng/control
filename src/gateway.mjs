@@ -21,6 +21,7 @@
 // discovery dokument ani manifest samy nic nepovolují.
 
 import { guardrails } from "./capabilities.mjs";
+import { descriptionFreshness } from "./project-directory.mjs";
 
 export const GATEWAY_STAGE = {
   id: "etapa-2",
@@ -101,13 +102,19 @@ export const GATEWAY_CANNOT = [
 // ani nepotvrzují — proto se uvádějí odděleně.
 export const GATEWAY_SERVICE_REGISTRY = [
   { id: "web", name: "Web tatovacesta.cz",
-    source: "živá kontrola statusu" },
+    source: "vlastní veřejná kontrola statusu " +
+      "(/check/web); verze se nikdy nepřebírá " +
+      "z backendu Sama" },
   { id: "app", name: "Aplikace Bezpečně se Samem",
-    source: "živá kontrola statusu" },
+    source: "vlastní veřejná kontrola statusu " +
+      "(/check/app); verze webu aplikace se " +
+      "nepřebírá z verze backendu Sama" },
   { id: "api", name: "Backend Bezpečně se Samem",
-    source: "živá kontrola statusu" },
+    source: "interní kontrola backendu Sama " +
+      "(/api/version), záloha veřejná kontrola statusu" },
   { id: "apk", name: "APK ke stažení",
-    source: "živá kontrola statusu" },
+    source: "interní kontrola backendu Sama " +
+      "(apkVersion), záloha veřejná kontrola statusu" },
   { id: "control", name: "Synthesis Control",
     source: "tahle služba (verze z odpovědi)" },
   { id: "mail", name: "Pošta mail.tatovacesta.cz",
@@ -160,14 +167,14 @@ export function gatewayDirectoryView(entry, product, allowedUrl) {
   const url = allowedUrl(entry.url) ? entry.url : null;
   return {
     slug: entry.slug,
-    visibility: entry.visibility === "public"
-      ? "public" : "hidden",
+    visibility: ["public", "paused"].includes(entry.visibility)
+      ? entry.visibility : "hidden",
     skupina: entry.skupina ?? null,
     badge: entry.badge ?? "",
-    url,
-    healthUrl: allowedUrl(entry.healthUrl)
+    url: entry.visibility === "paused" ? null : url,
+    healthUrl: entry.visibility !== "paused" && allowedUrl(entry.healthUrl)
       ? entry.healthUrl : null,
-    versionUrl: allowedUrl(entry.versionUrl)
+    versionUrl: entry.visibility !== "paused" && allowedUrl(entry.versionUrl)
       ? entry.versionUrl : null,
     note: product?.status === "prepared"
       ? "Připravujeme: karta může být viditelná jen " +
@@ -177,7 +184,10 @@ export function gatewayDirectoryView(entry, product, allowedUrl) {
         : entry.visibility === "public"
           ? "Karta je veřejná; viditelnost sama projekt " +
             "neaktivuje."
-          : "Karta je skrytá, veřejně se neukazuje.",
+          : entry.visibility === "paused"
+            ? "Projekt je pozastavený: veřejně šedě a " +
+              "neklikací, jen varování, že není dostupný."
+            : "Karta je skrytá, veřejně se neukazuje.",
   };
 }
 
@@ -186,6 +196,10 @@ export function gatewayProjectSummary(product, manifest, directory) {
     productId: product.productId,
     name: product.name,
     description: product.description ?? "",
+    ...descriptionFreshness(product.updatedAt ?? null, {
+      description: product.description ?? "",
+      productStatus: product.status,
+    }),
     status: product.status,
     // Veřejně aktivní je jen active; prepared/hidden se
     // nikdy netváří jako spuštěný projekt.
@@ -220,12 +234,12 @@ export function gatewayProjectSummary(product, manifest, directory) {
 // přístupu, žádná jména cizích projektů.
 export function gatewayRegistrySummary(summaries) {
   const byStatus = { active: 0, prepared: 0, archived: 0 };
-  const byVisibility = { public: 0, hidden: 0 };
+  const byVisibility = { public: 0, paused: 0, hidden: 0 };
   const operations = {};
   for (const s of summaries) {
     if (byStatus[s.status] !== undefined) byStatus[s.status] += 1;
-    const vis = s.directory?.visibility === "public"
-      ? "public" : "hidden";
+    const vis = ["public", "paused"].includes(
+      s.directory?.visibility) ? s.directory.visibility : "hidden";
     byVisibility[vis] += 1;
     for (const [state, count] of
         Object.entries(s.capabilities?.operations ?? {})) {

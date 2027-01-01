@@ -38,6 +38,7 @@ export const SCRYPT_PARAMS = Object.freeze({
 
 export const SESSION_COOKIE = "control_session";
 export const VOLUNTEER_SESSION_COOKIE = "control_volunteer_session";
+export const SID_SESSION_COOKIE = "synthesis_sid_session";
 export const DEFAULT_SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 h absolutně
 export const MIN_PASSWORD_LENGTH = 12;
 export const MAX_PASSWORD_LENGTH = 256;
@@ -90,6 +91,19 @@ export const DUMMY_PASSWORD_HASH = [
 
 export async function verifyPassword(password, stored) {
   try {
+    // Legacy hash Sama (saltHex:hashHex, scrypt N=16384, sůl
+    // jako UTF-8 hex řetězec): migrované účty rodičů a
+    // dobrovolníků se musí přihlásit původním heslem, po
+    // úspěchu volající hash přepíše do formátu Controlu.
+    const legacy = /^([0-9a-f]{32}):([0-9a-f]{128})$/
+      .exec(String(stored ?? ""));
+    if (legacy) {
+      const expected = Buffer.from(legacy[2], "hex");
+      const actual = await scryptAsync(String(password),
+        Buffer.from(legacy[1], "utf8"), expected.length,
+        { N: 16384, r: 8, p: 1, maxmem: 128 * 1024 * 1024 });
+      return timingSafeEqual(actual, expected);
+    }
     const parts = String(stored ?? "").split("$");
     if (parts.length !== 6 || parts[0] !== "scrypt") return false;
     const N = Number(parts[1]);
@@ -137,7 +151,8 @@ export function ensureAdminAuthTables(db) {
       user_id INTEGER NOT NULL REFERENCES admin_users(id) ON DELETE CASCADE,
       created_at TEXT NOT NULL,
       expires_at TEXT NOT NULL,
-      last_seen_at TEXT NOT NULL
+      last_seen_at TEXT NOT NULL,
+      bound_agent_token_id INTEGER
     );
     CREATE INDEX IF NOT EXISTS idx_admin_sessions_user
       ON admin_sessions(user_id);
@@ -155,6 +170,17 @@ export function ensureAdminAuthTables(db) {
   `);
   const cols = db.prepare("PRAGMA table_info(admin_users)")
     .all().map((r) => r.name);
+  // P2-2 (1.22.119): browser session vydana jednorazovym
+  // odkazem/pairingem je vazana na agentni token kolegy.
+  // Revokace (nebo expirace) vazebneho tokenu session
+  // zneplatni fail-closed v getSession; session z hesla
+  // majitele vazbu nema (NULL) a chova se jako driv.
+  const sessCols = db.prepare("PRAGMA table_info(admin_sessions)")
+    .all().map((r) => r.name);
+  if (!sessCols.includes("bound_agent_token_id")) {
+    db.exec("ALTER TABLE admin_sessions " +
+      "ADD COLUMN bound_agent_token_id INTEGER");
+  }
   if (!cols.includes("person_name")) {
     // Skutečné jméno z registrace (Jiří 22. 12. 2026 13:04):
     // neveřejné, vidí ho jen neomezený správce.
@@ -262,15 +288,74 @@ export function csrfTokenValid(sessionToken, presented, context = "admin") {
   return timingSafeEqual(actual, expected);
 }
 
-export function createSession(db, userId, ttlMs = DEFAULT_SESSION_TTL_MS) {
+// Davka B 1.22.121 navrh: vazebny token musi byt aktivni
+// agentni token tehoz uctu (subject_email, jinak schranka
+// tokenu). Revokace, expirace, poskozena expirace,
+// prepsani vazby na jiny ucet i jiny subject_type session
+// zneplatni fail-closed. Vraci radek tokenu, nebo null.
+export function boundAgentTokenActive(db, tokenId, email) {
+  if (!Number.isInteger(Number(tokenId)) || Number(tokenId) <= 0) {
+    return null;
+  }
+  let bound = null;
+  try {
+    bound = db.prepare(
+      "SELECT * FROM agent_tokens WHERE id = ?",
+    ).get(Number(tokenId));
+  } catch { return null; }
+  if (!bound || bound.revoked_at) return null;
+  const exp = Date.parse(bound.expires_at);
+  if (!Number.isFinite(exp) || exp <= Date.now()) return null;
+  if (bound.subject_type != null &&
+      bound.subject_type !== "agent") return null;
+  const want = normalizeEmail(email ?? "");
+  if (want) {
+    let boundEmail = normalizeEmail(bound.subject_email ?? "");
+    if (!boundEmail) {
+      try {
+        const box = db.prepare(
+          "SELECT email FROM agent_mailboxes WHERE token_id = ?",
+        ).get(Number(tokenId));
+        boundEmail = normalizeEmail(box?.email ?? "");
+      } catch { boundEmail = ""; }
+    }
+    if (boundEmail !== want) return null;
+  }
+  return bound;
+}
+
+export function deleteSessionsBoundToToken(db, tokenId) {
+  ensureAdminAuthTables(db);
+  const res = db.prepare(
+    "DELETE FROM admin_sessions WHERE bound_agent_token_id = ?",
+  ).run(Number(tokenId));
+  return Number(res.changes ?? 0);
+}
+
+export function createSession(db, userId, ttlMs = DEFAULT_SESSION_TTL_MS,
+  { boundAgentTokenId = null } = {}) {
+  ensureAdminAuthTables(db);
   const token = b64url(randomBytes(32));
   const now = Date.now();
   const createdAt = new Date(now).toISOString();
-  const expiresAt = new Date(now + ttlMs).toISOString();
+  // Vazana session nikdy neprezije vazebny token ani
+  // v inzerovanem expiresAt/cookie Max-Age.
+  let expiresMs = now + ttlMs;
+  if (Number.isInteger(boundAgentTokenId) &&
+      boundAgentTokenId > 0) {
+    const bound = boundAgentTokenActive(db, boundAgentTokenId, null);
+    expiresMs = bound
+      ? Math.min(expiresMs, Date.parse(bound.expires_at))
+      : now;
+  }
+  const expiresAt = new Date(expiresMs).toISOString();
   db.prepare(
-    `INSERT INTO admin_sessions (token_hash, user_id, created_at, expires_at, last_seen_at)
-     VALUES (?, ?, ?, ?, ?)`,
-  ).run(sessionTokenHash(token), userId, createdAt, expiresAt, createdAt);
+    `INSERT INTO admin_sessions (token_hash, user_id, created_at, expires_at, last_seen_at, bound_agent_token_id)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(sessionTokenHash(token), userId, createdAt, expiresAt,
+    createdAt,
+    Number.isInteger(boundAgentTokenId) && boundAgentTokenId > 0
+      ? boundAgentTokenId : null);
   return { token, csrfToken: csrfTokenForSession(token), expiresAt };
 }
 
@@ -283,15 +368,30 @@ export function getSession(db, token) {
   const row = db
     .prepare(
       `SELECT s.token_hash, s.user_id, s.created_at, s.expires_at, s.last_seen_at,
-              u.email
+              s.bound_agent_token_id, u.email
        FROM admin_sessions s JOIN admin_users u ON u.id = s.user_id
        WHERE s.token_hash = ?`,
     )
     .get(tokenHash);
   if (!row) return null;
-  if (Date.parse(row.expires_at) <= Date.now()) {
+  const sessExp = Date.parse(row.expires_at);
+  if (!Number.isFinite(sessExp) || sessExp <= Date.now()) {
     db.prepare("DELETE FROM admin_sessions WHERE token_hash = ?").run(tokenHash);
     return null;
+  }
+  // P2-2 fail-closed: vazebny agentni token revokovany,
+  // expirovany nebo neexistujici = session neplati a
+  // maze se. Kompromitace tokenu tak nezije dal v
+  // odvozene browser session az do jejiho TTL.
+  if (row.bound_agent_token_id != null) {
+    const bound = boundAgentTokenActive(
+      db, row.bound_agent_token_id, row.email);
+    if (!bound) {
+      db.prepare(
+        "DELETE FROM admin_sessions WHERE token_hash = ?",
+      ).run(tokenHash);
+      return null;
+    }
   }
   // last_seen jen občas, ať čtení zbytečně nezapisuje do DB.
   if (Date.now() - Date.parse(row.last_seen_at) > 60_000) {
@@ -305,6 +405,7 @@ export function getSession(db, token) {
       tokenHash: row.token_hash,
       createdAt: row.created_at,
       expiresAt: row.expires_at,
+      boundAgentTokenId: row.bound_agent_token_id ?? null,
     },
   };
 }
@@ -335,7 +436,7 @@ export function ensureVolunteerSessionTables(db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS volunteer_sessions (
       token_hash TEXT PRIMARY KEY,
-      sam_user_id INTEGER NOT NULL,
+      sam_user_id INTEGER,
       email TEXT NOT NULL,
       created_at TEXT NOT NULL,
       expires_at TEXT NOT NULL,
@@ -344,6 +445,23 @@ export function ensureVolunteerSessionTables(db) {
     CREATE INDEX IF NOT EXISTS idx_volunteer_sessions_expires
       ON volunteer_sessions(expires_at);
   `);
+  // SiD přihlášení dobrovolníka (1.20.82) nemá Sam ID:
+  // starou tabulku s NOT NULL přestav, session zachovej.
+  const sql = db.prepare(
+    "SELECT sql FROM sqlite_master WHERE type='table' AND name='volunteer_sessions'",
+  ).get()?.sql ?? "";
+  if (sql.includes("sam_user_id INTEGER NOT NULL")) {
+    db.exec(`
+      CREATE TABLE volunteer_sessions_new (
+        token_hash TEXT PRIMARY KEY, sam_user_id INTEGER,
+        email TEXT NOT NULL, created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL, last_seen_at TEXT NOT NULL);
+      INSERT INTO volunteer_sessions_new SELECT * FROM volunteer_sessions;
+      DROP TABLE volunteer_sessions;
+      ALTER TABLE volunteer_sessions_new RENAME TO volunteer_sessions;
+      CREATE INDEX IF NOT EXISTS idx_volunteer_sessions_expires
+        ON volunteer_sessions(expires_at);`);
+  }
 }
 
 export function createVolunteerSession(db, samUserId, email, ttlMs = DEFAULT_SESSION_TTL_MS) {
@@ -461,4 +579,22 @@ export function sessionCookie(token, { secure = true, maxAgeSec } = {}) {
 
 export function clearSessionCookie({ secure = true } = {}) {
   return sessionCookie("", { secure, maxAgeSec: 0 });
+}
+export function clearSidSessionCookie({ secure = true } = {}) {
+  return sidSessionCookie("", { secure, maxAgeSec: 0 });
+}
+
+// SiD cookie pro webový chat (Jiří 28. 12. 2026 11:20):
+// rodič/uživatel nemá admin účet, do chatu vstupuje
+// SiD session cookie, práva dál jen podle RBAC role.
+export function sidSessionCookie(token, { secure = true, maxAgeSec } = {}) {
+  const parts = [
+    `${SID_SESSION_COOKIE}=${encodeURIComponent(token)}`,
+    "Path=/", "HttpOnly", "SameSite=Strict",
+  ];
+  if (secure) parts.push("Secure");
+  if (Number.isFinite(maxAgeSec)) {
+    parts.push(`Max-Age=${Math.max(0, Math.trunc(maxAgeSec))}`);
+  }
+  return parts.join("; ");
 }

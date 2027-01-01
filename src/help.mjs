@@ -512,6 +512,11 @@ export const HELP_TOPICS = [
 ];
 
 export const CHANGELOG = [
+  { version: "1.22.184", date: "31. 12. 2026", items: [
+    "Systémové e-maily Synthesis v grafice: odesílatel SYNTHESIS | projekt – systém, světlá šablona podle brandu s patičkou a odkazy, lidské texty s oslovením jménem a podpisem Synthesis (registrace a schválení dobrovolníka, ověření e-mailu a obnova hesla SiD)."] },
+  { version: "1.22.163", date: "31. 12. 2026", items: [
+    "Registrace dobrovolníka: e-mailové potvrzení přijetí i rozhodnutí správce, přepínač rozložení a spodní lišta jen po přihlášení, tlačítka přepínače už nejsou obří."] },
+  { version: "1.22.162", date: "31. 12. 2026", items: ["RBAC a Lojza opravy."] },
   { version: "1.22.161", date: "31. 12. 2026", items: [
     "Stránka připojení Muse (/muse) v novém vzhledu Synthesis podle šablony: světlý výchozí režim, tmavý přepínač pamatující volbu, levý sloupec na desktopu, na mobilu karty a oprávnění jako karty místo široké tabulky, cíle aspoň 44 px. Všechny texty přepsané profesionální češtinou a opravený zavádějící rozsah: Muse přes konektor pracuje napříč projekty Synthesis, vždy jen podle schválení a RBAC role, ne jen v projektu Bezpečně se Samem. Stejná oprava v manifestu connector.json a popisech oprávnění."] },
   { version: "1.22.160", date: "31. 12. 2026", items: [

@@ -3,11 +3,13 @@
 // i endpointy, žádné duplicity ani ořezávání funkcí.
 // Přepnutí podle šířky i ručně (uložené v prohlížeči).
 export const ROZLOZENI_CSS = `
-.rozlozeni-prepinac{position:fixed;right:10px;bottom:10px;z-index:9999;
- display:flex;gap:2px;background:rgba(16,21,30,.94);border:1px solid #2a3648;
- border-radius:99px;padding:3px;box-shadow:0 8px 28px rgba(0,0,0,.4)}
-.rozlozeni-prepinac button{min-height:44px;min-width:44px;border:0;
- border-radius:99px;background:transparent;color:#8b98a9;
+.rozlozeni-prepinac{display:flex;flex-wrap:wrap;gap:2px;align-items:center;
+ background:var(--surface,#fff);border:1px solid var(--border,#d0d5dd);
+ border-radius:12px;padding:6px;margin:16px auto;max-width:920px}
+.rozlozeni-prepinac .rozlozeni-popis{font:600 13px system-ui,sans-serif;
+ color:var(--muted,#667085);padding:0 8px}
+.rozlozeni-prepinac button{width:auto!important;min-height:44px;min-width:44px;margin:0!important;border:0;
+ border-radius:99px;background:transparent;color:var(--muted,#667085);
  font:600 12px system-ui,sans-serif;padding:4px 10px;cursor:pointer}
 .rozlozeni-prepinac button[aria-pressed="true"]{background:#1f6feb;color:#fff}
 .rozlozeni-dolni{display:none}
@@ -21,12 +23,11 @@ html[data-rozlozeni="mobil"] .sidgrid,html[data-rozlozeni="mobil"] .sidfunctions
 html[data-rozlozeni="mobil"] table{display:block;overflow-x:auto}
 html[data-rozlozeni="mobil"] .rozlozeni-dolni{display:grid;
  grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;
- z-index:9998;background:rgba(10,14,21,.97);border-top:1px solid #2a3648;
+ z-index:9998;background:var(--surface,#fff);border-top:1px solid var(--border,#d0d5dd);
  padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
 html[data-rozlozeni="mobil"] .rozlozeni-dolni a{display:grid;justify-items:center;
- align-content:center;min-height:56px;color:#c3cedb;text-decoration:none;
+ align-content:center;min-height:56px;color:var(--text,#101828);text-decoration:none;
  font:600 12px system-ui,sans-serif;border-radius:10px}
-html[data-rozlozeni="mobil"] .rozlozeni-prepinac{bottom:76px}
 html[data-rozlozeni="tablet"] .shell{grid-template-columns:180px minmax(0,1fr)}
 html[data-rozlozeni="tablet"] .main{padding:0 16px 32px}
 html[data-rozlozeni="tablet"] .grid,html[data-rozlozeni="tablet"] .cards{
@@ -38,6 +39,8 @@ html[data-rozlozeni="desktop"] .sidebar{display:flex}
 `;
 export const ROZLOZENI_JS = `
 (function(){try{
+ if(document.getElementById("loginForm")||document.querySelector(".loginWrap"))return;
+ if(!document.querySelector(".shell,.main"))return;
  var k="synthesis-rozlozeni",v=localStorage.getItem(k)||"auto";
  function auto(){return innerWidth<=760?"mobil":innerWidth<=1100?"tablet":"desktop"}
  function pouzij(){var r=v==="auto"?auto():v;
@@ -46,6 +49,8 @@ export const ROZLOZENI_JS = `
    b.setAttribute("aria-pressed",b.dataset.r===v?"true":"false")})}
  var d=document.createElement("nav");d.className="rozlozeni-prepinac";
  d.setAttribute("aria-label","Rozložení: mobil, tablet, desktop");
+ var popis=document.createElement("span");popis.className="rozlozeni-popis";
+ popis.textContent="Rozložení (Více / nastavení):";d.appendChild(popis);
  [["auto","Auto"],["mobil","Mobil"],["tablet","Tablet"],["desktop","Desktop"]]
  .forEach(function(x){var b=document.createElement("button");b.type="button";
   b.dataset.r=x[0];b.textContent=x[1];
@@ -57,7 +62,9 @@ export const ROZLOZENI_JS = `
   ["Schránka","/admin#schranka"],["Více","/admin#vice"]]
  .forEach(function(x){var a=document.createElement("a");
   a.href=x[1];a.textContent=x[0];n.appendChild(a)});
- document.body.appendChild(n);document.body.appendChild(d);
+ document.body.appendChild(n);
+ var cil=document.querySelector(".main")||document.querySelector(".shell")||document.body;
+ cil.appendChild(d);
  addEventListener("resize",pouzij);pouzij();
 }catch(e){}})();
 `;

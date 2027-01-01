@@ -174,7 +174,12 @@ export function volunteerListIneligibilityReasons(user) {
   return reasons;
 }
 
-export function volunteerMatchesQuery(user, normalizedQuery) {
+export function volunteerMatchesQuery(user, normalizedQuery,
+    rawQuery = null) {
+  // Search guard: neprázdný dotaz po normalizaci prázdný
+  // nesmí vrátit nefiltrovaný seznam.
+  if (rawQuery != null && String(rawQuery).trim() !== "" &&
+      !normalizedQuery) return false;
   if (!normalizedQuery) return true;
   const haystack = normalizeSearchText([
     volunteerDisplayName(user) ?? "",

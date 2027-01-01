@@ -13,7 +13,7 @@
 // Žádná tajemství ani osobní data v datech fronty.
 
 export const QUEUE_STATUSES = ["ceka", "bezi", "hotovo", "blokovano", "zastaveno"];
-export const QUEUE_EXECUTORS = ["Sofie", "Kontrolor Karel", "Blesk Bára", "Jiří"];
+export const QUEUE_EXECUTORS = ["Sofie", "Klára", "Tomáš", "Nela", "Kontrolor Karel", "Blesk Bára", "Jiří", "Lojza"];
 export const QUEUE_AUTHORS = ["Jiří", "Sofie"];
 export const QUEUE_SOURCES = ["checklist", "notion", "fronta"];
 
@@ -132,6 +132,12 @@ export function queueItemView(row, now = Date.now()) {
     estimateUpdatedAt: row.estimate_updated_at,
     remainingMinutes, estimateState,
     detail: row.detail, gate: row.gate,
+    waitingOn: row.gate ? "brana"
+      : row.status === "bezi" ? "aktivni"
+      : row.status === "blokovano" ? "brana" : "prevzeti",
+    gateOwner: row.gate ? "sofie" : null,
+    blockedReason: row.gate || row.stopped_reason || null,
+    dueAt: row.due_at ?? null,
     stoppedReason: row.stopped_reason, stoppedBy: row.stopped_by,
     doneAt: row.done_at, evidence: row.evidence, source: row.source,
     sourceUrl: row.source_url, sourceRef: row.source_ref,
@@ -207,17 +213,51 @@ export function queueMeta(db) {
     "SELECT value FROM task_queue_meta WHERE key = 'last_push_at'",
   ).get();
   const items = listQueue(db);
+  const fabricated = new Set(["checklist",
+    "doložený výsledek", "hotovo", "uzavřeno"]);
+  const realEvidence = (i) => {
+    const ev = String(i.evidence ?? "").trim();
+    return Boolean(ev) &&
+      !fabricated.has(ev.toLowerCase()) &&
+      !/^uzavřeno ve vlákně/i.test(ev);
+  };
   return {
     lastPushAt: row?.value ?? null,
+    // Rozsah summary je pravdivě jen checklist
+    // (task_queue); kanonický počet úkolů celého
+    // registru přidává server jako
+    // canonicalTaskCounts z unified_tasks. Dřív se
+    // checklistových 944 a schránkových 1426
+    // porovnávalo jako tentýž celek (položky 3/45).
+    summaryScope: "jen checklist (task_queue), " +
+      "ne celý registr úkolů; kanonický počet je " +
+      "canonicalTaskCounts z unified_tasks",
+    summarySource: "task_queue",
     summary: {
+      total: items.length,
+      open: items.filter((i) => i.status !== "hotovo").length,
       bezi: items.filter((i) => i.status === "bezi").length,
       ceka: items.filter((i) => i.status === "ceka").length,
       blokovano: items.filter((i) => i.status === "blokovano").length,
       zastaveno: items.filter((i) => i.status === "zastaveno").length,
       hotovo: items.filter((i) => i.status === "hotovo").length,
-      cekaNaJiriho: items.filter((i) => i.gate).length,
-      vykonatHned: items.filter(
+      hotovoSEvidenci: items.filter((i) =>
+        i.status === "hotovo" && realEvidence(i)).length,
+      hotovoBezEvidence: items.filter((i) =>
+        i.status === "hotovo" && !realEvidence(i)).length,
+      // Brána u hotové položky už na nikoho nečeká;
+      // dřív se počítala i po dokončení.
+      cekaNaJiriho: items.filter((i) =>
+        i.gate && i.status !== "hotovo").length,
+      // Aktivní execute-now (1.22.0): čekající i převzaté
+      // Sofií — dřív summary hlásilo 0 při 2 převzatých.
+      vykonatHned: items.filter((i) =>
+        ["ceka", "prevzata"].includes(i.executeNow?.status))
+        .length,
+      vykonatHnedCeka: items.filter(
         (i) => i.executeNow?.status === "ceka").length,
+      vykonatHnedPrevzata: items.filter(
+        (i) => i.executeNow?.status === "prevzata").length,
     },
     items,
   };
@@ -278,8 +318,8 @@ export const FRONTA_HTML = `<!doctype html>
 <style>
 :root{color-scheme:light dark}
 *{box-sizing:border-box}html,body{width:100%;overflow-x:hidden}body{margin:0;font-family:system-ui,sans-serif;
-background:#f4f6f5;color:#14201a}
-header{background:#0d3b2e;color:#fff;padding:14px 16px;position:sticky;top:0}
+background:linear-gradient(165deg,#eef6ff,#f4fbfa 55%,#e8f6f3);color:#10233f}
+header{background:linear-gradient(90deg,#064bb5,#008fd6 55%,#00b8a9);color:#fff;border-radius:0 0 22px 22px;padding:14px 16px;position:sticky;top:0}
 header h1{font-size:20px;margin:0}header p{margin:4px 0 0;opacity:.85;font-size:14px}
 main{width:100%;max-width:900px;margin:0 auto;padding:14px}
 .summary{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
@@ -287,9 +327,9 @@ main{width:100%;max-width:900px;margin:0 auto;padding:14px}
 padding:8px 14px;font-weight:600}
 .chip.gate{border-color:#c2410c;color:#c2410c}
 .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-select,input,textarea{font:inherit;padding:10px;max-width:100%;min-width:0;border:1px solid #b9c6be;
+select,input,textarea{font:inherit;padding:10px;min-height:44px;max-width:100%;min-width:0;border:1px solid #b9c6be;
 border-radius:10px;background:#fff;color:inherit}
-.card{background:#fff;border:1px solid #d7dfda;border-radius:14px;
+.card{background:#fff;border:1px solid #d7e5f2;border-radius:20px;
 padding:14px;margin-bottom:10px;overflow-wrap:anywhere}
 .card.bezi{border-left:6px solid #0d7a55}.card.blokovano{border-left:6px solid #c2410c}
 .card.hotovo{opacity:.65}.card.zastaveno{border-left:6px solid #6b7280}
@@ -300,8 +340,8 @@ background:#e6efe9}.badge.gate{background:#fde8dd;color:#9a3412}
 .badge.now{background:#c2410c;color:#fff}.badge.taken{background:#0d7a55;color:#fff}
 button.now{background:#c2410c;border-color:#c2410c}
 .meta{color:#4b5a52;font-size:14px;margin-top:6px;line-height:1.5;overflow-wrap:anywhere}
-button{font:inherit;padding:10px 14px;border-radius:10px;border:1px solid #0d3b2e;
-background:#0d7a55;color:#fff;font-weight:700;min-height:44px}
+button{font:inherit;padding:10px 16px;border-radius:999px;border:0;
+background:linear-gradient(90deg,#064bb5,#00a6c8);color:#fff;font-weight:700;min-height:44px}
 button.ghost{background:#fff;color:#0d3b2e}
 a{color:#0d7a55;font-weight:600}
 form.new{background:#fff;border:1px solid #d7dfda;border-radius:14px;
@@ -326,7 +366,7 @@ padding:14px;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-bot
 <input name="project" maxlength="120" placeholder="Projekt">
 <textarea name="detail" maxlength="1000" placeholder="Detail (volitelně)"></textarea>
 <div class="row">
-<select name="executor"><option>Sofie</option><option>Kontrolor Karel</option>
+<select name="executor"><option>Sofie</option><option>Klára</option><option>Tomáš</option><option>Nela</option><option>Kontrolor Karel</option>
 <option>Blesk Bára</option><option>Jiří</option></select>
 <input name="priority" type="number" min="1" max="9999" value="100"
  aria-label="Priorita (nižší = dřív)" style="width:110px">
@@ -334,7 +374,7 @@ padding:14px;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-bot
 <p class="meta">Úkol se uloží s autorem Jiří a Sofie ho uvidí přes API
 i v checklistu a Notionu při další synchronizaci.</p></form>
 <div id="list"></div>
-</main>
+<p style="text-align:center;opacity:.45;font-size:12px;margin:26px 0 0">globalni/fronta-ukolu</p></main>
 <script>
 var csrf=null, data=null;
 var STATUS={ceka:"Čeká ve frontě",bezi:"Běží",hotovo:"Hotovo",blokovano:"Blokováno",zastaveno:"Zastavené"};
@@ -357,6 +397,7 @@ async function api(path,opts){
  var r=await fetch(path,opts);
  if(r.status===401){location.href="/admin";throw new Error("unauthorized")}
  var d=await r.json();if(!r.ok)throw new Error(d.error||r.status);return d}
+var renderLimit=50;
 async function load(){
  var s=await api("/v1/admin/session");csrf=s.csrfToken||csrf;
  data=await api("/v1/admin/queue");render()}
@@ -382,7 +423,10 @@ function render(){
   execs.map(function(p){return'<option>'+esc(p)+'</option>'}).join("");
  var items=data.items.filter(function(i){
   return(!fp.value||i.project===fp.value)&&(!fe.value||i.executor===fe.value)});
- document.getElementById("list").innerHTML=items.map(function(i){
+ var shown=items.slice(0,renderLimit);
+ document.getElementById("list").innerHTML=(items.length>shown.length?
+  '<p class="meta" role="status">Zobrazeno '+shown.length+' z '+items.length+' úkolů (limit vykreslení, filtry zužují seznam).</p>':"")+
+  shown.map(function(i){
   return '<article class="card '+i.status+'"><div class="row">'+
   '<span class="title">'+esc(i.title)+'</span>'+
   '<span class="badge">'+STATUS[i.status]+'</span>'+
@@ -406,7 +450,11 @@ function render(){
   (i.status!=="hotovo"&&!(i.executeNow&&(i.executeNow.status==="ceka"||i.executeNow.status==="prevzata"))?'<button class="now" data-now="1" data-id="'+esc(i.id)+'">Vykonat hned</button>':"")+
   '<button class="ghost" data-move="-1" data-id="'+esc(i.id)+'">↑ Dřív</button>'+
   '<button class="ghost" data-move="1" data-id="'+esc(i.id)+'">↓ Později</button>'+
-  "</div></article>"}).join("")||"<p>Fronta je prázdná.</p>"}
+  "</div></article>"}).join("")+
+  (items.length>shown.length?'<button class="ghost" id="showMore" type="button">Zobrazit dalších 50</button>':"")||
+  "<p>Fronta je prázdná.</p>";
+ var sm2=document.getElementById("showMore");
+ if(sm2)sm2.onclick=function(){renderLimit+=50;render()}}
 document.getElementById("list").addEventListener("click",async function(e){
  var n=e.target.closest("[data-now]");
  if(n){n.disabled=true;
@@ -423,7 +471,7 @@ document.getElementById("newForm").addEventListener("submit",async function(e){
   executor:f.get("executor"),priority:Number(f.get("priority"))})});
  e.target.reset();load()});
 document.getElementById("refresh").onclick=load;
-document.getElementById("fProject").onchange=render;
-document.getElementById("fExecutor").onchange=render;
+document.getElementById("fProject").onchange=function(){renderLimit=50;render()};
+document.getElementById("fExecutor").onchange=function(){renderLimit=50;render()};
 load();setInterval(load,15000);
 </script></body></html>`;

@@ -4,6 +4,7 @@
 // v Pro AI, osobní část jen majiteli v Pro lidi. Mobil,
 // prostá čeština. Hodnota jen majiteli po step-up
 // ověření a varování, krátce, s auditem.
+import { CONTROL_VERSION } from "./verze.mjs";
 export const TREZOR_HTML = `<!DOCTYPE html>
 <html lang="cs"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -56,7 +57,7 @@ label{font-weight:700;font-size:14px}
 <button class="act" id="add" type="button">Uložit do trezoru</button><p id="add-msg" role="alert" aria-live="polite"></p>
 <p class="muted">Sofie jen zapisuje, hodnotu zpět nečte. Majitel hodnotu uvidí jen po ověření.</p>
 </section>
-<p class="muted" style="text-align:center">control/trezor · 1.22.153 · otisk, heslo záloha</p>
+<p class="muted" style="text-align:center">control/trezor · ${CONTROL_VERSION} · otisk, heslo záloha</p>
 </main>
 <script>
 if(window.caches)caches.keys().then(function(k){k.forEach(function(x){caches.delete(x)})}).catch(function(){});if(navigator.serviceWorker)navigator.serviceWorker.getRegistrations().then(function(r){r.forEach(function(x){x.unregister()})}).catch(function(){});

@@ -1,0 +1,22 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { CONTROL_VERSION } from "../src/verze.mjs";
+import { LOGIN_HTML } from "../src/admin.mjs";
+import { DESIGN_JIRI_CSS } from "../src/design-jiri.mjs";
+import { ROZLOZENI_JS, ROZLOZENI_CSS } from "../src/rozlozeni.mjs";
+test("verze jeden zdroj, svetly vychozi, zabloudili", () => {
+  assert.equal(CONTROL_VERSION, "1.22.165");
+  assert.ok(LOGIN_HTML.includes("verze " + CONTROL_VERSION));
+  assert.ok(!LOGIN_HTML.includes("1.22.153"));
+  assert.ok(LOGIN_HTML.includes("Zabloudili jste?"));
+  assert.ok(LOGIN_HTML.includes("document.referrer"));
+  assert.ok(LOGIN_HTML.includes("https://tatovacesta.cz"));
+  assert.ok(DESIGN_JIRI_CSS.includes(":root{\n    color-scheme:light"));
+  assert.ok(DESIGN_JIRI_CSS.includes(':root[data-theme="dark"]'));
+  assert.ok(!DESIGN_JIRI_CSS.includes(':root,:root[data-theme="dark"]'));
+  assert.ok(ROZLOZENI_JS.includes("loginForm"));
+  assert.ok(!ROZLOZENI_CSS.includes(".rozlozeni-prepinac{position:fixed"));
+  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url)));
+  assert.equal(pkg.version, CONTROL_VERSION);
+});

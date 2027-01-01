@@ -1,3 +1,4 @@
+import { CONTROL_VERSION } from "./verze.mjs";
 import { HELP_TOPICS, CHANGELOG } from "./help.mjs";
 import { DESIGN_JIRI_CSS, DESIGN_JIRI_CLIENT_JS } from "./design-jiri.mjs";
 import { TEXT_FORMAT_CSS, TEXT_FORMAT_CLIENT_JS } from "./text-format.mjs";
@@ -526,6 +527,69 @@ export const ADMIN_CSS = `
   .checkrow input{width:24px;height:24px;flex:none}
   details.subform summary{min-height:48px;display:flex;align-items:center;font-size:1rem}
   /* Přihlášení */
+  /* Login 1:1 dle návrhu Jiřího 1.1.2027 */
+  body:has(.loginWrap){background:#fff}
+  .loginWrap{max-width:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;min-height:100dvh}
+  .loginLeft{position:relative;overflow:hidden;background:linear-gradient(160deg,#fff,#f6f7ff 60%,#fff);padding:64px 72px;border-right:1px solid #eef2f7}
+  .loginLeft .shape{position:absolute;width:560px;height:560px;right:-280px;bottom:-320px;background:linear-gradient(135deg,#6366f155,#f9731688);transform:rotate(38deg);border-radius:70px}
+  .loginLeft h1{font-size:clamp(42px,4.4vw,64px);line-height:1.02;letter-spacing:-.035em;margin:17vh 0 0;position:relative;z-index:2}
+  .loginLeft .accent{font-size:36px;background:linear-gradient(90deg,#6366f1,#ec4899);-webkit-background-clip:text;color:transparent;position:relative;z-index:2}
+  .loginLeft .desc{font-size:20px;line-height:1.5;color:#334155;max-width:520px;position:relative;z-index:2}
+  .loginLeft .systems{position:absolute;left:72px;bottom:42px;color:#475569;line-height:1.7;z-index:2}
+  .loginRight{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:48px 40px}
+  .loginWrap .panel{width:min(440px,100%);border:1px solid #e5e7eb;border-radius:16px;padding:34px;box-shadow:0 18px 50px #0f172a12;background:#fff}
+  .loginWrap button.primary{width:100%;height:48px;border:0;border-radius:8px;color:#fff;background:linear-gradient(90deg,#6366f1,#ec4899,#f97316)}
+  .loginWrap .prov{width:100%;height:42px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;margin-top:10px;cursor:pointer}
+  .loginWrap .or{display:flex;align-items:center;gap:14px;color:#94a3b8;font-size:13px;margin:20px 0 6px}.loginWrap .or:before,.loginWrap .or:after{content:'';flex:1;border-top:1px solid #e5e7eb}
+
+  /* Tablet bez rolování (Jiří 1.1.2027) */
+  .loginWrap .provGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+  .loginWrap .provGrid .prov{margin-top:0;height:40px;font-size:14px}
+  @media(min-width:761px) and (max-height:980px){
+    .loginWrap{height:100dvh;overflow:hidden}
+    .loginLeft{padding:30px 44px}.loginLeft h1{margin-top:6vh;font-size:48px}
+    .loginLeft .accent{font-size:28px}.loginLeft .desc{font-size:16px}
+    .loginLeft .systems{left:44px;bottom:22px;font-size:13px;line-height:1.5}
+    .loginRight{padding:14px 28px}.loginRight>header{display:none}
+    .loginWrap .panel{padding:18px 24px 14px;width:min(470px,100%)}
+    .loginWrap .panel h2{font-size:22px;margin:0 0 4px}
+    .loginWrap .field{margin:8px 0}.loginWrap label{margin:0 0 4px;font-size:13px}
+    .loginWrap input{min-height:40px;height:40px}
+    .loginWrap button.primary{height:44px;min-height:44px;margin-top:10px}
+    .loginWrap .or{margin:10px 0 2px}.loginWrap #msg{margin:2px 0;min-height:0}
+    .loginWrap .panel p{margin:6px 0 0!important;font-size:13px;line-height:1.4}
+    .loginWrap .pageid{display:none}
+    .loginWrap .panel section{margin-top:10px!important;padding-top:8px!important}
+    .loginWrap .panel h3{margin:0;font-size:15px}
+    .loginWrap .themebtn{min-height:36px;padding:6px 12px}
+  }
+
+  /* Mobil bez rolování (Jiří 1.1.2027) */
+  @media(max-width:820px){
+    .loginWrap{height:100dvh;overflow:hidden;grid-template-rows:auto 1fr}
+    .loginLeft{padding:14px 18px 4px}.loginLeft h1{margin-top:10px;font-size:27px}
+    .loginLeft .accent{font-size:18px}.loginLeft .desc{display:none}.loginLeft .systems{display:none}
+    .loginRight{padding:8px 14px 10px;justify-content:flex-start}.loginRight>header{display:none}
+    .loginWrap .panel{padding:16px 18px 12px;width:100%}
+    .loginWrap .panel h2{font-size:20px;margin:0}
+    .loginWrap .field{margin:7px 0}.loginWrap label{margin:0 0 3px;font-size:13px}
+    .loginWrap input{min-height:40px;height:40px}
+    .loginWrap button.primary{height:44px;min-height:44px;margin-top:10px}
+    .loginWrap .or{margin:9px 0 0}.loginWrap #msg{margin:2px 0;min-height:0}
+    .loginWrap .panel p{margin:5px 0 0!important;font-size:12.5px;line-height:1.35}
+    .loginWrap .pageid{display:none}
+    .loginWrap .panel section{margin-top:8px!important;padding-top:7px!important}
+    .loginWrap .panel h3{margin:0;font-size:14px}
+    .loginWrap .themebtn{min-height:34px;padding:5px 11px}
+  }
+  @media(max-width:820px) and (max-height:700px){
+    .loginLeft h1{font-size:23px}.loginLeft .accent{display:none}
+    .loginWrap input{height:36px;min-height:36px}
+    .loginWrap button.primary{height:40px;min-height:40px}
+    .loginWrap .provGrid .prov{height:36px}
+  }
+  @media(max-width:820px){.loginWrap{grid-template-columns:1fr}.loginLeft{padding:28px 24px 10px}.loginLeft h1{margin-top:30px;font-size:40px}.loginLeft .systems{position:relative;left:0;bottom:0;margin-top:20px}.loginRight{padding:16px}}
+
   body:has(.loginWrap){background:linear-gradient(165deg,#eef6ff,#f4fbfa 55%,#e8f6f3)}
   .loginWrap{max-width:440px;margin:7vh auto 0;padding:20px 16px 48px}
   .loginWrap header{justify-content:flex-start;margin-bottom:20px}
@@ -1681,12 +1745,12 @@ ${THEME_HEAD_SCRIPT}
 <style>${ADMIN_CSS}</style>
 </head>
 <body>
-<div class="loginWrap">
+<div class="loginWrap"><section class="loginLeft"><div class="shape"></div><header><div class="logo" aria-hidden="true">S</div><div><b>Synthesis CMS</b><div class="muted">CONTENT MANAGEMENT SYSTEM</div></div></header><h1>Synthesis Control</h1><div class="accent">řízení všeho</div><p class="desc">Komplexní dohled a správa všech řídicích systémů na jednom místě.</p><footer class="systems"><b>Ostatní systémy:</b><br>SiD • Synthesis CMS • Cockpit • Mail • Status • Soubory • Chat</footer></section><section class="loginRight">
 <header>
   <div class="logo" aria-hidden="true">S</div>
   <div>
     <h1>Synthesis Control</h1>
-    <div class="muted">Administrace projektů Synthesis · verze 1.22.153</div>
+    <div class="muted">Administrace projektů Synthesis · verze ${CONTROL_VERSION}</div>
   </div>
 </header>
 <section class="panel" aria-label="Přihlášení">
@@ -1702,12 +1766,19 @@ ${THEME_HEAD_SCRIPT}
     </div>
     <button type="submit" class="primary" id="loginBtn">Přihlásit se</button>
   </form>
-  <p id="msg" role="status"></p>
-  <p style="margin:12px 0 0"><a href="#" id="forgotPassword">Zapomenuté heslo?</a></p>
+  <p id="msg" role="status"></p><div class="or">nebo</div><div class="provGrid"><button type="button" class="prov" data-provider="sid">S&nbsp; Přihlásit se přes SiD</button><button type="button" class="prov" data-provider="microsoft">Microsoft</button><button type="button" class="prov" data-provider="google">G&nbsp; Google</button><button type="button" class="prov" id="passkeyBtn">🔑 Přihlásit se passkey</button></div>
+  <script>document.querySelectorAll('[data-provider]').forEach(function(b){b.onclick=function(){location.href='/prihlaseni/'+b.dataset.provider+'?next='+encodeURIComponent(location.pathname)}});
+document.getElementById('passkeyBtn').onclick=async function(){var m=document.getElementById('msg');try{var r=await fetch('/v1/id/passkey/options',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:document.getElementById('email').value})});if(!r.ok)throw new Error('Passkey zatím není pro tento účet nastavená.');var o=await r.json();var b64u=function(s){return Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),function(c){return c.charCodeAt(0)})};var b64e=function(a){return btoa(String.fromCharCode.apply(null,new Uint8Array(a))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};o.challenge=b64u(o.challenge);(o.allowCredentials||[]).forEach(function(c){c.id=b64u(c.id)});var cred=await navigator.credentials.get({publicKey:o});var v=await fetch('/v1/id/passkey/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:cred.id,response:{clientDataJSON:b64e(cred.response.clientDataJSON),authenticatorData:b64e(cred.response.authenticatorData),signature:b64e(cred.response.signature)}})});if(!v.ok)throw new Error('Přihlášení passkey se nezdařilo.');location.reload();}catch(e){m.textContent=e.message}};</script><p style="margin:12px 0 0"><a href="#" id="forgotPassword">Zapomenuté heslo?</a></p>
   <p class="muted" id="forgotHelp" hidden>Pošleme ti odkaz na obnovu hesla Synthesis ID. Nové heslo pak platí pro SiD, Control i společný chat.</p>
   <p class="muted" style="margin:12px 0 0">Účet vzniká jen pozvánkou správce. Dobrovolník se může <a href="/dobrovolnik-registrace">registrovat tady</a>.</p>
 <p style="margin:14px 0 0"><button type="button" class="themebtn" aria-pressed="false">Tmavý vzhled</button></p>
 <p class="pageid">control/prihlaseni</p>
+<section aria-label="Zabloudili jste" style="margin:18px 0 0;border-top:1px solid var(--border);padding-top:14px">
+<h3>Zabloudili jste?</h3>
+<p class="muted" id="zabloudiliText">Tady jste nejspíš omylem. Nehledáte některý z veřejných projektů Synthesis?</p>
+<p><a href="https://tatovacesta.cz">Táta má právo</a> · <a href="https://zachranar.tatovacesta.cz">Bezpečně se Samem</a> · <a href="https://kalendar.tatovacesta.cz">Kalendář</a> · <a href="https://matematika.tatovacesta.cz">Matematika se Samem</a> · <a href="https://piktos.tatovacesta.cz">Piktos</a> · <a href="https://chat.tatovacesta.cz">SYNTHESIS | Chat</a></p>
+</section>
+<script>(function(){try{var r=document.referrer;if(!r)return;var u=new URL(r);var map={"tatovacesta.cz":["Táta má právo","https://tatovacesta.cz"],"zachranar.tatovacesta.cz":["Bezpečně se Samem","https://zachranar.tatovacesta.cz"],"kalendar.tatovacesta.cz":["Kalendář","https://kalendar.tatovacesta.cz"],"matematika.tatovacesta.cz":["Matematika se Samem","https://matematika.tatovacesta.cz"],"piktos.tatovacesta.cz":["Piktos","https://piktos.tatovacesta.cz"],"chat.tatovacesta.cz":["SYNTHESIS | Chat","https://chat.tatovacesta.cz"]};var m=map[u.hostname];var el=document.getElementById("zabloudiliText");if(m&&el){el.innerHTML="Přišli jste z projektu "+m[0]+". Tady jste nejspíš omylem, vrátit se můžete na <a href='"+m[1]+"'>"+m[0]+"</a>, nebo si vyberte jiný veřejný projekt:";}else if(el&&u.hostname&&u.hostname!=="control.tatovacesta.cz"){el.textContent="Přišli jste z "+u.hostname+". Tady jste nejspíš omylem. Nehledáte některý z veřejných projektů Synthesis?";}}catch(e){}})();</script>
 <p style="margin:14px 0 0">Administrace dobrovolníka: <a href="/volunteer">Aplikace</a> · <a href="/web-admin">Web</a></p>
 </section>
 <section class="panel" id="invitePanel" aria-label="Přijetí pozvánky" hidden>
@@ -1731,7 +1802,7 @@ ${THEME_HEAD_SCRIPT}
     <button type="submit" class="primary" id="inviteBtn">Přijmout pozvánku a vytvořit účet</button>
   </form>
   <p id="inviteMsg" role="status"></p>
-</section>
+</section></section>
 </div>
 <script>
 "use strict";
@@ -1995,7 +2066,7 @@ ${THEME_HEAD_SCRIPT}
     <div class="logo" aria-hidden="true">S</div>
     <div>
       <h1>SYNTHESIS | Control</h1>
-      <div class="sub">jeden domov každé funkce · Administrace · 1.22.153</div>
+      <div class="sub">jeden domov každé funkce · Administrace · ${CONTROL_VERSION}</div>
     </div>
     <button type="button" class="menubtn" id="menuBtn" aria-expanded="false" aria-controls="drawer" aria-label="Otevřít menu sekcí">☰</button>
   </div>
@@ -2043,7 +2114,7 @@ ${MENU_HTML}
 <section class="panel adminbar" aria-label="Horní admin lišta: účet, projekt a hledání">
   <div class="row accountbar">
     <span class="admincontext" id="adminContext">Globální prostředí</span>
-    <span class="pill" id="envProdChip" title="Prostředí Controlu">PROD · 1.22.153</span>
+    <span class="pill" id="envProdChip" title="Prostředí Controlu">PROD · ${CONTROL_VERSION}</span>
     <span class="pill" id="agentApiChip" title="Stav agentního API">Agentní API: ověřuju…</span>
     <div class="switcherwrap">
       <button type="button" id="projectSwitcherBtn" aria-haspopup="true" aria-expanded="false" aria-controls="projectSwitcherPanel" aria-label="Přepnout projekt"><span class="btnlabel">Projekt</span><b id="projectSwitcherName">Všechny projekty</b><span aria-hidden="true">▾</span></button>
@@ -2138,7 +2209,7 @@ ${MENU_HTML}
     <span aria-hidden="true">⚙</span> Více — všechny moduly
     <span class="sidbadge" id="sidGlobalBadge" hidden></span>
   </button>
-  <p class="muted" style="text-align:center;margin:12px 0 0">Control · 1.22.153</p>
+  <p class="muted" style="text-align:center;margin:12px 0 0">Control · ${CONTROL_VERSION}</p>
 </section>
 <section class="panel" id="sidGlobal" data-section="globalni-nastaveni" data-ready="1" hidden aria-label="Více — rozcestník modulů">
   <button type="button" id="sidGlobalBack">← Přehled</button>
@@ -11671,6 +11742,35 @@ function loadVolunteerRegistrations() {
         " · stav: " + mbState(v.status) +
         (v.licence ? " · " + v.licence.typeLabel + " (" +
           mbState(v.licence.status) + ")" : " · bez licence")));
+      if (v.questionnaire) {
+        var q = v.questionnaire;
+        var qlines = [];
+        if (q.projects && q.projects.length)
+          qlines.push("Projekty: " + q.projects.join(", "));
+        if (q.interests) qlines.push("Zájem: " + q.interests);
+        if (q.skills && q.skills.length)
+          qlines.push("Dovednosti: " + q.skills.join(", ") +
+            (q.skillsOther ? "; " + q.skillsOther : ""));
+        if (q.experience) qlines.push("Zkušenosti: " + q.experience);
+        if (q.hoursPerWeek != null)
+          qlines.push("Čas: " + q.hoursPerWeek + " h týdně");
+        if ((q.days || []).length || (q.times || []).length)
+          qlines.push("Dostupnost: " +
+            (q.days || []).concat(q.times || []).join(", "));
+        if (q.motivation) qlines.push("Motivace: " + q.motivation);
+        Object.keys(q.thematic || {}).forEach(function (pid) {
+          var t = q.thematic[pid];
+          if ((t.interests || []).length)
+            qlines.push(pid + ": " + t.interests.join(", "));
+          if (t.answer) qlines.push(pid + ": " + t.answer);
+        });
+        if (qlines.length) {
+          var qbox = el("div", null, "muted");
+          qbox.style.whiteSpace = "pre-wrap";
+          qbox.textContent = qlines.join("\n");
+          card.appendChild(qbox);
+        }
+      }
       var row = el("div", null, "row");
       function act(label, action) {
         var b = el("button", label);

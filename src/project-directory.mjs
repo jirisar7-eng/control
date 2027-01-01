@@ -24,7 +24,15 @@
 // i při ručním zásahu do DB); cizí https ven nejde.
 
 export const DIRECTORY_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-export const DIRECTORY_VISIBILITIES = ["hidden", "public"];
+export const DIRECTORY_VISIBILITIES = ["hidden", "paused", "public"];
+// Veřejný stav projektu (Jiří 24. 12. 2026 19:44–19:45):
+// public = Veřejně aktivní (klikací), paused = Pozastavená
+// (veřejně vidět šedě, neklikací, jen varování), hidden =
+// Skrytá (nikde veřejně). Vnitřní stav active/prepared je
+// něco jiného než veřejný stav.
+export const PUBLIC_STATE_LABELS = {
+  public: "Veřejně aktivní", paused: "Pozastavená", hidden: "Skrytá",
+};
 export const DIRECTORY_BADGES = ["", "coming_soon", "beta", "new"];
 export const DIRECTORY_SKUPINY = ["sam", "synthesis", "ostatni"];
 export const DIRECTORY_DEFAULT_SKUPINA = "synthesis";
@@ -108,7 +116,7 @@ export function ensureProjectDirectoryTables(db) {
       accent TEXT NOT NULL DEFAULT '',
       sort_order INTEGER NOT NULL DEFAULT 0,
       visibility TEXT NOT NULL DEFAULT 'hidden'
-        CHECK (visibility IN ('hidden', 'public')),
+        CHECK (visibility IN ('hidden', 'paused', 'public')),
       badge TEXT NOT NULL DEFAULT ''
         CHECK (badge IN ('', 'coming_soon', 'beta', 'new')),
       health_url TEXT NOT NULL DEFAULT '',
@@ -124,7 +132,63 @@ export function ensureProjectDirectoryTables(db) {
   // 1.20.19: volitelné health/version endpointy karty pro
   // stránku stavu služeb. Aditivní idempotentní migrace;
   // návrat kódu sloupce nechá bez škody být.
-  const cols = db.prepare(
+  let cols = db.prepare(
+    "PRAGMA table_info(project_directory_entries)").all()
+    .map((r) => r.name);
+  // 1.20.62: veřejný stav Pozastavená. Stará tabulka má
+  // CHECK jen hidden/public, SQLite ho neumí změnit —
+  // idempotentní přestavba tabulky se zachováním dat.
+  const tableSql = db.prepare(
+    "SELECT sql FROM sqlite_master WHERE type='table' " +
+    "AND name='project_directory_entries'").get()?.sql ?? "";
+  if (tableSql && !tableSql.includes("'paused'")) {
+    const expr = (col, fallback) => cols.includes(col)
+      ? `COALESCE(${col}, ${fallback})` : fallback;
+    db.exec(`
+      ALTER TABLE project_directory_entries
+        RENAME TO project_directory_entries_old61;
+      CREATE TABLE project_directory_entries (
+        slug TEXT PRIMARY KEY,
+        product_id TEXT UNIQUE REFERENCES products(product_id),
+        name_cs TEXT NOT NULL,
+        name_sk TEXT NOT NULL DEFAULT '',
+        description_cs TEXT NOT NULL DEFAULT '',
+        description_sk TEXT NOT NULL DEFAULT '',
+        url TEXT NOT NULL DEFAULT '',
+        category TEXT NOT NULL DEFAULT '',
+        icon TEXT NOT NULL DEFAULT '',
+        accent TEXT NOT NULL DEFAULT '',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        visibility TEXT NOT NULL DEFAULT 'hidden'
+          CHECK (visibility IN ('hidden', 'paused', 'public')),
+        badge TEXT NOT NULL DEFAULT ''
+          CHECK (badge IN ('', 'coming_soon', 'beta', 'new')),
+        health_url TEXT NOT NULL DEFAULT '',
+        version_url TEXT NOT NULL DEFAULT '',
+        skupina TEXT NOT NULL DEFAULT 'synthesis'
+          CHECK (skupina IN ('sam', 'synthesis', 'ostatni')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      INSERT INTO project_directory_entries
+        SELECT slug, ${expr("product_id", "NULL")}, name_cs,
+          ${expr("name_sk", "''")}, ${expr("description_cs", "''")},
+          ${expr("description_sk", "''")}, ${expr("url", "''")},
+          ${expr("category", "''")}, ${expr("icon", "''")},
+          ${expr("accent", "''")}, ${expr("sort_order", "0")},
+          visibility, ${expr("badge", "''")},
+          ${expr("health_url", "''")}, ${expr("version_url", "''")},
+          CASE WHEN ${expr("skupina", "'synthesis'")}
+              IN ('sam', 'synthesis', 'ostatni')
+            THEN ${expr("skupina", "'synthesis'")}
+            ELSE 'synthesis' END, created_at, updated_at
+        FROM project_directory_entries_old61;
+      DROP TABLE project_directory_entries_old61;
+      CREATE INDEX IF NOT EXISTS idx_directory_visibility_order
+        ON project_directory_entries(visibility, sort_order, slug);
+    `);
+  }
+  cols = db.prepare(
     "PRAGMA table_info(project_directory_entries)").all()
     .map((r) => r.name);
   if (!cols.includes("health_url")) {
@@ -270,7 +334,12 @@ export function ensureDirectoryEntriesForProducts(db, nowIso) {
        LEFT JOIN project_directory_entries d
          ON d.product_id = p.product_id
       WHERE d.slug IS NULL
-      ORDER BY p.created_at, p.product_id`,
+      -- 1.22.83: ne podle created_at. Seed produktů běží
+      -- v jedné dávce a ms jitter pod zátěží přehazoval
+      -- pořadí auto-karet (chat/control, mail/sid),
+      -- rozcestník i test pak byly nestabilní.
+      -- product_id je deterministické.
+      ORDER BY p.product_id`,
   ).all();
   const created = [];
   for (const product of missing) {
@@ -295,6 +364,94 @@ export function ensureDirectoryEntriesForProducts(db, nowIso) {
     if (insertEntry(db, entry, nowIso)) created.push(entry);
   }
   return created;
+}
+
+// Sladění katalogu s registrem projektů (1.20.57): pravdivé
+// počty pro administraci, aby rozdíl „10 projektů vs 8
+// veřejných karet" nebyl záhada. Jen čtení, nic se
+// nepublikuje ani nemaže: veřejná karta dál vzniká jen
+// výslovným zapnutím neomezeným administrátorem, skrytá
+// karta ani připravený projekt se ven neukazují.
+export function directoryReconciliation(db) {
+  const products = db.prepare(
+    `SELECT product_id, name, status FROM products
+      ORDER BY name, product_id`).all();
+  const entries = listDirectoryEntries(db);
+  const byProduct = new Map(entries
+    .filter((e) => e.productId)
+    .map((e) => [e.productId, e]));
+  const publicCards = publicDirectoryCards(db);
+  const launcherCards = publicDirectoryCards(db, "cs", "", "launcher");
+  const brief = (p) => ({ productId: p.product_id,
+    name: p.name, status: p.status,
+    slug: byProduct.get(p.product_id)?.slug ?? null,
+    visibility: byProduct.get(p.product_id)?.visibility ?? null });
+  return {
+    projectsTotal: products.length,
+    projectsActive: products.filter((p) => p.status === "active").length,
+    projectsPrepared: products.filter((p) => p.status === "prepared").length,
+    projectsArchived: products.filter((p) => p.status === "archived").length,
+    cardsTotal: entries.length,
+    cardsPublic: entries.filter((e) => e.visibility === "public").length,
+    cardsHidden: entries.filter((e) => e.visibility !== "public").length,
+    cardsManual: entries.filter((e) => !e.productId).length,
+    publicCardsShown: publicCards.length,
+    launcherCardsShown: launcherCards.length,
+    projectsWithoutCard: products
+      .filter((p) => !byProduct.has(p.product_id)).map(brief),
+    projectsHiddenCard: products.filter((p) =>
+      byProduct.get(p.product_id)?.visibility !== "public" &&
+      byProduct.has(p.product_id)).map(brief),
+    manualCards: entries.filter((e) => !e.productId)
+      .map((e) => ({ slug: e.slug, nameCs: e.nameCs,
+        visibility: e.visibility })),
+    note: "Rozdíl veřejných karet a veřejně vidět: veřejná " +
+      "karta bez adresy z allowlistu, archivovaného nebo " +
+      "připraveného projektu se veřejně neukáže, proto může " +
+      "být vidět míň, než je veřejných karet. " +
+      "Veřejně se ukazuje jen výslovně zapnutá karta " +
+      "s adresou z allowlistu (launcher navíc veřejné karty " +
+      "bez adresy jako připravované). Skrytá karta, " +
+      "připravený ani archivovaný projekt se veřejně " +
+      "neukazují; viditelnost projekt neaktivuje.",
+  };
+}
+
+// Čerstvost popisu v katalogu (proud B, položka 34):
+// popis ze seedu/registru se časem rozejde se skutečností
+// (projekt mezitím aktivní, server běží), a katalog to
+// nesmí tvářit jako ověřený fakt. Zastaralý = karta/projekt
+// přes 30 dní neaktualizované, čas chybí/nejde přečíst,
+// nebo popis dál tvrdí připravenost/neaktivitu projektu,
+// který už je aktivní. Označení nic nemaže ani nepřepisuje.
+export const DESCRIPTION_STALE_DAYS = 30;
+const STALE_DESCRIPTION_RE =
+  /veřejně neaktivní|verejne neaktívny|serverová část neběží|serverová časť nebeží|připravený projekt|pripravený projekt|veřejně neaktivní do|neaktivní do etapy/i;
+export function descriptionFreshness(updatedAt, {
+  nowMs = Date.now(), description = "", productStatus = null,
+} = {}) {
+  const parsed = typeof updatedAt === "string"
+    ? Date.parse(updatedAt) : NaN;
+  const ageDays = Number.isFinite(parsed)
+    ? Math.floor((nowMs - parsed) / 86_400_000) : null;
+  const contradictsStatus = productStatus === "active" &&
+    STALE_DESCRIPTION_RE.test(String(description ?? ""));
+  const stale = contradictsStatus || ageDays === null ||
+    ageDays > DESCRIPTION_STALE_DAYS;
+  return {
+    descriptionUpdatedAt: Number.isFinite(parsed)
+      ? updatedAt : null,
+    descriptionAgeDays: ageDays,
+    descriptionStale: stale,
+    descriptionNote: contradictsStatus
+      ? "Popis je zastaralý: tvrdí připravenost/neaktivitu, " +
+        "ale projekt už je aktivní; před použitím ověřit."
+      : stale
+        ? "Popis je zastaralý: přes " + DESCRIPTION_STALE_DAYS +
+          " dní neaktualizovaný (nebo bez času aktualizace); " +
+          "před použitím ověřit proti živému stavu."
+        : null,
+  };
 }
 
 export function directoryEntryView(row) {
@@ -325,6 +482,10 @@ export function directoryEntryView(row) {
     skupina: normalizeSkupina(row.skupina),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    ...descriptionFreshness(row.updated_at, {
+      description: row.description_cs ?? "",
+      productStatus,
+    }),
   };
 }
 
@@ -385,20 +546,28 @@ export function publicDirectoryCards(db, lang = "cs", category = "",
     view = "default") {
   const launcher = view === "launcher";
   const wantedCategory = String(category ?? "").trim().toLowerCase();
-  return listDirectoryEntries(db)
-    .filter((entry) => entry.visibility === "public")
+  const entries = listDirectoryEntries(db);
+  const tataProductCard = entries.some((e) =>
+    e.productId === "TATA_MA_PRAVO" &&
+    ["public", "paused"].includes(e.visibility));
+  return entries
+    .filter((entry) => !(tataProductCard &&
+      entry.slug === "tatova-cesta" && !entry.productId))
+    .filter((entry) => entry.visibility === "public" ||
+      entry.visibility === "paused")
     .filter((entry) => entry.productStatus !== "archived")
     // Karta s adresou mimo allowlist ven nejde celá (ani jako
     // připravovaná): falešný ani cizí odkaz nabídka nesmí nést.
     // Karta bez adresy jen v launcheru, jako připravovaná.
-    .filter((entry) => entry.url
-      ? isAllowedPublicUrl(entry.url)
-      : launcher)
+    .filter((entry) => entry.visibility === "paused"
+      ? true
+      : entry.url ? isAllowedPublicUrl(entry.url) : launcher)
     .filter((entry) => !wantedCategory ||
       entry.category.trim().toLowerCase() === wantedCategory)
     .map((entry) => {
+      const paused = entry.visibility === "paused";
       const prepared = entry.productStatus === "prepared";
-      const withoutUrl = !entry.url;
+      const withoutUrl = paused || !entry.url;
       const comingSoon = prepared || withoutUrl;
       const badge = comingSoon ? "coming_soon" : entry.badge;
       return {
@@ -411,17 +580,24 @@ export function publicDirectoryCards(db, lang = "cs", category = "",
         icon: entry.icon,
         accent: /^#[0-9a-fA-F]{6}$/.test(entry.accent)
           ? entry.accent.toLowerCase() : DIRECTORY_DEFAULT_ACCENT,
-        badge,
-        status: comingSoon ? "coming_soon" : "active",
+        badge: paused ? "" : badge,
+        visibility: entry.visibility,
+        status: paused ? "paused"
+          : comingSoon ? "coming_soon" : "active",
         skupina: normalizeSkupina(entry.skupina),
         // Stav služeb (1.20.19): endpointy jen u viditelné
         // karty a jen z allowlistu; ručně poškozená hodnota
         // v DB se ven nedostane (fail-closed).
-        healthUrl: isAllowedPublicUrl(entry.healthUrl)
+        healthUrl: !paused && isAllowedPublicUrl(entry.healthUrl)
           ? entry.healthUrl : null,
-        versionUrl: isAllowedPublicUrl(entry.versionUrl)
+        versionUrl: !paused && isAllowedPublicUrl(entry.versionUrl)
           ? entry.versionUrl : null,
         sortOrder: entry.sortOrder,
+        // Zastaralý popis katalog označí, netváří se jako
+        // ověřený fakt (proud B, položka 34).
+        descriptionUpdatedAt: entry.descriptionUpdatedAt ?? null,
+        descriptionStale: entry.descriptionStale === true,
+        descriptionNote: entry.descriptionNote ?? null,
       };
     });
 }

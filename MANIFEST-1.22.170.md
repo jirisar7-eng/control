@@ -1,0 +1,5 @@
+# Control 1.22.170 — login stránky 1:1
+Základ 1.22.169. Nová login stránka Controlu přesně dle návrhu Jiřího 1.1.2027 (levý panel Synthesis Control/řízení všeho, karta Přihlášení, SiD/Microsoft/Google, passkey), mobil i desktop. Passkey endpointy POST /v1/id/passkey/options a /verify nad existujícími WebAuthn credentials, session jako heslo. Poskytovatelé GET /prihlaseni/{sid|microsoft|google|github}.
+Samostatné stránky pro Chat, Soubory, Status, Mail, Cockpit, Synthesis CMS (+GitHub), SiD v balíčku login-stranky-20270101 (stranky/*-login.html), nasadit do příslušných služeb jako login/branding stránku, formuláře na jejich /prihlaseni resp. SiD endpointy.
+Testy: login stránky 10/10 PASS, control login-122170 PASS, syntax ok. Celá sada Controlu má předchozí pády (ssh-api, verze šablony opravena).
+Nasazení rodičem: záloha DB+integrity, rollback živá verze, přepnout jen synthesis-control, health 1.22.170, screenshot mobil+desktop živého přihlášení; ostatní stránky do služeb (Cockpit branding, Mail, CMS, SiD, Status, Soubory, Chat) a ověřit očima.

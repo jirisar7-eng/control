@@ -28,6 +28,12 @@ const TEXTS = {
     empty: "Zatím tu žádný veřejný projekt není.",
     open: "Otevřít",
     footer: "Synthesis Control · rozcestník se načítá z centrálního registru projektů.",
+    paused: "Pozastavená",
+    unavailable: "Tento projekt není dostupný.",
+    groups: { tata: "Táta má právo",
+      spolecny: "Společné projekty", sam: "Sam",
+      ostatni: "Ostatní projekty" },
+    sharedNote: "patří víc projektům",
     otherLang: "Slovenčina",
     otherHref: "/projekty?lang=sk",
   },
@@ -38,6 +44,12 @@ const TEXTS = {
     empty: "Zatiaľ tu žiadny verejný projekt nie je.",
     open: "Otvoriť",
     footer: "Synthesis Control · rozcestník sa načítava z centrálneho registra projektov.",
+    paused: "Pozastavená",
+    unavailable: "Tento projekt nie je dostupný.",
+    groups: { tata: "Táta má právo",
+      spolecny: "Spoločné projekty", sam: "Sam",
+      ostatni: "Ostatné projekty" },
+    sharedNote: "patria viacerým projektom",
     otherLang: "Čeština",
     otherHref: "/projekty",
   },
@@ -46,7 +58,21 @@ const TEXTS = {
 export function projectDirectoryPageHtml({ cards, lang = "cs", version }) {
   const t = TEXTS[lang] ?? TEXTS.cs;
   const badges = BADGE_LABELS[lang] ?? BADGE_LABELS.cs;
-  const cardsHtml = cards.map((card) => {
+  // Seskupení podle slugu karty (product_id ven nejde):
+  // Táta samostatně, Sam jen jádro, společné projekty
+  // (Kalendář, První pomoc, Piktos) zvlášť, ostatní samostatně.
+  const SAM_SLUGS = ["bezpecne-se-samem",
+    "matematika-se-samem", "cteni-se-samem", "samovy-minihry",
+    "samuv-svet-kolem-nas"];
+  const SHARED_SLUGS = ["rodinny-kalendar",
+    "prvni-pomoc-se-samem", "piktos"];
+  const groupOf = (card) =>
+    card.slug === "tata-ma-pravo" ||
+    card.slug === "tatova-cesta" ? "tata"
+    : SHARED_SLUGS.includes(card.slug) ? "spolecny"
+    : SAM_SLUGS.includes(card.slug) ||
+      card.skupina === "sam" ? "sam" : "ostatni";
+  const cardHtml = (card) => {
     const badge = card.badge && badges[card.badge]
       ? `<span class="badge">${escapeHtml(badges[card.badge])}</span>`
       : "";
@@ -55,6 +81,18 @@ export function projectDirectoryPageHtml({ cards, lang = "cs", version }) {
     const icon = card.icon
       ? `<span class="icon" aria-hidden="true">${escapeHtml(card.icon)}</span>`
       : `<span class="icon" aria-hidden="true">◆</span>`;
+    if (card.status === "paused" || card.visibility === "paused") {
+      return `<button type="button" class="card paused" aria-disabled="true"
+        data-unavailable="${escapeHtml(t.unavailable)}"
+        onclick="alert(this.dataset.unavailable)">
+      ${icon}
+      <span class="body">
+        <span class="top"><strong>${escapeHtml(card.name)}</strong><span class="badge pausedbadge">${escapeHtml(t.paused)}</span></span>
+        ${card.description ? `<span class="desc">${escapeHtml(card.description)}</span>` : ""}
+        <span class="meta">${category}<span>${escapeHtml(t.unavailable)}</span></span>
+      </span>
+    </button>`;
+    }
     return `<a class="card" href="${escapeHtml(card.url)}" style="--accent:${escapeHtml(card.accent)}">
       ${icon}
       <span class="body">
@@ -63,7 +101,17 @@ export function projectDirectoryPageHtml({ cards, lang = "cs", version }) {
         <span class="meta">${category}<span class="open">${escapeHtml(t.open)} →</span></span>
       </span>
     </a>`;
-  }).join("\n");
+  };
+  const cardsHtml = ["tata", "sam", "spolecny", "ostatni"]
+    .map((g) => {
+      const inGroup = cards.filter((c) => groupOf(c) === g);
+      if (!inGroup.length) return "";
+      const note = g === "spolecny"
+        ? `<p class="intro">${escapeHtml(t.sharedNote)}</p>` : "";
+      return `<section aria-label="${escapeHtml(t.groups[g])}">` +
+        `<h2>${escapeHtml(t.groups[g])}</h2>${note}` +
+        `<div class="grid">${inGroup.map(cardHtml).join("\n")}</div></section>`;
+    }).join("\n");
   return `<!doctype html>
 <html lang="${lang === "sk" ? "sk" : "cs"}">
 <head>
@@ -89,6 +137,9 @@ export function projectDirectoryPageHtml({ cards, lang = "cs", version }) {
     border-radius:16px;padding:18px;text-decoration:none;color:inherit;
     box-shadow:0 2px 10px rgba(23,37,28,.06);min-height:44px}
   .card:hover{border-color:var(--accent,#176b4d)}
+  button.card{font:inherit;text-align:left;width:100%;cursor:not-allowed}
+  .card.paused{filter:grayscale(1);opacity:.62;border-top-color:#9aa3ab}
+  .pausedbadge{background:#eceff1;color:#455a64;border-color:#cfd8dc}
   .card:focus-visible{outline:3px solid var(--accent,#176b4d);outline-offset:2px}
   .icon{flex:none;width:52px;height:52px;border-radius:14px;display:grid;place-items:center;
     font-size:1.55rem;background:#eef5ef;border:1px solid #dbe5dd}
@@ -121,11 +172,11 @@ export function projectDirectoryPageHtml({ cards, lang = "cs", version }) {
     </div>
     <a class="lang" href="${escapeHtml(t.otherHref)}">${escapeHtml(t.otherLang)}</a>
   </header>
-  ${cards.length ? `<div class="grid">\n${cardsHtml}\n  </div>`
+  ${cards.length ? cardsHtml
     : `<p class="empty">${escapeHtml(t.empty)}</p>`}
   <footer>${escapeHtml(t.footer)}${version ? ` · Control ${escapeHtml(version)}` : ""}</footer>
 </main>
-</body>
+<p style="text-align:center;opacity:.45;font-size:12px;margin:26px 0 0">verejne/projekty</p></body>
 </html>
 `;
 }
@@ -158,9 +209,13 @@ export function projectDirectoryEmbedScript() {
   }
   var labels = lang === "sk"
     ? { coming_soon: "Pripravujeme", beta: "Beta", new: "Novinka",
-        open: "Otvoriť", empty: "Zatiaľ tu žiadny verejný projekt nie je." }
+        open: "Otvoriť", paused: "Pozastavená",
+        unavailable: "Tento projekt nie je dostupný.",
+        empty: "Zatiaľ tu žiadny verejný projekt nie je." }
     : { coming_soon: "Připravujeme", beta: "Beta", new: "Novinka",
-        open: "Otevřít", empty: "Zatím tu žádný veřejný projekt není." };
+        open: "Otevřít", paused: "Pozastavená",
+        unavailable: "Tento projekt není dostupný.",
+        empty: "Zatím tu žádný veřejný projekt není." };
   function safeHttps(value) {
     try {
       var parsed = new URL(String(value || ""));
@@ -186,7 +241,8 @@ export function projectDirectoryEmbedScript() {
       "border-radius:999px;padding:1px 9px;font-size:.78rem;font-weight:750}" +
       ".syn-dir-desc{color:#44564a;overflow-wrap:anywhere}" +
       ".syn-dir-meta{display:flex;flex-wrap:wrap;gap:10px;color:#5b6f61;font-size:.9rem}" +
-      ".syn-dir-open{color:var(--syn-accent,#176b4d);font-weight:750}";
+      ".syn-dir-open{color:var(--syn-accent,#176b4d);font-weight:750}" +
+      ".syn-dir-paused{filter:grayscale(1);opacity:.62;cursor:not-allowed;width:100%;text-align:left;font:inherit}";
     target.appendChild(style);
     if (!projects.length) {
       var empty = document.createElement("p");
@@ -197,11 +253,21 @@ export function projectDirectoryEmbedScript() {
     var grid = document.createElement("div");
     grid.className = "syn-dir";
     projects.forEach(function (project) {
-      var url = safeHttps(project && project.url);
-      if (!url) return;
-      var card = document.createElement("a");
-      card.className = "syn-dir-card";
-      card.href = url;
+      var paused = project && (project.status === "paused" ||
+        project.visibility === "paused");
+      var url = paused ? "" : safeHttps(project && project.url);
+      if (!url && !paused) return;
+      var card = document.createElement(paused ? "button" : "a");
+      card.className = "syn-dir-card" + (paused ? " syn-dir-paused" : "");
+      if (paused) {
+        card.type = "button";
+        card.setAttribute("aria-disabled", "true");
+        card.addEventListener("click", function () {
+          window.alert(labels.unavailable);
+        });
+      } else {
+        card.href = url;
+      }
       if (/^#[0-9a-fA-F]{6}$/.test(String(project.accent || ""))) {
         card.style.setProperty("--syn-accent", project.accent);
       }
@@ -218,7 +284,12 @@ export function projectDirectoryEmbedScript() {
       name.className = "syn-dir-name";
       name.textContent = project.name || "";
       top.appendChild(name);
-      if (project.badge && labels[project.badge]) {
+      if (paused) {
+        var pbadge = document.createElement("span");
+        pbadge.className = "syn-dir-badge";
+        pbadge.textContent = labels.paused;
+        top.appendChild(pbadge);
+      } else if (project.badge && labels[project.badge]) {
         var badge = document.createElement("span");
         badge.className = "syn-dir-badge";
         badge.textContent = labels[project.badge];
@@ -240,7 +311,8 @@ export function projectDirectoryEmbedScript() {
       }
       var open = document.createElement("span");
       open.className = "syn-dir-open";
-      open.textContent = labels.open + " →";
+      open.textContent = paused ? labels.unavailable
+        : labels.open + " →";
       meta.appendChild(open);
       body.appendChild(meta);
       card.appendChild(body);

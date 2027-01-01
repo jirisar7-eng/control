@@ -172,6 +172,41 @@ export const PREPARED_PROJECTS = [
     ],
   },
   {
+    productId: "PRIBEH_SE_SAMEM",
+    name: { cs: "Příběh se Samem", sk: "Príbeh so Samom" },
+    description: {
+      cs: "Příběhy se Samem. Připravený projekt: veřejně neaktivní, v Controlu jde otevřít a nastavit předem.",
+      sk: "Príbehy so Samom. Pripravený projekt: verejne neaktívny, v Controli sa dá otvoriť a nastaviť vopred.",
+    },
+    entitlements: [],
+    features: [
+      f("statistics", "Anonymní statistiky", "Anonymné štatistiky",
+        "Citlivé: anonymní souhrnné statistiky bez identifikace dětí. Výchozí vypnuto.",
+        "Citlivé: anonymné súhrnné štatistiky bez identifikácie detí. Predvolene vypnuté.", false, true),
+      f("feedback", "Zpětná vazba rodičů", "Spätná väzba rodičov",
+        "Citlivé: odesílání podnětů rodičů na server. Výchozí vypnuto, serverová část neběží.",
+        "Citlivé: odosielanie podnetov rodičov na server. Predvolene vypnuté, serverová časť nebeží.", false, true),
+      ...SYNTHESIS_ID_FEATURES,
+    ],
+  },
+  {
+    productId: "TATO_NEBLBNI",
+    name: { cs: "Táto, neblbni", sk: "Tato, neblbni" },
+    description: {
+      cs: "Projekt Táto, neblbni. Připravený projekt: veřejně neaktivní, v Controlu jde otevřít a nastavit předem.",
+      sk: "Projekt Tato, neblbni. Pripravený projekt: verejne neaktívny, v Controli sa dá otvoriť a nastaviť vopred.",
+    },
+    entitlements: [],
+    features: [
+      f("statistics", "Anonymní statistiky", "Anonymné štatistiky",
+        "Citlivé: anonymní souhrnné statistiky bez identifikace osob. Výchozí vypnuto.",
+        "Citlivé: anonymné súhrnné štatistiky bez identifikácie osôb. Predvolene vypnuté.", false, true),
+      f("feedback", "Zpětná vazba", "Spätná väzba",
+        "Citlivé: odesílání podnětů na server. Výchozí vypnuto, serverová část neběží.",
+        "Citlivé: odosielanie podnetov na server. Predvolene vypnuté, serverová časť nebeží.", false, true),
+    ],
+  },
+  {
     productId: "PIKTOS",
     name: { cs: "Piktos", sk: "Piktos" },
     description: {
@@ -198,6 +233,35 @@ export const PREPARED_PROJECTS = [
     ],
   },
 ];
+
+export const PLATFORM_PROJECTS = [
+  ["SYNTHESIS_CONTROL", "SYNTHESIS | Control"],
+  ["SYNTHESIS_CHAT", "SYNTHESIS | Chat"],
+  ["SYNTHESIS_DASHBOARD", "SYNTHESIS | Dashboard"],
+  ["SYNTHESIS_SID", "SYNTHESIS | SiD"],
+  ["SYNTHESIS_MAIL", "SYNTHESIS | Mail"],
+  ["SYNTHESIS_SOUBORY", "SYNTHESIS | Soubory"],
+  ["SYNTHESIS_STATUS", "SYNTHESIS | Status"],
+].map(([productId, name]) => ({
+  productId, name: { cs: name, sk: name },
+  description: {
+    cs: "Platformní položka Synthesis v registru Controlu; připravená a skrytá, aktivace jen výslovně administrátorem.",
+    sk: "Platformná položka Synthesis v registri Controlu; pripravená a skrytá, aktivácia len výslovne administrátorom.",
+  },
+  entitlements: [], platform: true,
+  features: [
+    f("core", "Jádro služby", "Jadro služby",
+      "Základní běh platformní služby Synthesis.",
+      "Základný beh platformnej služby Synthesis.", true, false),
+    f("agentApi", "Agentní API", "Agentné API",
+      "Agentní endpointy podle RBAC.",
+      "Agentné endpointy podľa RBAC.", true, false),
+    f("health", "Health kontrola", "Health kontrola",
+      "Health a stav služby pro monitoring.",
+      "Health a stav služby pre monitoring.", true, false),
+  ],
+}));
+PREPARED_PROJECTS.push(...PLATFORM_PROJECTS);
 
 export function preparedProject(productId) {
   return PREPARED_PROJECTS.find((p) => p.productId === productId) ?? null;
@@ -260,4 +324,116 @@ export function resolveFeatures(definitions, remoteMap) {
     else out[def.key] = def.sensitive ? false : def.defaultEnabled;
   }
   return out;
+}
+
+// Propojení všech projektů, licencí a SiD (Jiří 25. 12. 2026
+// 10:30 a 10:50 „vše opravit dodělat a nasadit jako balík"):
+// každý projekt má oprávnění k funkcím (entitlement) a
+// přepínače propojení. Citlivé výchozí vypnuté (fail-closed),
+// zapnutí je brána. Existující hodnoty se nikdy nepřepisují,
+// jen se doplní chybějící. Veřejný stav: připravený projekt
+// skrytý, Táta má právo veřejný (hlavní portál Synthesis).
+export const PROPOJENI_ENTITLEMENTS = {
+  BEZPECNE_SE_SAMEM: ["sam.training.core"],
+  TATA_MA_PRAVO: ["tata.core"],
+  MATEMATIKA_SE_SAMEM: ["matematika.core"],
+  SAMOVY_MINIHY: ["minihry.core"],
+  PIKTOS: ["piktos.core"],
+  PRIBEH_SE_SAMEM: ["pribeh.core"],
+  TATO_NEBLBNI: ["tato-neblbni.core"],
+  PRVNI_POMOC_SE_SAMEM: ["pomoc.core"],
+  RODINNY_KALENDAR: ["kalendar.core"],
+  CTENI_SE_SAMEM: ["cteni.core"],
+  SAMUV_SVET_KOLEM_NAS: ["svet.core"],
+  SYNTHESIS_KOLEBKA: ["kolebka.core"],
+};
+export const PROPOJENI_FEATURES = [
+  ...SYNTHESIS_ID_FEATURES,
+  f("sync", "Synchronizace", "Synchronizácia",
+    "Citlivé: synchronizace pokroku a nastavení se souhlasem rodiče. PIN, hesla, tokeny ani klíče se nikdy nesynchronizují. Výchozí vypnuto.",
+    "Citlivé: synchronizácia pokroku a nastavení so súhlasom rodiča. PIN, heslá, tokeny ani kľúče sa nikdy nesynchronizujú. Predvolene vypnuté.", false, true),
+  f("statistics", "Anonymní statistiky", "Anonymné štatistiky",
+    "Citlivé: anonymní souhrnné statistiky bez identifikace dětí. Výchozí vypnuto.",
+    "Citlivé: anonymné súhrnné štatistiky bez identifikácie detí. Predvolene vypnuté.", false, true),
+  f("feedback", "Zpětná vazba", "Spätná väzba",
+    "Odesílání podnětů na server. Výchozí vypnuto.",
+    "Odosielanie podnetov na server. Predvolene vypnuté.", false, false),
+  f("licenceControl", "Licence přes Control", "Licencia cez Control",
+    "Ověřování licence a oprávnění přes Synthesis Control, jeden licenční systém napříč projekty. Výchozí zapnuto.",
+    "Overovanie licencie a oprávnení cez Synthesis Control, jeden licenčný systém naprieč projektmi. Predvolene zapnuté.", true, false),
+  f("sluzbySynthesis", "Služby Synthesis", "Služby Synthesis",
+    "Rozcestník služeb Synthesis z Controlu; u dětí jen v rodičovské sekci. Výchozí zapnuto.",
+    "Rozcestník služieb Synthesis z Controlu; u detí len v rodičovskej sekcii. Predvolene zapnuté.", true, false),
+];
+export function seedPropojeni(db, nowIso, audit = null) {
+  const insFeature = db.prepare(
+    `INSERT OR IGNORE INTO features
+       (product_id, key, name, description, default_enabled, enabled, sensitive)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const products = db.prepare(
+    "SELECT product_id, status, entitlements_json FROM products",
+  ).all();
+  for (const row of products) {
+    const wanted = PROPOJENI_ENTITLEMENTS[row.product_id] ?? [];
+    let current = [];
+    try { current = JSON.parse(row.entitlements_json || "[]"); }
+    catch { current = []; }
+    const merged = [...new Set([...current, ...wanted])];
+    if (merged.length !== current.length) {
+      db.prepare(
+        "UPDATE products SET entitlements_json = ?, updated_at = ? WHERE product_id = ?",
+      ).run(JSON.stringify(merged), nowIso(), row.product_id);
+      audit?.("entitlements_seeded", {
+        productId: row.product_id,
+        detail: { entitlements: merged, actor: "seed-propojeni" },
+      });
+    }
+    const features = PLATFORM_PROJECTS.some((x) => x.productId === row.product_id)
+      ? (PLATFORM_PROJECTS.find((x) =>
+          x.productId === row.product_id)?.features ?? [])
+      : row.product_id === "PRVNI_POMOC_SE_SAMEM"
+      ? PROPOJENI_FEATURES.filter((x) =>
+          ["statistics", "feedback", "licenceControl", "sluzbySynthesis"]
+            .includes(x.key))
+      : PROPOJENI_FEATURES;
+    for (const feature of features) {
+      // Jiří 25. 12. 2026 10:56: citlivé přepínače dle
+      // potřeb — propojení zapnuté, freeCall/safetyExit
+      // v tomto seznamu nejsou a zůstávají vypnuté.
+      const enabled = true;
+      insFeature.run(
+        row.product_id, feature.key, feature.name.cs,
+        feature.description.cs,
+        feature.defaultEnabled ? 1 : 0,
+        enabled ? 1 : 0,
+        feature.sensitive ? 1 : 0,
+      );
+    }
+  }
+  // Přepínače propojení zapnuté dle potřeb (Jiří 25. 12.
+  // 2026 10:56), jen nikdy nepřepnuté (version 1); ruční
+  // vypnutí administrátorem se restartem nepřepíše.
+  // freeCall a safetyExit zůstávají vypnuté.
+  db.prepare(
+    `UPDATE features SET enabled = 1
+     WHERE version = 1 AND updated_at IS NULL AND key IN
+       ('synthesisId','synthesisIdProfiles','crossAppUnlock',
+        'sync','statistics','feedback','registration','pairing',
+        'syncCustomCards','sharedProfiles',
+        'licenceControl','sluzbySynthesis')`,
+  ).run();
+  // Veřejný stav podle skutečnosti: připravený projekt není
+  // veřejný, Táta má právo je hlavní veřejný portál.
+  try {
+    db.prepare(
+      `UPDATE project_directory_entries SET visibility = 'hidden', updated_at = ?
+       WHERE product_id IN (SELECT product_id FROM products WHERE status = 'prepared')
+         AND visibility = 'public'`,
+    ).run(nowIso());
+    db.prepare(
+      `UPDATE project_directory_entries SET visibility = 'public', updated_at = ?
+       WHERE product_id = 'TATA_MA_PRAVO' AND visibility = 'hidden'`,
+    ).run(nowIso());
+  } catch { /* tabulka rozcestníku ještě nemusí existovat */ }
 }

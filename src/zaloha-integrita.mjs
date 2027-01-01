@@ -7,6 +7,7 @@
 // health a reportu job vytvoří, spočítá mimo cestu
 // nasazení a strukturovaný výsledek dopsat sem i do
 // deployEvidence balíčku. Nic nemaže, zálohu jen čte.
+import { CONTROL_VERSION } from "./verze.mjs";
 import { randomUUID } from "node:crypto";
 import { containsSecret, ensureWorkRuleTables }
   from "./pravidla-prace.mjs";
@@ -235,7 +236,7 @@ Spustit kontrolu nejnovější zálohy</button>
 <button id="refresh" type="button">Obnovit stav</button></p>
 <p id="msg" class="muted" role="status">Načítám stav…</p>
 <div id="app"></div>
-<p class="muted" style="text-align:center">control/zaloha-integrita · CTRL-UI-7015 · 1.22.153</p>
+<p class="muted" style="text-align:center">control/zaloha-integrita · CTRL-UI-7015 · ${CONTROL_VERSION}</p>
 <script>
 var esc=function(s){return String(s??"").replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})};
 function csrf(){return fetch("/v1/admin/session").then(function(r){return r.json()}).then(function(j){return j.csrfToken||""}).catch(function(){return ""})}

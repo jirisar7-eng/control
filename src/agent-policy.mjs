@@ -64,7 +64,7 @@ export const DEFAULT_AGENT_POLICY = {
   sensitiveFeaturesReadOnly: true,
   // Schránka zpráv/úkolů mezi Sofií a Muse dobrovolníka.
   messagesEnabled: true,
-  messageMaxLength: 2000,
+  messageMaxLength: 20000,
 };
 
 export function ensureAgentPolicyTables(db) {
@@ -112,7 +112,7 @@ export function sanitizeAgentPolicyRules(rules) {
         rules[key] <= 1000) out[key] = rules[key];
   }
   if (Number.isInteger(rules.messageMaxLength) &&
-      rules.messageMaxLength >= 1 && rules.messageMaxLength <= 2000) {
+      rules.messageMaxLength >= 1 && rules.messageMaxLength <= 20000) {
     out.messageMaxLength = rules.messageMaxLength;
   }
   out.sensitiveFeaturesReadOnly = true;
@@ -205,8 +205,11 @@ export function evaluateAgentRequest({
   // účtů a rolí (revize 1.20.19) a správa agentních tokenů
   // (1.20.20 — nasazená 1.20.19 tokens.manage přes zrcadlo
   // /v1/agent/admin/* technicky pouštěla).
+  // directory.publish (1.20.62): veřejný stav projektu smí
+  // přes API jen Hlavní AI (Sofie) a jen se schvalovacím
+  // záznamem; jiný agentní token/Klára nikdy sama.
   const neverActions = new Set(["children.data", "secrets.read",
-    "export.bulk", "directory.manage", "directory.publish",
+    "export.bulk", "directory.manage",
     "accounts.manage", "roles.manage", "tokens.manage"]);
   if (cls === AGENT_ACTION_CLASSES.forbidden &&
       !(isAdminAgent && !neverActions.has(action))) {
@@ -239,8 +242,10 @@ export function evaluateAgentRequest({
       reason: "Koncepty přes konektor nejsou povolené politikou." };
   }
   if (cls === AGENT_ACTION_CLASSES.write ||
-      action === "features.sensitive_toggle") {
-    if (isAdminAgent && action !== "features.sensitive_toggle") {
+      action === "features.sensitive_toggle" ||
+      action === "directory.publish") {
+    if (isAdminAgent && action !== "features.sensitive_toggle" &&
+        action !== "directory.publish") {
       if (!policy.rules.adminWriteEnabled) {
         return { allow: false, rule: "admin_write_disabled",
           class: cls,

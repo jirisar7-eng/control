@@ -140,9 +140,11 @@ export function defaultCapabilityManifest(product, context = {}) {
         ? entry("available",
           "Obsah Bezpečně se Samem přes konektor jen jako " +
           "metadata; publikace patří člověku/schválení.")
-        : entry("planned",
-          "Obsah tohoto projektu přes bránu Sofie zatím " +
-          "napojený není (etapa 2)."),
+        : entry("available",
+          "Obsah přes konektor z registru Controlu: " +
+          "registr projektu, karta rozcestníku, menu a " +
+          "přesměrování (coverage partial); plné stránky " +
+          "má napojené zatím jen Bezpečně se Samem."),
       settings: entry("available",
         featureCount
           ? `Přepínače funkcí v Controlu (${featureCount}, ` +
@@ -175,14 +177,17 @@ export function defaultCapabilityManifest(product, context = {}) {
         ? entry("available",
           "Obsahová metadata přes konektor; těla zpráv a " +
           "publikace podle politiky a schválení.")
-        : entry("planned",
-          "Příjem obsahu přes bránu zatím napojený není."),
+        : entry("available",
+          "Registrový obsah projektu v Controlu (karta, " +
+          "menu, přesměrování, coverage partial); plný " +
+          "obsah zatím jen Bezpečně se Samem."),
       support: isSam
         ? entry("available",
           "Podpora Bezpečně se Samem přes konektor jen jako " +
           "metadata ticketů podle politiky.")
-        : entry("planned",
-          "Podpora tohoto projektu přes bránu zatím napojená není."),
+        : entry("available",
+          "Podpora projektu přímo v Controlu: tickety, " +
+          "odpovědi a stavy pro každý aktivní projekt."),
     };
   }
 
@@ -379,6 +384,30 @@ export function effectiveCapabilityManifest(product, context, stored) {
     merged.accepts.support.state === "available";
   merged.guardrails = guardrails();
   return merged;
+}
+
+// Krátký pravdivý výpis schopností z manifestu (1.20.57):
+// dřív /v1/agent/info vracelo capabilities: [] natvrdo a
+// /muse/info jen heartbeat projektového klíče, takže živě
+// vypadalo, že žádný projekt nic neumí. Výpis se odvozuje
+// z efektivního manifestu (guardrails platí dál): available
+// zvlášť, planned zvlášť, unavailable/forbidden se jako
+// schopnost nikdy neuvádí. Manifest sám nic nepovoluje.
+export function capabilitySummary(manifest) {
+  const pick = (section, state) => Object.entries(
+    manifest?.[section] ?? {})
+    .filter(([, v]) => v?.state === state)
+    .map(([k]) => `${section}.${k}`);
+  return {
+    available: [...pick("operations", "available"),
+      ...pick("accepts", "available")],
+    planned: [...pick("operations", "planned"),
+      ...pick("accepts", "planned")],
+    source: manifest?.source ?? "derived",
+    projectStatus: manifest?.projectStatus ?? null,
+    note: "Odvozeno z capability manifestu Controlu; " +
+      "oprávnění dál vynucují scopes, RBAC a politika.",
+  };
 }
 
 export function getStoredCapabilities(db, productId) {

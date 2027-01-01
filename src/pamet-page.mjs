@@ -2,6 +2,7 @@
 // sdílené paměti projektů. Mobil, hledání bez
 // diakritiky, účinné rozhodnutí označené, rozpor
 // viditelný. Soukromá rozhodnutí vidí jen oprávnění.
+import { CONTROL_VERSION } from "./verze.mjs";
 export const PAMET_HTML = `<!DOCTYPE html>
 <html lang="cs"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -28,7 +29,7 @@ a{color:#1d4ed8}dl{display:grid;grid-template-columns:130px 1fr;gap:4px 10px}dt{
 <input id="project" type="text" placeholder="Např. BEZPECNE_SE_SAMEM (prázdné = vše)" autocomplete="off">
 <div id="status" class="muted">Načítám…</div>
 <section id="list" aria-label="Rozhodnutí"></section>
-<p class="muted" style="text-align:center">control/pamet · 1.22.153</p>
+<p class="muted" style="text-align:center">control/pamet · ${CONTROL_VERSION}</p>
 </main>
 <script>
 var rows=[];

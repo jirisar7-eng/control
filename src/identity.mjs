@@ -484,7 +484,24 @@ export function ensureIdentityPolishTables(db) {
   add("mfa_level", "mfa_level INTEGER NOT NULL DEFAULT 0");
   add("merged_into", "merged_into TEXT");
   add("merged_at", "merged_at TEXT");
+  // Kompatibilita účtů napříč Synthesis (Jiří 23. 12. 2026):
+  // jeden účet SiD pro Control, Tátů, Sama i další projekty.
+  add("control_admin_user_id", "control_admin_user_id INTEGER");
   db.exec(`
+    CREATE TABLE IF NOT EXISTS synthesis_account_links (
+      id TEXT PRIMARY KEY,
+      account_id TEXT NOT NULL REFERENCES synthesis_accounts(id) ON DELETE CASCADE,
+      source_system TEXT NOT NULL,
+      external_id TEXT NOT NULL,
+      email TEXT,
+      linked_at TEXT NOT NULL,
+      UNIQUE(source_system, external_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_synthesis_links_account
+      ON synthesis_account_links(account_id, source_system);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_synthesis_accounts_control_admin
+      ON synthesis_accounts(control_admin_user_id)
+      WHERE control_admin_user_id IS NOT NULL;
     CREATE TABLE IF NOT EXISTS synthesis_account_aliases (
       id TEXT PRIMARY KEY,
       account_id TEXT NOT NULL REFERENCES synthesis_accounts(id) ON DELETE CASCADE,
@@ -992,4 +1009,105 @@ export function revertMerge(db, mergeId, primaryId, nowIso) {
     throw err;
   }
   return { ok: true };
+}
+
+// ---- kompatibilita účtů napříč Synthesis (23. 12. 2026) ----
+// Jeden účet SiD: účet Controlu (admin_users), Táty, Sama
+// i dalších projektů se propojí na tentýž synthesis_accounts
+// řádek. Sam je jen podružný projekt, ne zdroj účtu.
+export function recordAccountLink(db, accountId, sourceSystem,
+  externalId, email, nowIso) {
+  db.prepare(
+    `INSERT INTO synthesis_account_links
+       (id, account_id, source_system, external_id, email, linked_at)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(source_system, external_id) DO UPDATE
+       SET email = excluded.email`,
+  ).run(randomUUID(), accountId, sourceSystem, String(externalId),
+    email ?? null, nowIso());
+}
+export function listAccountLinks(db, accountId) {
+  return db.prepare(
+    `SELECT source_system, external_id, email, linked_at
+       FROM synthesis_account_links WHERE account_id = ?
+      ORDER BY source_system, external_id`,
+  ).all(accountId).map((r) => ({
+    sourceSystem: r.source_system, externalId: r.external_id,
+    email: r.email, linkedAt: r.linked_at,
+  }));
+}
+// Účet Controlu -> účet SiD: při prvním přihlášení přes SiD
+// se existující admin účet automaticky propojí (stejný e-mail,
+// hash hesla z Controlu), žádná migrace ze Sama. Control je
+// autorita hesla: hash se při propojení synchronizuje.
+export function linkControlAdminAccount(db, adminUser, nowIso) {
+  let account = db.prepare(
+    "SELECT * FROM synthesis_accounts WHERE control_admin_user_id = ?",
+  ).get(adminUser.id) ?? null;
+  if (!account) {
+    account = getAccountByEmailOrAlias(db, adminUser.email);
+  }
+  if (account) {
+    if (account.merged_into || account.status !== "active") return null;
+    db.prepare(
+      `UPDATE synthesis_accounts
+          SET control_admin_user_id = ?, password_hash = ?
+        WHERE id = ?`,
+    ).run(adminUser.id, adminUser.password_hash, account.id);
+    account = getAccountById(db, account.id);
+  } else {
+    const id = randomUUID();
+    db.prepare(
+      `INSERT INTO synthesis_accounts
+         (id, email, password_hash, language, status,
+          verification_level, created_at, control_admin_user_id)
+       VALUES (?, ?, ?, 'cs', 'active', 1, ?, ?)`,
+    ).run(id, adminUser.email, adminUser.password_hash,
+      nowIso(), adminUser.id);
+    account = getAccountById(db, id);
+  }
+  recordAccountLink(db, account.id, "control",
+    String(adminUser.id), adminUser.email, nowIso);
+  return account;
+}
+// Účet jiného projektu (Táta, Sam, další) -> tentýž účet SiD.
+// Projekt serverově ověřil svého uživatele a má jeho souhlas;
+// Control najde účet podle e-mailu/aliasu, nebo založí nový
+// (passwordHash dodá projekt, jinak nepoužitelný hash a heslo
+// si uživatel nastaví obnovou). Konflikt = 409, nikdy tiché
+// sloučení dvou různých účtů.
+export function linkExternalAccount(db, { sourceSystem, externalId,
+  email, passwordHash, nowIso }) {
+  const existingLink = db.prepare(
+    `SELECT * FROM synthesis_account_links
+      WHERE source_system = ? AND external_id = ?`,
+  ).get(sourceSystem, String(externalId));
+  let account = getAccountByEmailOrAlias(db, email);
+  if (existingLink) {
+    const linked = getAccountById(db, existingLink.account_id);
+    if (linked && (!account || account.id !== linked.id)) {
+      // Externí účet už patří jinému účtu SiD: jiný e-mail
+      // se nikdy tiše nepřepíše na něj.
+      return { ok: false, reason: "account_link_conflict" };
+    }
+    account = linked;
+  }
+  if (account && (account.merged_into || account.status !== "active")) {
+    return { ok: false, reason: "account_not_active" };
+  }
+  let created = false;
+  if (!account) {
+    const id = randomUUID();
+    db.prepare(
+      `INSERT INTO synthesis_accounts
+         (id, email, password_hash, language, status,
+          verification_level, created_at)
+       VALUES (?, ?, ?, 'cs', 'active', 1, ?)`,
+    ).run(id, email, passwordHash, nowIso());
+    account = getAccountById(db, id);
+    created = true;
+  }
+  recordAccountLink(db, account.id, sourceSystem,
+    String(externalId), email, nowIso);
+  return { ok: true, account, created };
 }

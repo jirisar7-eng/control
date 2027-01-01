@@ -4,6 +4,7 @@
 // AI, role a oprávnění Synthesis. Nikdy soukromé údaje
 // ani hodnoty tokenů. Mobil, hledání bez diakritiky,
 // detail bez reloadu celé stránky.
+import { CONTROL_VERSION } from "./verze.mjs";
 export const PROFILY_HTML = `<!DOCTYPE html>
 <html lang="cs"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -34,7 +35,7 @@ a{color:#1d4ed8}
 <div id="status" class="muted">Načítám…</div>
 <section id="detail"></section>
 <section id="list" aria-label="Seznam profilů"></section>
-<p class="muted" style="text-align:center">control/profily · 1.22.153</p>
+<p class="muted" style="text-align:center">control/profily · ${CONTROL_VERSION}</p>
 </main>
 <script>
 var profiles=[];

@@ -5,7 +5,7 @@ import { CHAT_TEAM, CHAT_TEAM_AI, ensureChatTables, canAccessChatRoom, parseMent
 import { CONTROL_VERSION } from "../src/verze.mjs";
 
 test("Lenka je členkou obou místností natrvalo", () => {
-  assert.equal(CONTROL_VERSION, "1.22.162");
+  assert.equal(CONTROL_VERSION, "1.22.165");
   assert.ok(CHAT_TEAM.includes("Lenka"));
   assert.ok(CHAT_TEAM_AI.includes("Lenka"));
   const db = new DatabaseSync(":memory:");

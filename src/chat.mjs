@@ -369,10 +369,36 @@ export function ensureChatTables(db, { force = false } = {}) {
       AND ${emptyAccess}`).run(JSON.stringify(
     [...TEAM_ROLES, "rodic-uzivatel", "dobrovolnik-cteni",
      "dobrovolnik-podpora"]));
+  // Oprava běžného účtu (1.22.188, Jiří 1. 1. 2027):
+  // systémové komunita/podpora místnosti založené starší
+  // verzí mohly mít v access_roles_json jen týmové role;
+  // seed je nikdy nepřepisoval (jen NULL), takže rodič/
+  // uživatel viděl prázdné Chaty. Role se proto slučují
+  // i pro veřejné role, jen u systémových místností;
+  // výslovný zákaz jednotlivce (deny) dál platí.
+  for (const room of db.prepare(
+      `SELECT * FROM chat_rooms WHERE created_by = 'system'
+        AND kind IN ('komunita', 'podpora')`).all()) {
+    const want = room.kind === 'komunita'
+      ? [...TEAM_ROLES, "rodic-uzivatel", "dobrovolnik-cteni",
+         "dobrovolnik-podpora"]
+      : [...TEAM_ROLES, "rodic-uzivatel", "dobrovolnik-podpora"];
+    const roles = [...new Set([
+      ...parseJsonList(room.access_roles_json), ...want])];
+    if (roles.length !== parseJsonList(room.access_roles_json).length)
+      db.prepare("UPDATE chat_rooms SET access_roles_json = ? WHERE id = ?")
+        .run(JSON.stringify(roles), room.id);
+  }
   db.prepare(`UPDATE chat_rooms SET archived_at = ?
     WHERE created_by = 'system'
-      AND id NOT IN ('spolecne', 'technicke-zalezitosti')
+      AND id NOT IN ('spolecne', 'technicke-zalezitosti',
+        'komunita-obecna', 'podpora-obecna')
       AND archived_at IS NULL`).run(now);
+  // Hlavní komunita a podpora jsou skutečné místnosti
+  // běžného účtu, ne archiv: odarchivovat (1.22.188),
+  // ať je vidí uživatel i moderující tým v seznamu.
+  db.prepare(`UPDATE chat_rooms SET archived_at = NULL
+    WHERE id IN ('komunita-obecna', 'podpora-obecna')`).run();
   db.exec(`CREATE TABLE IF NOT EXISTS chat_message_hidden (
     message_id INTEGER NOT NULL, author TEXT NOT NULL,
     hidden_at TEXT NOT NULL,
@@ -572,17 +598,50 @@ export function chatCodeBlocks(body) {
   return out;
 }
 
+// Přílohy pro AI kolegy (1.22.188, Jiří 1. 1. 2027
+// screenshoty „AI nevidí fotku, odpovídají pošli“):
+// zpráva jen s obrázkem měla prázdný text a notifikace
+// ani náhled přílohu nezmiňovaly, takže AI netušila,
+// že má co stahovat. Každá příloha teď nese isImage,
+// url/downloadUrl a přesný příkaz helperu ke stažení;
+// notifikace, náhled místnosti i Muse ping přílohy
+// nesou taky. Stažení dál hlídá RBAC místnosti
+// (GET /v1/chat/files/:id, agentní token kolegy).
+export function chatFilesView(db, messageId) {
+  try {
+    return db.prepare(
+      `SELECT id, filename, content_type, size_bytes, sha256
+         FROM chat_files WHERE message_id = ? ORDER BY id`)
+      .all(messageId)
+      .map((f) => {
+        const contentType = chatFileContentType(
+          f.filename, f.content_type);
+        return { id: f.id, filename: f.filename,
+          contentType, sizeBytes: f.size_bytes,
+          sha256: f.sha256,
+          isImage: contentType.startsWith("image/"),
+          url: `/v1/chat/files/${f.id}`,
+          downloadUrl: `/v1/chat/files/${f.id}`,
+          helperCommand: "chat-file-download --attachment " +
+            `${f.id} --out ${safeChatFilename(f.filename)}` };
+      });
+  } catch { return []; }
+}
+export function chatAttachmentHint(files) {
+  if (!files?.length) return "";
+  const parts = files.map((f) =>
+    `${f.isImage ? "obrázek" : "soubor"} ${f.filename} ` +
+    `(${f.downloadUrl}; stáhni a prohlédni: ` +
+    `${f.helperCommand})`);
+  return "Příloha: " + parts.join(", ") +
+    ". Neodpovídej, že přílohu nevidíš nebo ať ji " +
+    "pošle znovu — stáhni si ji tím příkazem.";
+}
 export function chatMessageView(db, row) {
   const reactions = db.prepare(
     `SELECT emoji, author FROM chat_reactions
       WHERE message_id = ? ORDER BY created_at`).all(row.id);
-  const files = db.prepare(
-    `SELECT id, filename, content_type, size_bytes, sha256
-       FROM chat_files WHERE message_id = ? ORDER BY id`).all(row.id)
-    .map((f) => ({ id: f.id, filename: f.filename,
-      contentType: chatFileContentType(f.filename, f.content_type), sizeBytes: f.size_bytes,
-      sha256: f.sha256,
-      url: `/v1/chat/files/${f.id}` }));
+  const files = chatFilesView(db, row.id);
   let task = null;
   if (row.task_id) {
     try {
@@ -665,13 +724,17 @@ export function ensureChatMusePingsTable(db) {
     CREATE INDEX IF NOT EXISTS idx_chat_muse_pings_room
       ON chat_muse_pings(room_id, state, id)`);
 }
-export function chatMusePingView(row) {
+export function chatMusePingView(db, row) {
   if (!row) return null;
+  const attachments = db
+    ? chatFilesView(db, Number(row.last_message_id)) : [];
   return { id: Number(row.id), recipient: row.recipient,
     roomId: row.room_id,
     firstMessageId: Number(row.first_message_id),
     lastMessageId: Number(row.last_message_id),
     count: Number(row.count), state: row.state,
+    attachments,
+    attachmentHint: chatAttachmentHint(attachments),
     createdAt: row.created_at, updatedAt: row.updated_at,
     sentAt: row.sent_at ?? null };
 }
@@ -709,7 +772,7 @@ export function queueChatMusePings(db, row, now, notify) {
         SET count = count + 1, last_message_id = ?,
           updated_at = ? WHERE id = ?`)
         .run(row.id, now, pending.id);
-      out.push({ ...chatMusePingView(db.prepare(
+      out.push({ ...chatMusePingView(db, db.prepare(
         "SELECT * FROM chat_muse_pings WHERE id = ?")
         .get(pending.id)), coalesced: true });
       continue;
@@ -721,7 +784,7 @@ export function queueChatMusePings(db, row, now, notify) {
       .run(recipient, row.room_id, row.id, row.id, now, now);
     if (notify) notify.run(recipient, row.id, row.room_id,
       "muse-ping", now);
-    out.push({ ...chatMusePingView(db.prepare(
+    out.push({ ...chatMusePingView(db, db.prepare(
       "SELECT * FROM chat_muse_pings WHERE id = ?")
       .get(Number(info.lastInsertRowid))), coalesced: false });
   }
@@ -739,11 +802,11 @@ export function listChatMusePings(db, { recipient = null,
   return db.prepare(`SELECT * FROM chat_muse_pings
     ${where.length ? "WHERE " + where.join(" AND ") : ""}
     ORDER BY id ASC LIMIT ?`).all(...args, lim)
-    .map(chatMusePingView);
+    .map((r) => chatMusePingView(db, r));
 }
 export function getChatMusePing(db, id) {
   ensureChatMusePingsTable(db);
-  return chatMusePingView(db.prepare(
+  return chatMusePingView(db, db.prepare(
     "SELECT * FROM chat_muse_pings WHERE id = ?")
     .get(Number(id) || 0));
 }
@@ -1374,6 +1437,21 @@ export function createChatChannel(db, { title, author, now }) {
   return db.prepare("SELECT * FROM chat_rooms WHERE id = ?").get(id);
 }
 
+// DM běžného účtu (1.22.188, Jiří 1. 1. 2027
+// screenshot „Soukromou zprávu se nepodařilo
+// otevřít“): dřív směl rodič/uživatel soukromě jen
+// Sofii, klik na kohokoli jiného v Lidech končil
+// 403. Nově smí soukromě celému týmu Synthesis
+// (Jiří jako člověk i AI kolegové Sofie, Klára,
+// Tomáš, Nela, Lenka); cizímu běžnému účtu dál ne
+// (bezpečná míra, žádný volný chat s cizími lidmi),
+// s ostatními uživateli se mluví v komunitě.
+export function canOpenChatDm({ me, meRole, to }) {
+  if (!me || !to || to === me) return false;
+  if (CHAT_PUBLIC_ROLES.includes(meRole))
+    return CHAT_TEAM.includes(to);
+  return true;
+}
 export function openChatDm(db, { author, to, now }) {
   ensureChatTables(db);
   if (!to || to === author) return null;
@@ -1432,12 +1510,22 @@ export function chatNotifications(db, author, roleHint = null, { limit = null, o
       // místnosti, ve které sami nejsou (22:33).
       (["moderace", "moderace-odvolani"].includes(n.kind) &&
        ["Sofie", "Jiří"].includes(author)))
-    .map((n) => ({ id: n.id, kind: n.kind, roomId: n.room_id,
+    .map((n) => {
+      const attachments = n.msg_deleted_at &&
+          !["moderace", "moderace-odvolani"].includes(n.kind)
+        ? [] : chatFilesView(db, n.message_id);
+      const attLabel = attachments.map((f) =>
+        `[${f.isImage ? "obrázek" : "soubor"}: ${f.filename}]`)
+        .join(" ");
+      return { id: n.id, kind: n.kind, roomId: n.room_id,
       roomTitle: rooms.get(n.room_id)?.title ?? n.room_id,
       messageId: n.message_id, from: n.from_author,
+      attachments,
+      attachmentHint: chatAttachmentHint(attachments),
       preview: n.msg_deleted_at &&
           !["moderace", "moderace-odvolani"].includes(n.kind)
-        ? "" : chatPreviewText(n.body),
+        ? "" : [chatPreviewText(n.body), attLabel]
+            .filter(Boolean).join(" "),
       mustRespond: !n.read_at && ["zminka", "mention", "moderace"].includes(n.kind),
       replyRoomId: n.room_id,
       replyHint: ["zminka", "mention"].includes(n.kind)
@@ -1449,7 +1537,7 @@ export function chatNotifications(db, author, roleHint = null, { limit = null, o
           "omezení/odvolání, veřejně nezostouzej."
         : "Zkontroluj místnost a reaguj podle potřeby: " +
           "chat-list --room " + n.room_id,
-      readAt: n.read_at, createdAt: n.created_at }))
+      readAt: n.read_at, createdAt: n.created_at }; })
     .filter((n, i, all) => n.kind === "zminka" ||
       !all.some((x) => x.messageId === n.messageId &&
         x.kind === "zminka"))
@@ -1467,7 +1555,7 @@ export function chatNotifications(db, author, roleHint = null, { limit = null, o
 // jinak offline.
 export const CHAT_ONLINE_MS = 180_000;
 export const CHAT_RECENT_MS = 20 * 60_000;
-export function chatPresence(db, nowMs = Date.now()) {
+export function chatPresence(db, nowMs = Date.now(), viewer = null) {
   ensureChatTables(db);
   ensureChatAccessTables(db);
   const rows = db.prepare("SELECT * FROM chat_presence").all();
@@ -1523,7 +1611,12 @@ export function chatPresence(db, nowMs = Date.now()) {
       bump(r.name, r.last_at);
     }
   } catch {}
-  return CHAT_TEAM.map((name) => {
+  // Běžný účet musí v Lidech vidět pravdivě i sebe
+  // (1.22.188): dřív přítomnost vracela jen tým, takže
+  // přihlášený rodič svítil offline / vůbec tam nebyl.
+  const names = viewer && !CHAT_TEAM.includes(viewer)
+    ? [...CHAT_TEAM, viewer] : CHAT_TEAM;
+  return names.map((name) => {
     const r = rows.find((x) => x.author === name);
     const last = latest.get(name) ?? 0;
     const age = last ? nowMs - last : Infinity;
@@ -1701,8 +1794,10 @@ export function chatRooms(db, author,
       lastAuthorLabel: lastRow
         ? chatPersonView(db, lastRow.author,
             lastRow.author_kind).label : null,
+      lastAttachments: lastRow && !lastRow.deleted_at
+        ? chatFilesView(db, lastRow.id) : [],
       lastPreview: lastRow
-        ? `${lastRow.author}: ${lastRow.deleted_at ? 'Zpráva byla smazána' : chatPreviewText(lastRow.body, 80)}`
+        ? `${lastRow.author}: ${lastRow.deleted_at ? 'Zpráva byla smazána' : [chatPreviewText(lastRow.body, 80), ...chatFilesView(db, lastRow.id).map((f) => `[${f.isImage ? "obrázek" : "soubor"}: ${f.filename}]`)].filter(Boolean).join(" ")}`
         : "", lastAt: lastRow?.delivered_at ?? null,
       unread, mentionUnread };
   });
@@ -1794,10 +1889,74 @@ export function chatAccessFor(db, email) {
   ).get(String(email).trim().toLowerCase());
   return row && row.can_read ? row : null;
 }
+// Lidské jméno místo hashe (1.22.188, Jiří 1. 1. 2027):
+// dřív se bez jména z registrace vyrábělo „Uživatel
+// <6 znaků id účtu>“. Nově se jméno odvodí hezky
+// z e-mailu (jan.novak@… -> Jan Novak), v registraci
+// se na něj formulář ptá povinně a předvyplní ho,
+// a existující hash jména se při návštěvě chatu
+// přejmenuje z e-mailu (historie drží pohromadě
+// přes renameChatPerson). Jméno jde dál změnit
+// v profilu (POST /v1/chat/profile).
+export function isGeneratedChatName(name) {
+  return /^Uživatel [0-9a-f]{6}$/i.test(String(name ?? "").trim());
+}
+export function chatDisplayNameFromEmail(email) {
+  const local = String(email ?? "").split("@")[0]
+    .split("+")[0].toLowerCase();
+  const parts = local.split(/[^\p{L}\p{N}]+/u)
+    .filter((p) => p && !/^\d+$/.test(p))
+    .map((p) => p.replace(/\d+$/u, ""))
+    .filter((p) => p.length >= 2 && !/^[0-9a-f]{6,}$/.test(p));
+  if (!parts.length) return "Uživatel Synthesis";
+  return parts.slice(0, 3)
+    .map((p) => p[0].toLocaleUpperCase("cs") + p.slice(1))
+    .join(" ").slice(0, 40);
+}
+function uniqueChatName(db, base, email) {
+  let name = base;
+  for (let i = 2; i < 100; i++) {
+    const clash = db.prepare(
+      `SELECT 1 FROM chat_access WHERE person_name = ?
+        AND email <> ? AND revoked_at IS NULL`)
+      .get(name, String(email).trim().toLowerCase());
+    if (!clash && !CHAT_TEAM.includes(name)) return name;
+    name = `${base} ${i}`;
+  }
+  return name;
+}
+export function ensureChatDisplayName(db, email, preferred = "") {
+  ensureChatAccessTables(db);
+  const row = chatAccessFor(db, email);
+  if (!row) return null;
+  const wanted = String(preferred ?? "").trim()
+    .replace(/\s+/g, " ").slice(0, 40);
+  if (wanted && !isGeneratedChatName(wanted) &&
+      !wanted.includes("@") && wanted !== row.person_name &&
+      CHAT_PUBLIC_ROLES.includes(row.role)) {
+    const out = renameChatPerson(db, email,
+      uniqueChatName(db, wanted, email));
+    if (out && !out.error) return out;
+  }
+  if (isGeneratedChatName(row.person_name) ||
+      row.person_name.includes("@")) {
+    const out = renameChatPerson(db, email,
+      uniqueChatName(db, chatDisplayNameFromEmail(email), email));
+    if (out && !out.error) return out;
+  }
+  return row;
+}
 export function grantChatAccess(db, { email, personName, role,
   canWrite = true, grantedBy }) {
   ensureChatAccessTables(db);
   const now = new Date().toISOString();
+  // Nikdy hash ani e-mail jako jméno (1.22.188).
+  let cleanName = String(personName ?? "").trim()
+    .replace(/\s+/g, " ").slice(0, 80);
+  if (!cleanName || cleanName.includes("@") ||
+      isGeneratedChatName(cleanName))
+    cleanName = uniqueChatName(db,
+      chatDisplayNameFromEmail(email), email);
   db.prepare(`INSERT INTO chat_access
       (email, person_name, role, can_read, can_write, granted_by,
        created_at, revoked_at)
@@ -1806,7 +1965,7 @@ export function grantChatAccess(db, { email, personName, role,
       role = excluded.role, can_read = 1,
       can_write = excluded.can_write,
       granted_by = excluded.granted_by, revoked_at = NULL`)
-    .run(String(email).trim().toLowerCase(), personName, role,
+    .run(String(email).trim().toLowerCase(), cleanName, role,
       canWrite ? 1 : 0, grantedBy, now);
   return chatAccessFor(db, email);
 }
@@ -2280,10 +2439,11 @@ export function maybeSafeAiReply(db, { room, author,
   // 1c68a198): bez přístupu do místnosti AI neodpovídá.
   if (!canAccessChatRoom(db, room, author, authorRole))
     return null;
-  const dmSofie = room.kind === "soukroma" &&
-    chatRoomMembers(db, room).includes("Sofie");
+  const dmTeamAi = room.kind === "soukroma" &&
+    chatRoomMembers(db, room).some((n) =>
+      CHAT_AI_TEAM.some((ai) => ai.name === n));
   if (isPublic &&
-      !["komunita", "podpora"].includes(room.kind) && !dmSofie)
+      !["komunita", "podpora"].includes(room.kind) && !dmTeamAi)
     return null;
   // Tým: komunita, podpora a pracovní místnosti. Jiřího
   // společný chat a soukromé zprávy mají skutečné AI
@@ -2368,10 +2528,20 @@ export function maybeSafeAiReply(db, { room, author,
         message.id, room.id, now);
     } catch {}
   }
+  const attFiles = chatFilesView(db, message.id);
+  const attOnly = attFiles.length &&
+    !String(message.body ?? "").replace(/@\S+/g, "").trim();
   const out = postChatMessage(db, { roomId: room.id,
     author: "Sofie", authorKind: "ai",
-    body: isTeam ? (AI_TEAM_REPLIES[category] ??
-      AI_REPLIES[category]) : AI_REPLIES[category],
+    body: attOnly
+      ? `Díky, ${attFiles.some((f) => f.isImage)
+          ? "obrázek" : "soubor"} ` +
+        `${attFiles.map((f) => f.filename).join(", ")} ` +
+        "mám a předávám ho týmu k prohlédnutí. " +
+        "Nemusíš ho posílat znovu; kdybys k němu chtěl/a " +
+        "něco doplnit, napiš to sem."
+      : isTeam ? (AI_TEAM_REPLIES[category] ??
+        AI_REPLIES[category]) : AI_REPLIES[category],
     replyTo: message.id, now });
   const messages = [out.message];
   // Komunita: odpovídají všichni AI podle role.

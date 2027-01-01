@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { musePageHtml, museManifest, MUSE_COPY_COMMAND } from "../src/muse-page.mjs";
 import { CONTROL_VERSION } from "../src/verze.mjs";
 
-test("muse stranka 1.22.161 vzhled a texty", () => {
-  assert.equal(CONTROL_VERSION, "1.22.161");
+test("muse stranka 1.22.165 vzhled a texty", () => {
+  assert.equal(CONTROL_VERSION, "1.22.165");
   const html = musePageHtml({ version: CONTROL_VERSION, archiveSha256: "a".repeat(64), archiveSize: 123 });
   assert.match(html, /SYNTHESIS \| Control — připojení Muse/);
   assert.match(html, /napříč projekty Synthesis/);

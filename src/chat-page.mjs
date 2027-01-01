@@ -1148,7 +1148,8 @@ async function newChannel(){const t=prompt('Název kanálu');if(!t)return;
  await loadRooms();if(r.room)openRoom(r.room.id,true);}
 async function openDm(name){const r=await api('/v1/chat/dm',
   {method:'POST',body:JSON.stringify({to:name})});
- await loadRooms();if(r.room)openRoom(r.room.id,true);}
+ if(!r.room){alert(r.message||'Soukromou zprávu se nepodařilo otevřít.');return;}
+ await loadRooms();openRoom(r.room.id,true);}
 function renderRoomHead(){const cur=rooms.find(x=>x.id===room);if(!cur)return;
  // Bezpečná AI (1.22.29): v komunitě a podpoře je vidět,
  // že Sofie je AI, co smí a že osobní údaje sem nepatří.
@@ -2009,6 +2010,9 @@ function renderMenuProfil(){
  if(p.roleLabel)rows+=minfo('🎭','Role','',p.roleLabel);
  let h='<div class="menucard">'+rows+'</div>';
  if(p.canRename)h+='<div class="menusection">Změnit jméno</div>'
+  +(p.suggestedName&&p.suggestedName!==p.name
+    ?'<p class="menunote">Jméno jsme odvodili z e-mailu jako „'
+      +esc(p.suggestedName)+'“. Klidně si ho změň na svoje.</p>':'')
   +'<input class="menuinput" id="profilename" maxlength="40" value="'
   +esc(p.name||'')+'" aria-label="Jméno v chatu">'
   +'<button type="button" class="menubtn primary" id="profilesave">'
@@ -2541,6 +2545,9 @@ if('serviceWorker' in navigator)navigator.serviceWorker.register('/chat/sw.js');
  const e=$('#msgs');e.scrollTop=e.scrollHeight;syncComposer();})();
 setInterval(()=>{if(!document.hidden)load();},3000);
 setInterval(()=>{if(!document.hidden)loadMeta();},10000);
+/* Heartbeat přítomnosti (1.22.188): pravdivé online,
+   dokud je chat otevřený a viditelný. */
+setInterval(()=>{if(!document.hidden)api('/v1/chat/presence',{method:'POST',body:'{}'}).then(r=>{if(r.presence){presence=r.presence;sigPresence='';renderPresence();}});},30000);
 let esRetry=1000;function connectStream(){try{const es=new EventSource('/v1/chat/stream');es.onopen=()=>{esRetry=1000;load();loadRooms();};es.onerror=()=>{es.close();setTimeout(connectStream,esRetry);esRetry=Math.min(esRetry*2,30000);};
  es.onmessage=e=>{try{const d=JSON.parse(e.data);
   if(d.type==='presence'){presence=d.presence;sigPresence='';renderPresence();}
@@ -2691,4 +2698,18 @@ export const CHAT_REGISTER_HTML = CHAT_LOGIN_HTML
   .replace("btn.textContent='Přihlásit se';})",
     "btn.textContent='Registrovat se a vstoupit do chatu';})")
   .replace("msg.textContent='Přihlášení se nepodařilo. Zkontroluj připojení a zkus to znovu.';",
-    "msg.textContent='Registrace se nepodařila. Zkontroluj připojení a zkus to znovu.';");
+    "msg.textContent='Registrace se nepodařila. Zkontroluj připojení a zkus to znovu.';")
+  // Jméno povinné a předvyplněné z e-mailu hezky
+  // (1.22.188): jan.novak@… -> Jan Novak, uživatel
+  // ho může přepsat; nikdy se negeneruje hash.
+  .replace("</script>",
+    "var em=document.getElementById('email'),nm=document.getElementById('name');"
+    + "function hezkeJmeno(v){var l=String(v||'').split('@')[0].split('+')[0].toLowerCase();"
+    + "var p=l.split(/[^a-záčďéěíňóřšťúůýž0-9]+/i).filter(function(x){return x&&!/^\\d+$/.test(x);})"
+    + ".map(function(x){return x.replace(/\\d+$/,'');})"
+    + ".filter(function(x){return x.length>=2&&!/^[0-9a-f]{6,}$/.test(x);});"
+    + "return p.slice(0,3).map(function(x){return x[0].toLocaleUpperCase('cs')+x.slice(1);}).join(' ');}"
+    + "if(em&&nm){em.addEventListener('input',function(){"
+    + "if(!nm.value||nm.dataset.auto==='1'){nm.value=hezkeJmeno(em.value);nm.dataset.auto='1';}});"
+    + "nm.addEventListener('input',function(){nm.dataset.auto='';});}"
+    + "</script>");

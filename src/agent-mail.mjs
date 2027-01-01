@@ -24,6 +24,13 @@ export function ensureAgentMailTables(db) {
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS agent_mail_identities (
+      token_id INTEGER NOT NULL,
+      email TEXT NOT NULL,
+      person_name TEXT,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (token_id, email)
+    );
     CREATE TABLE IF NOT EXISTS agent_mail_sends (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       token_id INTEGER NOT NULL,
@@ -66,6 +73,11 @@ export function mailboxForToken(db, tokenId) {
     "SELECT token_id, email, person_name, created_at, updated_at " +
     "FROM agent_mailboxes WHERE token_id = ?").get(tokenId) ?? null;
 }
+export function mailIdentitiesForToken(db, tokenId) {
+  return db.prepare(
+    "SELECT email, person_name FROM agent_mail_identities " +
+    "WHERE token_id = ? ORDER BY email").all(tokenId);
+}
 export function mailboxSecretForToken(db, tokenId, secret) {
   const row = db.prepare(
     "SELECT * FROM agent_mailboxes WHERE token_id = ?")
@@ -74,6 +86,45 @@ export function mailboxSecretForToken(db, tokenId, secret) {
   const password = decryptMailboxPassword(secret, row.password_enc);
   return password ? { email: row.email,
     personName: row.person_name, password } : null;
+}
+
+// Systémová odesílací schránka Controlu (1.20.72): ověřovací
+// kódy aliasu a obnovy hesla odcházejí existující agentní
+// poštou přes Mailcow, bez nového hesla v prostředí. Hledá
+// se schránka podle preferované adresy (CONTROL_IDENTITY_
+// MAIL_FROM bez hesla), pak její odesílací identita u jiné
+// schránky, nakonec schránka Sofie. Bez schránky nebo bez
+// šifrovacího klíče vrací null (fail-closed). Heslo se
+// nikdy nevrací do API, auditu ani logu.
+export function systemMailboxSecret(db, secret,
+    preferredEmail = null) {
+  ensureAgentMailTables(db);
+  const wanted = [preferredEmail, "sofie@tatovacesta.cz"]
+    .filter((e) => typeof e === "string" && e.includes("@"))
+    .map((e) => e.trim().toLowerCase());
+  for (const email of wanted) {
+    const row = db.prepare(
+      "SELECT * FROM agent_mailboxes WHERE lower(email) = ?")
+      .get(email);
+    if (row) {
+      const password = decryptMailboxPassword(secret,
+        row.password_enc);
+      if (password) return { email: row.email,
+        personName: row.person_name, password,
+        fromEmail: row.email };
+    }
+    const ident = db.prepare(
+      "SELECT token_id, email, person_name " +
+      "FROM agent_mail_identities WHERE lower(email) = ?")
+      .get(email);
+    if (ident) {
+      const box = mailboxSecretForToken(db,
+        Number(ident.token_id), secret);
+      if (box) return { ...box, fromEmail: ident.email,
+        personName: ident.person_name || box.personName };
+    }
+  }
+  return null;
 }
 
 // --- minimální IMAP/SMTP klient (Mailcow/Dovecot/Postfix) ---
@@ -206,16 +257,24 @@ export async function imapList(cfg, email, password, limit) {
     const uids = (search.match(/^\* SEARCH ([0-9 ]*)/m)?.[1] ?? "")
       .trim().split(/\s+/).filter(Boolean).map(Number);
     const picked = uids.slice(-limit).reverse();
-    const messages = [];
-    for (const uid of picked) {
-      const out = await cmd(
-        `UID FETCH ${uid} (UID FLAGS BODY.PEEK[HEADER.FIELDS ` +
-        `(FROM TO SUBJECT DATE MESSAGE-ID)])`);
-      const h = parseHeaders(extractLiteral(out));
-      messages.push({ uid, ...h,
-        seen: /\\Seen/.test(out) });
+    if (!picked.length) return { total: uids.length, messages: [] };
+    // Jeden FETCH pro celou stránku (1.20.76) místo
+    // sekvenčního dotazu na každou zprávu.
+    const out = await cmd(
+      `UID FETCH ${picked.join(",")} (UID FLAGS ` +
+      `BODY.PEEK[HEADER.FIELDS ` +
+      `(FROM TO SUBJECT DATE MESSAGE-ID)])`);
+    const byUid = new Map();
+    for (const chunk of out.split(/^\* \d+ FETCH /m).slice(1)) {
+      const uid = Number(chunk.match(/UID (\d+)/)?.[1]);
+      if (!uid) continue;
+      byUid.set(uid, { uid,
+        ...parseHeaders(extractLiteral(chunk)),
+        seen: /\\Seen/.test(chunk) });
     }
-    return { total: uids.length, messages };
+    return { total: uids.length,
+      messages: picked.map((uid) => byUid.get(uid))
+        .filter(Boolean) };
   });
 }
 export async function imapRead(cfg, email, password, uid) {
@@ -236,8 +295,11 @@ export async function imapRead(cfg, email, password, uid) {
       body: body.slice(0, 100_000) };
   });
 }
+const encHeader = (v) => /^[ -~]*$/.test(v) ? v
+  : `=?UTF-8?B?${Buffer.from(v, "utf8").toString("base64")}?=`;
 export async function smtpSend(cfg, email, password,
-  { to, subject, body, inReplyTo = null, fromName = null }) {
+  { to, subject, body, html = null, inReplyTo = null,
+  fromName = null, fromEmail = null }) {
   const c = await connect({ host: cfg.smtpHost || cfg.host,
     port: cfg.smtpPort, secure: cfg.secure,
     tlsServername: cfg.tlsServername,
@@ -255,25 +317,36 @@ export async function smtpSend(cfg, email, password,
     await expect([334]);
     c.write(Buffer.from(password).toString("base64"));
     await expect([235]);
-    c.write(`MAIL FROM:<${email}>`); await expect([250]);
+    c.write(`MAIL FROM:<${fromEmail || email}>`); await expect([250]);
     for (const rcpt of to) {
       c.write(`RCPT TO:<${rcpt}>`); await expect([250, 251]);
     }
+    const boundary = "synthesis-" +
+      Math.random().toString(36).slice(2, 14);
     c.write("DATA"); await expect([354]);
     const headers = [
-      `From: ${fromName ? `${fromName} <${email}>` : email}`,
+      `From: ${fromName ? `${encHeader(fromName)} <${fromEmail || email}>` : (fromEmail || email)}`,
       `To: ${to.join(", ")}`,
-      `Subject: ${subject}`,
+      `Subject: ${encHeader(subject)}`,
       `Date: ${new Date().toUTCString()}`,
       "MIME-Version: 1.0",
-      'Content-Type: text/plain; charset="utf-8"',
+      ...(html ? [`Content-Type: multipart/alternative; ` +
+        `boundary="${boundary}"`]
+        : ['Content-Type: text/plain; charset="utf-8"']),
       ...(inReplyTo ? [`In-Reply-To: ${inReplyTo}`,
         `References: ${inReplyTo}`] : []),
     ];
-    const stuffed = String(body).replace(/\r?\n/g, "\r\n")
+    const stuff = (t) => String(t).replace(/\r?\n/g, "\r\n")
       .replace(/^\./gm, "..");
+    const payload = html
+      ? [`--${boundary}`,
+         'Content-Type: text/plain; charset="utf-8"', "",
+         stuff(body), `--${boundary}`,
+         'Content-Type: text/html; charset="utf-8"', "",
+         stuff(html), `--${boundary}--`, ""].join("\r\n")
+      : stuff(body);
     c.socket.write(headers.join("\r\n") + "\r\n\r\n" +
-      stuffed + "\r\n.\r\n");
+      payload + "\r\n.\r\n");
     await expect([250]);
     c.write("QUIT");
     return { sent: true };
@@ -305,4 +378,20 @@ export function mailConfigFromEnv(options = {}, env = process.env) {
     secret: options.mailboxEncryptionKey ??
       env.CONTROL_MAILBOX_ENCRYPTION_KEY ?? null,
   };
+}
+
+// SMRC-002: interní sonda pošty bez přihlášení a bez dat.
+// Jen TCP spojení na interní IMAP host z konfigurace;
+// veřejná trasa je až záloha ve statusu služeb.
+export function mailInternalProbe(cfg = {}, timeoutMs = 1500) {
+  const host = cfg.imapHost || cfg.host;
+  const port = Number(cfg.imapPort || 993);
+  if (!host) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const socket = net.connect({ host, port });
+    const done = (ok) => { socket.destroy(); resolve(ok); };
+    socket.setTimeout(timeoutMs, () => done(false));
+    socket.once("connect", () => done(true));
+    socket.once("error", () => done(false));
+  });
 }

@@ -24,6 +24,7 @@
 //    první/poslední výskyt a stupeň eskalace, aby bylo
 //    vidět, co se opakuje, místo opakování Jiřím.
 // Tajemství se do balíku ani porušení nikdy nezapisují.
+import { CONTROL_VERSION } from "./verze.mjs";
 import { randomUUID } from "node:crypto";
 
 // Základní verze registru v kódu (1.22.143, Jiří
@@ -2849,8 +2850,8 @@ button[disabled]{opacity:.45;cursor:default}
 <label for="q">Hledat pravidlo</label>
 <input id="q" type="search" placeholder="ID, název, text, zdroj">
 <div id="app">Načítám…</div>
-<p class="muted" style="text-align:center">control/pravidla · 1.22.153 · CTRL-UI-7042–7045</p>
-<p class="muted" style="text-align:center">control/pravidla · 1.22.153</p>
+<p class="muted" style="text-align:center">control/pravidla · ${CONTROL_VERSION} · CTRL-UI-7042–7045</p>
+<p class="muted" style="text-align:center">control/pravidla · ${CONTROL_VERSION}</p>
 <script>
 var esc=function(s){return String(s??"").replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})};
 var state={data:null,editing:null,version:null};
@@ -2962,8 +2963,10 @@ export const BALICKY_HTML = `<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>SYNTHESIS | Registr balíčků</title>
-<style>:root{color-scheme:light dark;--bg:#f4f6fa;--surface:#ffffff;--border:#c9d4e3;--text:#14202f;--muted:#43566d;--accent:#0b5cad;--btn:#eef3fa}
-@media(prefers-color-scheme:dark){:root{--bg:#0b0f16;--surface:#10151e;--border:#1e2836;--text:#e6edf3;--muted:#9fb0c3;--accent:#58a6ff;--btn:#0d1219}}
+<script>(function(){try{var t=localStorage.getItem("synthesis-control-theme");if(t==="dark"||(t==="system"&&window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.setAttribute("data-theme","dark");}catch(e){}})();</script>
+<style>:root{color-scheme:light;--bg:#f4f6fa;--surface:#ffffff;--border:#c9d4e3;--text:#14202f;--muted:#43566d;--accent:#0b5cad;--btn:#eef3fa}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0b0f16;--surface:#10151e;--border:#1e2836;--text:#e6edf3;--muted:#9fb0c3;--accent:#58a6ff;--btn:#0d1219}
+.themebtn{background:var(--btn);color:var(--text);border:1px solid var(--border)}
 html{background:var(--bg)}
 body{font-family:system-ui,sans-serif;margin:16px;line-height:1.45;max-width:900px;background:var(--bg);color:var(--text)}
 .card{border:1px solid var(--border);background:var(--surface);border-radius:14px;padding:12px 14px;margin:10px 0}
@@ -2987,11 +2990,13 @@ td,th{border-bottom:1px solid var(--border);padding:6px 4px;text-align:left;vert
 .step.done{color:#3fb950}.step.cur{color:var(--text);border-color:var(--accent)}
 @media(max-width:560px){body{margin:10px}}</style></head>
 <body><p><a href="/novy/">← Zpět na nový Control</a></p>
+<p><button type="button" class="themebtn" aria-pressed="false" style="min-height:48px;padding:10px 16px;border-radius:12px;cursor:pointer;font:inherit;font-weight:700">Tmavý vzhled</button></p>
+<script>(function(){var b=document.querySelector(".themebtn");function label(){var d=document.documentElement.getAttribute("data-theme")==="dark";b.textContent=d?"Světlý vzhled":"Tmavý vzhled";b.setAttribute("aria-pressed",d?"true":"false");}b.onclick=function(){var d=document.documentElement.getAttribute("data-theme")==="dark";if(d){document.documentElement.removeAttribute("data-theme");try{localStorage.setItem("synthesis-control-theme","light");}catch(e){}}else{document.documentElement.setAttribute("data-theme","dark");try{localStorage.setItem("synthesis-control-theme","dark");}catch(e){}}label();};label();})();</script>
 <h1>SYNTHESIS | Registr balíčků</h1>
 <p class="muted">Veškerá práce každé AI v balíčku s manifestem. Proces: Převzato → Ověřeno → Testováno → Brána → Nasazeno → Health → Hotovo s důkazem, nebo Vráceno s nálezem. Na VPS má přístup pouze Sofie.</p>
 <input id="q" type="search" placeholder="Hledat balíček, autora, projekt">
 <div id="app">Načítám…</div>
-<p class="muted" style="text-align:center">control/balicky · CTRL-UI-7013</p>
+<p class="muted" style="text-align:center">control/balicky · CTRL-UI-7013 · verze ${CONTROL_VERSION}</p>
 <script>
 var esc=function(s){return String(s??"").replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})};
 var id=(location.pathname.match(/\\/balicky\\/([^/]+)/)||[])[1];
@@ -3149,7 +3154,7 @@ input::placeholder{color:var(--muted)}
 @media(max-width:560px){body{padding:10px}}
 </style></head>
 <body>${body}
-<p class="muted" style="text-align:center">control/pravidla · 1.22.153</p>
+<p class="muted" style="text-align:center">control/pravidla · ${CONTROL_VERSION}</p>
 </body></html>`;
 const ruleChips = (r) =>
   [...r.roles.map((x) =>
@@ -3227,7 +3232,7 @@ export function pravidlaAudienceHtml(db, audience) {
     `<p id="empty" hidden>Žádné pravidlo filtru ` +
     `neodpovídá. Zkus jiný filtr nebo hledání.</p>` +
     `<p class="muted" style="text-align:center">` +
-    `control/pravidla · 1.22.153 · verze pravidel ` +
+    `control/pravidla · ${CONTROL_VERSION} · verze pravidel ` +
     `${escHtml(view.rulesVersion)}</p>` +
     `<script>
 var fold=function(s){return String(s||"").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"")};
