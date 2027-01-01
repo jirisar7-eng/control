@@ -25,6 +25,9 @@ export const AGENT_SCOPES = [
   // má dostat jen potřebné užší scopes. Jen agent Sofie.
   "projects:write", "features:write", "content:write",
   "licences:write", "support:write", "operations:write",
+  // Wiki/společná paměť a MinIO storage (1.20.60): jen
+  // agenti týmu, dobrovolník nikdy.
+  "wiki:read", "wiki:write", "storage:read", "storage:write",
 ];
 export const ADMIN_WRITE_SCOPES = [
   "projects:write", "features:write", "content:write",
@@ -82,13 +85,16 @@ export const AGENT_ROLES = [
     description: "Čtení a zápis obsahu a menu vybraných projektů, čtení podpory a schránka; bez přepínačů, licencí a provozu.",
     scopes: ["control:read", "content:read", "support:read",
       "help:read", "messages:read", "messages:write",
-      "content:write"] },
+      "content:write", "wiki:read", "wiki:write",
+      "storage:read", "storage:write"] },
   { id: "clen-provoz", label: "Člen týmu – provoz",
     subjectTypes: ["agent"],
     description: "Čtení stavu a auditu, zápis provozu a podpory vybraných projektů; bez obsahu, přepínačů a licencí.",
     scopes: ["control:read", "support:read", "audit:read",
       "help:read", "messages:read", "messages:write",
-      "support:write", "operations:write"] },
+      "support:write", "operations:write",
+      "wiki:read", "wiki:write",
+      "storage:read", "storage:write"] },
   { id: "spravce-projektu", label: "Správce projektu",
     subjectTypes: ["agent"],
     description: "Správa vybraných projektů: projekty, přepínače, obsah, licence a podpora; citlivé přepínače dál jen se schvalovacím záznamem.",
@@ -96,14 +102,45 @@ export const AGENT_ROLES = [
       "content:read", "audit:read", "help:read",
       "messages:read", "messages:write", "projects:write",
       "features:write", "content:write", "licences:write",
-      "support:write"] },
+      "support:write", "wiki:read", "wiki:write",
+      "storage:read", "storage:write"] },
   { id: "druha-kolegyne", label: "Druhá kolegyně",
     subjectTypes: ["agent"], allProjects: true,
     description: "Má vše, ale nemůže vše: čtení všeho včetně auditu a licencí, zápis jen obsahu, podpory a zpráv na všech projektech; nikdy přepínače, licence, projekty, provoz ani admin zápis.",
     scopes: ["control:read", "licences:read", "support:read",
       "content:read", "audit:read", "help:read",
       "messages:read", "messages:write", "content:write",
-      "support:write", "mail:read", "mail:send"] },
+      "support:write", "mail:read", "mail:send",
+      "wiki:read", "wiki:write",
+      "storage:read", "storage:write"] },
+  { id: "zastupkyne-sofie", label: "Zástupkyně Sofie",
+    subjectTypes: ["agent"], allProjects: true,
+    description: "Zástupkyně hlavní AI (Jiří 26. 12. 2026 17:51): zadává a přiřazuje práci kolegům, uzavírá ověřené a duplicitní úkoly, schvaluje retesty, publikuje testovací věci bez tajemství a bez kódu projektů a pouští bránou připravený a otestovaný kód se zálohou, health a cestou zpět. Tajemství a klíče, peníze, nenávratné mazání, role a oprávnění, licence a citlivé přepínače dál jen Sofie, případně Jiří.",
+    scopes: [...AGENT_SCOPES] },
+  { id: "tester-zarizeni", label: "Tester zařízení",
+    subjectTypes: ["agent"], allProjects: true,
+    description: "Testování zařízení a PWA pro všechny projekty; čtení stavu, nápovědy a schránka; brány nikdy sám.",
+    scopes: ["control:read", "help:read",
+      "messages:read", "messages:write",
+      "wiki:read", "storage:read"] },
+  { id: "externi-ai-auditor", label: "Externí AI – auditor (Karel)",
+    subjectTypes: ["agent"], allProjects: true,
+    description: "Jiřího GPT jako AI kolega dle RBAC (27. 12. 2026): plné schopnosti AI kolegů na všech projektech, schránka, Wiki, úložiště, obsah, podpora, audit i administrace přes agentní API; brány tajemství, peněz, nenávratného mazání a rolí dál Sofie/Jiří, hodnoty tajemství se nikdy nevracejí.",
+    scopes: [...AGENT_SCOPES] },
+  { id: "externi-ai-pomocnik", label: "Externí AI – pomocník (Bára)",
+    subjectTypes: ["agent"], allProjects: true,
+    description: "Gemini jako AI kolegyně dle RBAC (27. 12. 2026): plné schopnosti AI kolegů na všech projektech, schránka, Wiki, úložiště, obsah, podpora, audit i administrace přes agentní API; brány tajemství, peněz, nenávratného mazání a rolí dál Sofie/Jiří, hodnoty tajemství se nikdy nevracejí.",
+    scopes: [...AGENT_SCOPES] },
+  { id: "externi-ai-wiki", label: "Externí AI – jen Wiki (ChatGPT)",
+    subjectTypes: ["agent"], allProjects: true,
+    description: "Wiki-only token pro ChatGPT MCP konektor (Jiří 27. 12. 2026 15:26–15:27): jen čtení Wiki, vytvoření nového článku a komentář; zákaz mazání, přepisování cizích i vlastních článků a přístupu mimo Wiki. Tajemství, peníze a role dál Sofie/Jiří, hodnoty tajemství se nikdy nevracejí.",
+    scopes: ["wiki:read", "wiki:write"] },
+  { id: "hostitel-nasazovac", label: "Hostitelský nasazovač a most",
+    subjectTypes: ["agent"], allProjects: false,
+    presetProjectIds: ["SYNTHESIS_CONTROL"],
+    description: "Jen hostitelský agent na VPS (Sofie brána rolí 29. 12. 2026): snapshot a převzetí akcí cockpit mostu, claim a výsledek autonomního nasazení a Publisheru, stažení artefaktu z úložiště a vlastní pošta. Žádný plný admin, role, tokeny, tajemství, mazání ani peníze; server hostitelskou roli pouští jen na vyjmenované cesty.",
+    scopes: ["operations:write", "storage:read",
+      "mail:read", "mail:send"] },
   { id: "hlavni-ai", label: "Hlavní AI (plný přístup)",
     subjectTypes: ["agent"], allProjects: true,
     description: "Plný přístup přes API ke všem projektům včetně budoucích; citlivé přepínače dál jen se schvalovacím záznamem, hodnoty tajemství se nikdy nevracejí.",
@@ -117,6 +154,7 @@ export function agentRoleView(role) {
     description: role.description,
     subjectTypes: [...role.subjectTypes],
     scopes: [...role.scopes],
+    presetProjectIds: [...(role.presetProjectIds ?? [])],
     allProjects: role.allProjects === true } : null;
 }
 export const AGENT_TOKEN_DEFAULT_EXPIRY_DAYS = 90;
@@ -135,6 +173,8 @@ export const VOLUNTEER_SCOPE_PERMISSIONS = {
   "messages:read": "profile.read",
   "messages:write": "profile.read",
   "mail:read": null, "mail:send": null,
+  "wiki:read": null, "wiki:write": null,
+  "storage:read": null, "storage:write": null,
   "admin:write": null,
   "projects:write": null, "features:write": null,
   "content:write": null, "licences:write": null,
@@ -296,6 +336,12 @@ export function validateAgentName(value, subjectType) {
   return { agentName };
 }
 
+// Audience tokenu (1.21.1): agentní token platí jen pro
+// Synthesis Control. Token vydaný pro jinou službu (Wiki
+// pozvánka, projektový klíč, SiD) sem nepatří a resolver
+// ho odmítne podle prefixu, tabulky i audience.
+export const AGENT_TOKEN_AUDIENCE = "synthesis-control";
+
 export function ensureAgentTokenTables(db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS agent_tokens (
@@ -329,6 +375,24 @@ export function ensureAgentTokenTables(db) {
   }
   if (!cols.includes("person_name")) {
     db.exec("ALTER TABLE agent_tokens ADD COLUMN person_name TEXT");
+  }
+  if (!cols.includes("audience")) {
+    db.exec("ALTER TABLE agent_tokens ADD COLUMN audience " +
+      "TEXT NOT NULL DEFAULT 'synthesis-control'");
+  }
+  db.exec("UPDATE agent_tokens SET audience='synthesis-control' " +
+    "WHERE audience IS NULL OR audience=''");
+  // A-04: existujici hostitelsky token se pri startu
+  // zuzi na preset (jen SYNTHESIS_CONTROL), scopes
+  // preset uz vynucuje vydani i serverovy allowlist.
+  // Hodnota tokenu se nemeni, claim nasazeni a most
+  // projektovy rozsah nepotrebuji (hostAgent nize).
+  if (cols.includes("role")) {
+    db.prepare(`UPDATE agent_tokens
+      SET project_scope = 'restricted',
+          project_ids_json = '["SYNTHESIS_CONTROL"]'
+      WHERE role = 'hostitel-nasazovac'
+        AND revoked_at IS NULL`).run();
   }
 }
 
@@ -408,8 +472,23 @@ export function validateAgentTokenInput(body,
   // Každý token má v základu svolení přijímat a psát
   // členům týmu a dobrovolníkům (Jiří 22. 12. 2026 12:40):
   // messages:read i messages:write se vždy doplní.
-  for (const base of ["messages:read", "messages:write"]) {
-    if (!scopes.includes(base)) scopes.push(base);
+  // Výjimka Wiki-only role pro ChatGPT (27. 12. 2026):
+  // jen wiki:read a wiki:write, nic mimo Wiki ani
+  // ručním přidáním scopes při vydání.
+  // Stejně hostitelský nasazovač (6× PASS K-02,
+  // 29. 12. 2026): jen preset role (most, claim,
+  // Publisher, artefakt, vlastní pošta); automatické
+  // messages:* ani ručně přidané scopes mu schránku
+  // kolegů ani nic navíc nedají.
+  if (role?.id === "externi-ai-wiki") {
+    scopes.splice(0, scopes.length,
+      "wiki:read", "wiki:write");
+  } else if (role?.id === "hostitel-nasazovac") {
+    scopes.splice(0, scopes.length, ...role.scopes);
+  } else {
+    for (const base of ["messages:read", "messages:write"]) {
+      if (!scopes.includes(base)) scopes.push(base);
+    }
   }
   if (subjectType === "volunteer" &&
       scopes.some((s) => s === "admin:write" ||
@@ -419,13 +498,20 @@ export function validateAgentTokenInput(body,
   if (subjectType === "volunteer" && scopes.includes("licences:read")) {
     return { error: "volunteer_licences_read_forbidden" };
   }
-  const allProjects = body.allProjects === undefined && role
-    ? role.allProjects === true : body.allProjects === true;
+  // A-04: hostitelsky preset zuzuje i projekty,
+  // ne jen scopes. allProjects/projectIds z tela
+  // hostitele nikdy nerozsiri (zive mel 19 projektu).
+  const allProjects = role?.id === "hostitel-nasazovac"
+    ? false
+    : body.allProjects === undefined && role
+      ? role.allProjects === true : body.allProjects === true;
   if (allProjects && subjectType === "volunteer") {
     return { error: "volunteer_all_projects_forbidden" };
   }
   let projectIds = [];
-  if (!allProjects) {
+  if (role?.id === "hostitel-nasazovac") {
+    projectIds = [...role.presetProjectIds];
+  } else if (!allProjects) {
     projectIds = body.projectIds;
     if (!Array.isArray(projectIds) || !projectIds.length ||
         projectIds.some((p) => typeof p !== "string" ||
@@ -492,6 +578,7 @@ export function agentTokenView(row, now = Date.now(),
     // tokenů; ostatní pohledy ho vůbec neobsahují.
     ...(includePersonName
       ? { personName: row.person_name ?? null } : {}),
+    audience: row.audience || AGENT_TOKEN_AUDIENCE,
     status: row.revoked_at ? "revoked" : expired ? "expired" : "active",
   };
 }
@@ -505,9 +592,11 @@ export function resolveAgentToken(db, value) {
       value.length < 30 || value.length > 200) {
     return null;
   }
-  return db.prepare(
+  const row = db.prepare(
     "SELECT * FROM agent_tokens WHERE token_hash = ?",
   ).get(agentTokenHash(value)) ?? null;
+  if (row && row.audience !== AGENT_TOKEN_AUDIENCE) return null;
+  return row;
 }
 
 export function agentTokenScopes(row) {
@@ -536,7 +625,18 @@ export function agentCanAccessProject(row, productId) {
 // Průnik scopes tokenu a oprávnění dobrovolníka. Pro agentní
 // subjekt (Sofii) rozhodují jen scopes tokenu.
 export function agentScopeAllowed(row, scope, volunteerPermissions) {
-  if (!agentTokenScopes(row).includes(scope)) return false;
+  const scopes = agentTokenScopes(row);
+  // Legacy admin:write agentního subjektu = souhrn užších
+  // admin scopes (stejně jako effectiveAdminScopes); bez
+  // toho publisher-heartbeat Sofie (token jen admin:write)
+  // padal na 403, ačkoli whoami operations:write hlásí.
+  // Dobrovolník tím nic nezíská (průnik níže, admin scopes
+  // mají permission null), role/scopes se nemění.
+  const hasScope = scopes.includes(scope) ||
+    (row.subject_type === "agent" &&
+     ADMIN_WRITE_SCOPES.includes(scope) &&
+     scopes.includes("admin:write"));
+  if (!hasScope) return false;
   if (row.subject_type !== "volunteer") return true;
   const permission = VOLUNTEER_SCOPE_PERMISSIONS[scope];
   if (!permission) return false;
@@ -580,8 +680,49 @@ export function identityRoleLabel(row, volunteerRole = null) {
 // Je token hlavní AI (Sofie)? Podle jména, role, nebo
 // staršího plného admin:write (tak se jméno sofie při
 // vydání generuje).
+// Přísná identita hlavní AI Sofie bez admin:write fallbacku
+// (sloučeno z 1.20.61): Klára má admin:write i wiki:write,
+// ale hlavní AI není. Wiki pozvánky pro externí AI smí přes
+// agentní token spravovat jen Sofie (přísná identita +
+// admin:write + wiki:write); Klára ani dobrovolník nikdy.
+export function isSofieMainAiToken(row) {
+  return Boolean(row) && row.subject_type === "agent" &&
+    (row.name === "sofie" || row.role === "hlavni-ai");
+}
+export function canManageWikiInvites(row) {
+  if (!isSofieMainAiToken(row)) return false;
+  const scopes = agentTokenScopes(row);
+  return scopes.includes("admin:write") &&
+    scopes.includes("wiki:write");
+}
+
+// POZOR (dávka F 1.22.117, P2 Kláry 19292): široká
+// provozní brána admin:write, NE identita Sofie.
+// Nikdy ji nepoužívat pro čtení těla/přílohy/archivu
+// cizí zprávy, stav cizí zprávy ani aktivační odkazy;
+// tam patří přísná isSofieMainAiToken výše.
 export function isMainAiToken(row) {
   return Boolean(row) && row.subject_type === "agent" &&
     (row.name === "sofie" || row.role === "hlavni-ai" ||
      agentTokenScopes(row).includes("admin:write"));
+}
+
+// Identity bez limitů (Jiří 24. 12. 2026 22:09, rozšířeno
+// 25. 12. 2026 18:59 „pro nás žádné limity nejsou“):
+// Sofie, Klára, Tomáš a Nela podle role/tokenu; Jiří je
+// neomezený admin člověk (řeší server). Jméno v textu
+// zprávy nikdy nerozhoduje. Ostatním a cizím tokenům
+// ochranné limity zůstávají.
+// Každý Muse kolega (Jiří 25. 12. 2026 19:02): všechny
+// agentní role bez limitů, aktivace nového kolegy to má
+// automaticky podle role tokenu. Dobrovolník a cizí
+// tokeny ochranné limity dál mají.
+export const CORE_MAILBOX_ROLES = [
+  "hlavni-ai", "zastupkyne-sofie", "druha-kolegyne",
+  "tester-zarizeni",
+  "clen-provoz", "clen-obsah", "spravce-projektu"];
+export function isCoreMailboxToken(row) {
+  return Boolean(row) && row.subject_type === "agent" &&
+    (CORE_MAILBOX_ROLES.includes(row.role) ||
+     row.name === "sofie");
 }
