@@ -59,3 +59,29 @@ a /aplikace/ 200 zvenku, stažení veřejné APK se SHA.
 Jedna vlna najednou (Publisher fronta prázdná,
 souběžná vlna žádná, disk 62 %).
 Brány drží Sofie.
+
+## Doplnění téže vlny: Cockpit SiD bridge (1. 1. 2027 ~15:00)
+Jedna vlna s katalogem APK, základ dál živá 1.22.193.
+- First-party klient synthesis-cockpit registrovaný
+  v SID_FIRST_PARTY_CLIENTS, redirect přesně
+  https://sid.tatovacesta.cz/oauth/cockpit-bridge.
+- GET /oauth/cockpit-bridge jen na sid hostu (+loopback
+  staging): SiD session, jinak 302 na /oauth/authorize
+  code+PKCE S256 (verifier/state v httpOnly cookie,
+  Max-Age 600), callback vymění kód, hodinový token
+  zneplatní a vydá nový access token TTL 5 min
+  (sid_oidc_access_tokens, v DB jen SHA-256 hash),
+  302 https://cockpit.tatovacesta.cz/#access_token=…
+- Allowlist týmových e-mailů sofie/klara/tomas/nela/
+  lenka/pavel@tatovacesta.cz, mimo allowlist 403,
+  fail-closed. Stejný seznam v cockpit-auth-sid na VPS.
+- Testy: cockpit-bridge + apk + vynuceni + preflight
+  PASS 16/16 vč. plného PKCE toku, replay kódu 400,
+  cizí účet 403, userinfo e-mail.
+- Staging mimo provoz: healthz 1.22.194 ok,
+  /aplikace/ 200, bridge anon 302 authorize PKCE.
+- Po nasazení: cockpit.conf [OAuth]
+  URL=https://sid.tatovacesta.cz/oauth/cockpit-bridge
+  se zálohou předem, restart cockpit až po health
+  bridge, test sofie sudo + klara bez sudo + uadmin
+  PAM fallback, screenshoty mobil/tablet.

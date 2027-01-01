@@ -231,7 +231,8 @@ import {
   getSidClient, updateSidClient, activateSidForCms, sidClientStats,
   sidPlanCatalog, sidUsage, sidLoginGate, createSidCheckout,
   confirmSidCheckout,
-  sidAudienceAllowed,
+  sidAudienceAllowed, cockpitBridgeUnixUser,
+  issueCockpitBridgeToken,
 } from "./sid-oidc.mjs";
 import { SID_DOCS_HTML, SID_CONSOLE_HTML } from "./sid-docs.mjs";
 import {
@@ -4730,6 +4731,89 @@ ${error ? `<p class="err">${escHtml(error)}</p>` : ""}${body}
       if (method === "GET" && path === "/sid-prihlaseni") {
         return sendHtmlPage(req, res, SID_DOCS_HTML(issuer),
           "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
+      }
+      // Cockpit bridge (1.22.194, Jiří 1. 1. 2027): Cockpit
+      // [OAuth] umí jen implicit, SiD jen code+PKCE. Bridge
+      // na sid hostu: session, nebo redirect na authorize
+      // (klient synthesis-cockpit, PKCE S256, verifier v
+      // httpOnly cookie), allowlist týmu, 5min access token
+      // (hash v DB), 302 na Cockpit s #access_token=.
+      if (method === "GET" && path === "/oauth/cockpit-bridge") {
+        const host = String(req.headers.host ?? "")
+          .split(":")[0].toLowerCase();
+        if (!["sid.tatovacesta.cz", "127.0.0.1", "localhost"]
+            .includes(host)) {
+          return fail(res, 404, "not_found");
+        }
+        const bridgeUri =
+          "https://sid.tatovacesta.cz/oauth/cockpit-bridge";
+        const toCockpit = (account, extraHeaders = {}) => {
+          const unixUser = cockpitBridgeUnixUser(account?.email);
+          const token = issueCockpitBridgeToken(db, account);
+          if (!unixUser || !token) {
+            return fail(res, 403, "access_denied", {
+              message: "SiD účet nemá přístup do Cockpitu." });
+          }
+          audit("sid_cockpit_bridge", { detail: { unixUser } });
+          res.writeHead(302, {
+            location: "https://cockpit.tatovacesta.cz/" +
+              `#access_token=${encodeURIComponent(token)}`,
+            "cache-control": "no-store", ...extraHeaders });
+          return res.end();
+        };
+        const code = url.searchParams.get("code");
+        if (code) {
+          const raw = parseCookies(req.headers.cookie)
+            .cockpit_bridge_pkce ?? "";
+          let saved = null;
+          try {
+            saved = JSON.parse(
+              Buffer.from(raw, "base64url").toString("utf8"));
+          } catch { /* neplatná cookie = fail níže */ }
+          const clear = { "set-cookie":
+            "cockpit_bridge_pkce=; Path=/oauth/cockpit-bridge; " +
+            "HttpOnly; SameSite=Lax; Max-Age=0" +
+            (cookieSecure ? "; Secure" : "") };
+          if (!saved?.v || !saved?.s ||
+              url.searchParams.get("state") !== saved.s) {
+            return fail(res, 400, "invalid_state");
+          }
+          const out = exchangeSidCode(db, { code,
+            clientId: "synthesis-cockpit", clientSecret: "",
+            redirectUri: bridgeUri, codeVerifier: saved.v, issuer });
+          if (out.error) return fail(res, out.status ?? 400, out.error);
+          const row = resolveSidAccessToken(db, out.access_token);
+          // Hodinový token z výměny hned zneplatnit, do
+          // Cockpitu jde jen nový 5min bridge token.
+          revokeSidAccessToken(db, out.access_token);
+          if (!row) return fail(res, 400, "invalid_grant");
+          return toCockpit(getAccountById(db, row.account_id), clear);
+        }
+        const session = sidAccountFromReq();
+        if (session) return toCockpit(session.account);
+        const verifier = randomBytes(32).toString("base64url");
+        const state = randomBytes(24).toString("base64url");
+        const nonce = randomBytes(24).toString("base64url");
+        const challenge = createHash("sha256").update(verifier)
+          .digest("base64url");
+        const cookieValue = Buffer.from(JSON.stringify(
+          { v: verifier, s: state, n: nonce })).toString("base64url");
+        const target = new URL(`${issuer}/oauth/authorize`);
+        target.searchParams.set("response_type", "code");
+        target.searchParams.set("client_id", "synthesis-cockpit");
+        target.searchParams.set("redirect_uri", bridgeUri);
+        target.searchParams.set("scope", "openid profile email");
+        target.searchParams.set("state", state);
+        target.searchParams.set("nonce", nonce);
+        target.searchParams.set("code_challenge", challenge);
+        target.searchParams.set("code_challenge_method", "S256");
+        res.writeHead(302, { location: target.toString(),
+          "cache-control": "no-store",
+          "set-cookie": `cockpit_bridge_pkce=${cookieValue}; ` +
+            "Path=/oauth/cockpit-bridge; HttpOnly; " +
+            "SameSite=Lax; Max-Age=600" +
+            (cookieSecure ? "; Secure" : "") });
+        return res.end();
       }
       if (method === "GET" && path === "/oauth/authorize") {
         const v = validateAuthorizeParams(db, url.searchParams);
