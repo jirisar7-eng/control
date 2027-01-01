@@ -21610,13 +21610,21 @@ document.getElementById("b").onclick=async()=>{
               sha256: body.sha256 ?? "",
               targetVersion: body.targetVersion ?? "",
               manifest: body.manifest ?? null,
+              gateReasonCode: body.gateReasonCode ?? "",
+              gateReason: body.gateReason ?? "",
+              gateExpiresAt: body.gateExpiresAt ?? null,
+              testEvidence: body.testEvidence ?? null,
+              stagingHealthOk: body.stagingHealthOk ?? null,
+              stagingVersion: body.stagingVersion ?? null,
+              anotherWaveRunning: body.anotherWaveRunning ?? null,
+              diskDfPercent: body.diskDfPercent ?? null,
               expectedVersion: body.expectedVersion ?? null,
               dedupKey: req.headers["idempotency-key"] ||
                 body.dedupKey || null,
               canGate: balickyCanGate,
               nowIso: now });
             if (r.error) return fail(res, r.status, r.error,
-              { message: r.message,
+              { message: r.message, missing: r.missing ?? [],
                 manifestMissing: r.manifestMissing ?? [] });
             audit("pravidla_balik_prechod", { detail: {
               actor, packageId: seg[4], to: body.to,
